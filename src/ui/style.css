@@ -5799,8 +5799,8 @@ button {
 .aar-placings li i.green { background: var(--side-green); }
 .aar-placings li i.purple { background: var(--side-purple); }
 
-/* ============================================ EXPERIMENT: bottom build bar === */
-/* Pause menu → "Build bar (landscape): Bottom" (src/ui/hud.ts, #hud.bb-bottom):
+/* ========== landscape build bar: bottom command grid (the default) ========== */
+/* Pause menu → "Build bar: Bottom / Side" (src/ui/hud.ts, #hud.bb-bottom):
    in landscape the build bar is a command grid in the bottom-left corner, Age-of-
    Empires style (five buttons across, two rows), with the tabs stacked down its
    left side, and the selection panel and chips beside it along the bottom,

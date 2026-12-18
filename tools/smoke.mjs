@@ -105,6 +105,8 @@ await btn("Fab").tap();
 await ff(2);
 const placing = await world(() => window.__bd.ctrl.placing);
 if (placing !== "fab-plant") fail(`Fab tap did not enter placement (placing=${placing})`);
+// (entering placement may glide the camera to the suggested spot: let it land before centring on ours)
+await page.waitForTimeout(900);
 // tap a valid spot near the HQ, found via the sim's own rules
 const spot = await world(() => {
   const { world: w, cam, toScreen } = window.__bd;
