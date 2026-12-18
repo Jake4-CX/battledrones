@@ -58,12 +58,14 @@ import {
   dist,
   domainOf,
   hqOf,
+  isComplete,
   isResource,
   moveClassOf,
   nearestDropOff,
   regionAt,
   regionLabels,
   sideFrame,
+  sitesOf,
   tileIndex
 } from "../world";
 
@@ -470,28 +472,30 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   };
   const wanted = nextBuilding(w, faction, myBuildings, s, gantryWanted, hq ? undefined : fits);
   if (roomless) noteNoRoom(w, s); // (the base Goliath may move on to build more: ai/goliath.ts)
-  if (f.pending?.ready) {
-    const kind = f.pending.kind;
-    // an outpost goes up in its Goliath's ring (ai/goliath.ts)
-    let spot: { tx: number; ty: number } | null = outpostSpot(w, faction, s, kind, enemyHqPos);
-    if (!spot && kind === "depot" && hq) {
-      const site = depotSite(w, faction, hqC);
-      spot = site ? site.spot : findPlacementSpot(w, faction, kind, guardPoint);
-    } else if (!spot) spot = findPlacementSpot(w, faction, kind, anchorFor(kind));
-    if (spot) cmds.push({ type: "placeBuilding", faction, tx: spot.tx, ty: spot.ty });
-    else {
-      cmds.push({ type: "cancelBuilding", faction }); // nowhere to put it
-      if (kind === "gantry") noteGantryFailed(w, s);
-      if (!hq) noteNoRoom(w, s);
-    }
-  } else if (!f.pending) {
+  // construction (CONSTRUCTION.md): a site goes down only while a crew is free, so no blueprints pile up
+  const busy = sitesOf(w, faction).length >= f.crews;
+  if (!busy) {
     // an outpost for a dug-in Goliath first (cheap, and few), else the base's next building
     const outpost = outpostWanted(w, faction, s, f.scrap);
-    if (outpost) cmds.push({ type: "startBuilding", faction, building: outpost });
-    else if (wanted && f.scrap >= BUILDINGS[wanted].cost) {
-      // (a Gantry only with room for it: else it would go up only to be refunded)
+    let kind: BuildingKind | null = outpost;
+    if (!kind && wanted && f.scrap >= BUILDINGS[wanted].cost) {
+      // (a Gantry only with room for it)
       if (wanted === "gantry" && hq && !fits("gantry")) noteGantryFailed(w, s);
-      else cmds.push({ type: "startBuilding", faction, building: wanted });
+      else kind = wanted;
+    }
+    if (kind) {
+      // an outpost goes up in its Goliath's ring (ai/goliath.ts)
+      let spot: { tx: number; ty: number } | null = outpostSpot(w, faction, s, kind, enemyHqPos);
+      if (!spot && kind === "depot" && hq) {
+        const site = depotSite(w, faction, hqC);
+        spot = site ? site.spot : findPlacementSpot(w, faction, kind, guardPoint);
+      } else if (!spot) spot = findPlacementSpot(w, faction, kind, anchorFor(kind));
+      if (spot) cmds.push({ type: "build", faction, building: kind, tx: spot.tx, ty: spot.ty });
+      else {
+        // nowhere to put it
+        if (kind === "gantry") noteGantryFailed(w, s);
+        if (!hq) noteNoRoom(w, s);
+      }
     }
   }
 
@@ -530,21 +534,23 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   // --- production: adaptive counters to the enemy composition -------------
   // reserve scrap while an important building is still wanted
   const reserve =
-    f.pending || wanted === null ? 0 : wanted === "turret" || wanted === "radar" ? 0 : Math.min(400, BUILDINGS[wanted].cost);
+    busy || wanted === null ? 0 : wanted === "turret" || wanted === "radar" ? 0 : Math.min(400, BUILDINGS[wanted].cost);
   // the Goliath savings: a share of income set aside while the Gantry waits for one (ai/goliath.ts)
   const gantry = myBuildings.find((b) => b.kind === "gantry") ?? null;
-  const fundCtx = { gantry: !!gantry || f.pending?.kind === "gantry", armyValue, threatened };
+  // (a Gantry site counts: the savings start as it goes up)
+  const fundCtx = { gantry: !!gantry, armyValue, threatened };
   const fund = goliathFund(w, faction, s, fundCtx);
   let spendable = f.scrap - reserve - fund;
   const liftHeld = liftCondors(w, faction, s);
   /** Queue `kind` at a producer (a building, or an anchored Goliath for squads) if we can pay its price now. */
   const produce = (b: { id: number }, kind: UnitKind | null) => {
     if (!kind || unitBlocker(w, faction, kind) || spendable < unitCost(w, faction, kind)) return;
+    if (w.buildings.get(b.id)?.site) return; // (a factory still going up builds nothing)
     spendable -= unitCost(w, faction, kind);
     cmds.push({ type: "produce", faction, buildingId: b.id, unit: kind });
   };
   // --- the Gantry: a Goliath once the fund (and the bank) covers its escalating price
-  if (gantry && gantry.queue.length === 0 && wantGoliath(w, faction, s, { ...fundCtx, spendable: f.scrap - reserve })) {
+  if (gantry && isComplete(gantry) && gantry.queue.length === 0 && wantGoliath(w, faction, s, { ...fundCtx, spendable: f.scrap - reserve })) {
     cmds.push({ type: "produce", faction, buildingId: gantry.id, unit: "goliath" });
     spendable = f.scrap - reserve - unitCost(w, faction, "goliath");
     noteGoliathOrdered(w, s);
@@ -691,11 +697,11 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   // --- expand production when scrap piles up despite full queues ---------
   // (Infantry War: the Bays are the factories; the Airpad only makes Condors, Scouts and Menders)
   const producers = myBuildings.filter((b) =>
-    infantryWar ? b.kind === "assembly-bay" : b.kind === "fab-plant" || b.kind === "airpad"
+    isComplete(b) && (infantryWar ? b.kind === "assembly-bay" : b.kind === "fab-plant" || b.kind === "airpad")
   );
   if (
     f.scrap > 1000 &&
-    !f.pending &&
+    !busy &&
     wanted === null &&
     s.extraProduction < 3 &&
     producers.length > 0 &&

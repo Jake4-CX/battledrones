@@ -128,15 +128,23 @@ function anchoredAt(w: World, faction: Faction, x: number, y: number): Unit {
   return g;
 }
 
-/** Place `kind` at (tx, ty) as if its construction just finished. Returns the new building, or null if refused. */
+/** Place `kind` at (tx, ty) as if its construction just finished (at no cost). Returns the new building, or null if refused. */
 function placeNow(w: World, faction: Faction, kind: BuildingKind, tx: number, ty: number): Building | null {
-  w.factions[faction].pending = { kind, remaining: 0, ready: true };
-  step(w, [{ type: "placeBuilding", faction, tx, ty }]);
+  w.factions[faction].scrap += BUILDINGS[kind].cost;
+  step(w, [{ type: "build", faction, building: kind, tx, ty }]);
   const b = buildingAtTile(w, tx, ty);
-  if (b && b.kind === kind && b.tx === tx && b.ty === ty) return b;
-  w.factions[faction].pending = null;
+  if (b && b.kind === kind && b.tx === tx && b.ty === ty) {
+    delete b.site;
+    b.hp = BUILDINGS[kind].hp;
+    return b;
+  }
+  w.factions[faction].scrap -= BUILDINGS[kind].cost;
   return null;
 }
+
+/** Where blue's Gantry goes in these tests: beside the HQ, clear of the tech row. */
+const GANTRY_AT = { tx: 5, ty: 5 };
+const gantryOf = (w: World, faction: Faction) => [...w.buildings.values()].find((b) => b.faction === faction && b.kind === "gantry");
 
 /** Which of Goliath `g`'s weapons have fired since tick `t0`. */
 const firedSince = (g: Unit, t0: number): Record<GoliathWeapon, boolean> =>
@@ -161,16 +169,16 @@ describe("the Gantry: tech", () => {
         expect(why!.includes(BUILDINGS[k].name), `with ${have.join("+") || "nothing"}: names ${k}?`).toBe(!have.includes(k));
       // and the command does nothing
       w.factions.blue.scrap = 5000;
-      step(w, [{ type: "startBuilding", faction: "blue", building: "gantry" }]);
-      expect(w.factions.blue.pending).toBeNull();
+      step(w, [{ type: "build", faction: "blue", building: "gantry", ...GANTRY_AT }]);
+      expect(gantryOf(w, "blue")).toBeUndefined();
       expect(w.factions.blue.scrap).toBe(5000);
     }
     const w = field();
     giveTech(w, "blue", PREREQS);
     expect(buildingBlocker(w, "blue", "gantry")).toBeNull();
     w.factions.blue.scrap = BUILDINGS.gantry.cost;
-    step(w, [{ type: "startBuilding", faction: "blue", building: "gantry" }]);
-    expect(w.factions.blue.pending?.kind).toBe("gantry");
+    step(w, [{ type: "build", faction: "blue", building: "gantry", ...GANTRY_AT }]);
+    expect(gantryOf(w, "blue")?.site).toBeDefined();
     expect(w.factions.blue.scrap).toBe(0);
   });
 
@@ -179,13 +187,11 @@ describe("the Gantry: tech", () => {
     giveTech(w, "blue", PREREQS);
     giveTech(w, "red", PREREQS);
     w.factions.blue.scrap = 5000;
-    step(w, [{ type: "startBuilding", faction: "blue", building: "gantry" }]);
-    expect(w.factions.blue.pending?.kind).toBe("gantry");
+    step(w, [{ type: "build", faction: "blue", building: "gantry", ...GANTRY_AT }]);
+    expect(gantryOf(w, "blue")?.site).toBeDefined();
+    // a Gantry still going up counts
     expect(buildingBlocker(w, "blue", "gantry")).toBe("One per side");
     expect(buildingBlocker(w, "red", "gantry")).toBeNull();
-    // finished but not yet placed: still pending
-    w.factions.blue.pending = { kind: "gantry", remaining: 0, ready: true };
-    expect(buildingBlocker(w, "blue", "gantry")).toBe("One per side");
 
     const w2 = field();
     giveTech(w2, "blue", PREREQS);
@@ -194,8 +200,8 @@ describe("the Gantry: tech", () => {
     expect(buildingBlocker(w2, "blue", "gantry")).toBe("One per side");
     expect(buildingBlocker(w2, "red", "gantry")).toBeNull();
     w2.factions.blue.scrap = 5000;
-    step(w2, [{ type: "startBuilding", faction: "blue", building: "gantry" }]);
-    expect(w2.factions.blue.pending).toBeNull();
+    step(w2, [{ type: "build", faction: "blue", building: "gantry", tx: 14, ty: 8 }]);
+    expect([...w2.buildings.values()].filter((b) => b.kind === "gantry" && b.faction === "blue")).toHaveLength(1);
     expect(w2.factions.blue.scrap).toBe(5000);
     // once it is destroyed, another may go up
     g.hp = 0;
@@ -730,6 +736,7 @@ describe("outposts", () => {
     for (const kind of Object.keys(BUILDINGS) as BuildingKind[]) {
       if (kind === "hq") continue;
       const w2 = field();
+      giveTech(w2, "blue", PREREQS); // (placing goes through the tech tree now: CONSTRUCTION.md)
       const g2 = anchoredAt(w2, "blue", 30, 30);
       const tx = Math.floor(g2.x) + 1;
       const ty = Math.floor(g2.y) - BUILDINGS[kind].size - 1;
@@ -1223,8 +1230,9 @@ describe("defeat", () => {
     expect(placeNow(w, "blue", "turret", Math.floor(g.x) + 1, Math.floor(g.y))).not.toBeNull();
     expect(buildingBlocker(w, "blue", "hq")).not.toBeNull();
     w.factions.blue.scrap = 10_000;
-    step(w, [{ type: "startBuilding", faction: "blue", building: "hq" }]);
-    expect(w.factions.blue.pending).toBeNull();
+    const n = w.buildings.size;
+    step(w, [{ type: "build", faction: "blue", building: "hq", tx: 13, ty: 12 }]);
+    expect(w.buildings.size).toBe(n);
   });
 });
 

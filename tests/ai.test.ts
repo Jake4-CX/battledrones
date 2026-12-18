@@ -10,7 +10,7 @@ import { nearestScrapTile } from "../src/sim/economy";
 import { tickFog } from "../src/sim/fog";
 import { createMapWorld } from "../src/sim/maps";
 import { step } from "../src/sim/sim";
-import { buildingCenter, hqOf, setTerrain, spawnBuilding, spawnUnit } from "../src/sim/world";
+import { buildingCenter, hqOf, isComplete, setTerrain, sitesOf, spawnBuilding, spawnUnit } from "../src/sim/world";
 import { Terrain, type FxEvent, type World } from "../src/sim/types";
 
 function runWithAi(w: World, seconds: number, state = createAiState()) {
@@ -590,5 +590,26 @@ describe("AI Menders", () => {
     const ai = createAiState("balanced", "normal", 1);
     const cmds = tickAi(w, "red", ai);
     expect(cmds.some((c) => c.type === "attack" && c.targetId === mender.id)).toBe(true);
+  });
+});
+
+describe("AI commander: construction sites", () => {
+  it("places at most crews sites at a time and finishes them", () => {
+    const w = createMapWorld("riverlands");
+    const ai = { blue: createAiState("balanced", "normal", 1), red: createAiState("rush", "normal", 2) };
+    let most = 0;
+    for (let i = 0; i < 180 * TICK_RATE && !w.winner; i++) {
+      step(w, [...tickAi(w, "blue", ai.blue), ...tickAi(w, "red", ai.red)]);
+      for (const f of ["blue", "red"] as const) {
+        most = Math.max(most, sitesOf(w, f).length);
+        expect(sitesOf(w, f).length, `${f} at tick ${w.tick}`).toBeLessThanOrEqual(w.factions[f].crews);
+      }
+    }
+    expect(most).toBe(1);
+    for (const f of ["blue", "red"] as const)
+      expect(
+        [...w.buildings.values()].some((b) => b.faction === f && (b.kind === "fab-plant" || b.kind === "airpad") && isComplete(b)),
+        f
+      ).toBe(true);
   });
 });

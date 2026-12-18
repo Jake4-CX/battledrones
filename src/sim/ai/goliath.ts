@@ -475,7 +475,7 @@ export function wantGantry(
     m.gantriesLost++;
     m.gantryFail = w.tick;
   }
-  if (f.pending?.kind === "gantry" || m.gantriesLost >= GOLIATH_AI.gantries) return false;
+  if (m.gantriesLost >= GOLIATH_AI.gantries) return false;
   if (w.tick - m.gantryFail < GOLIATH_AI.gantryRetry * TICK_RATE) return false;
   let from = GOLIATH_AI.gantryFrom[s.strategy.name] * GOLIATH_AI.gantryPace[s.difficulty];
   if (!Number.isFinite(from)) return false;
@@ -704,7 +704,7 @@ function canLift(w: World, faction: Faction, s: AiState): boolean {
   let condors = 0;
   for (const u of w.units.values()) if (u.faction === faction && u.kind === "condor") condors++;
   if (condors >= 2) return true;
-  for (const b of w.buildings.values()) if (b.faction === faction && b.kind === "airpad") return true;
+  for (const b of w.buildings.values()) if (b.faction === faction && b.kind === "airpad" && !b.site) return true;
   return false;
 }
 
