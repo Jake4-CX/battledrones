@@ -339,3 +339,29 @@ describe("an Uplink's capture bar", () => {
     expect(crates.size).toBe(0);
   });
 });
+
+describe("construction sites as drawn (CONSTRUCTION.md)", () => {
+  it("goes blueprint → building → done with its progress", async () => {
+    const { siteStage } = await import("../src/game/render/site");
+    expect(siteStage(0)).toBe("blueprint");
+    expect(siteStage(0.01)).toBe("building");
+    expect(siteStage(0.5)).toBe("building");
+    expect(siteStage(0.999)).toBe("building");
+    expect(siteStage(1)).toBe("done");
+  });
+
+  it("raises the build line from the ground to the roof, never back down", async () => {
+    const { revealY } = await import("../src/game/render/site");
+    expect(revealY(0, 1.4)).toBe(0);
+    expect(revealY(1, 1.4)).toBeCloseTo(1.4, 9);
+    let last = -1;
+    for (let p = 0; p <= 1.0001; p += 0.05) {
+      const y = revealY(Math.min(1, p), 1.4);
+      expect(y).toBeGreaterThanOrEqual(last);
+      expect(y).toBeLessThanOrEqual(1.4);
+      last = y;
+    }
+    expect(revealY(-1, 1.4)).toBe(0);
+    expect(revealY(2, 1.4)).toBeCloseTo(1.4, 9);
+  });
+});

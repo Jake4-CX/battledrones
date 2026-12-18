@@ -144,7 +144,7 @@ export function fogged<T extends THREE.Material>(
 
 // ---------------------------------------------------------------- models --
 
-export type Variant = "normal" | "flash" | "warm" | "burnt" | "damaged" | "elite" | "ghostOk" | "ghostBad";
+export type Variant = "normal" | "flash" | "warm" | "burnt" | "damaged" | "elite" | "ghostOk" | "ghostBad" | "blueprint";
 
 interface VariantSpec {
   tint: number;
@@ -174,7 +174,9 @@ const VARIANTS: Record<Variant, VariantSpec> = {
   damaged: { tint: 0xa8a098, flash: 0, flashColor: 0x000000, glow: 0.6, desat: 0.35 },
   elite: { tint: 0xffffff, flash: 0, flashColor: 0x000000, glow: 1.2, sheenColor: 0xffb428 },
   ghostOk: { tint: 0xb8ffc8, flash: 0.35, flashColor: 0x37d67a, glow: 1, sheen: 0.5, sheenColor: 0x9affc0, ghost: true },
-  ghostBad: { tint: 0xff9090, flash: 0.45, flashColor: 0xe25555, glow: 1, sheen: 0.5, sheenColor: 0xff9a8a, ghost: true }
+  ghostBad: { tint: 0xff9090, flash: 0.45, flashColor: 0xe25555, glow: 1, sheen: 0.5, sheenColor: 0xff9a8a, ghost: true },
+  // a construction site waiting for a crew: a pale holographic blueprint of what will stand there (render/site.ts)
+  blueprint: { tint: 0xa8dcff, flash: 0.38, flashColor: 0x4fb2ff, glow: 1, sheen: 0.55, sheenColor: 0xc4e8ff, ghost: true }
 };
 
 // trees: a per-instance `canopy` (0–1) dissolves the tree above a stump of its trunk (tree space, see canopyMat)
@@ -289,6 +291,22 @@ export function clearMat(v: Variant = "normal"): THREE.MeshStandardMaterial {
     clearMats = out;
   }
   return clearMats[v];
+}
+
+/**
+ * A construction site's own model materials (render/site.ts): the plain
+ * ones (and their fog-free twins), cut off above `plane`, so the building
+ * shows from the ground up to its build line. One pair per site, disposed
+ * when it's finished; the shader is shared by every site.
+ */
+export function siteMats(plane: THREE.Plane): { mat: THREE.MeshStandardMaterial; clear: THREE.MeshStandardMaterial } {
+  const make = (clear: boolean) => {
+    const m = modelMaterial(VARIANTS.normal, false, false, clear);
+    m.clippingPlanes = [plane];
+    m.clipShadows = true;
+    return m;
+  };
+  return { mat: make(false), clear: make(true) };
 }
 
 /**

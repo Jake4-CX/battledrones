@@ -147,6 +147,7 @@ export class Stage {
     r.toneMapping = THREE.NeutralToneMapping;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
+    r.localClippingEnabled = true; // (construction sites are cut off at their build line: render/site.ts)
     r.domElement.className = "view3d";
     parent.appendChild(r.domElement);
     this.renderer = r;

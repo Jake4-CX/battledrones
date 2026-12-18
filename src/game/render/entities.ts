@@ -10,6 +10,8 @@ import { AIR_H, HOVER_H, type P3, type View } from "../three/view";
 import { Ease } from "../three/tween";
 import type { Fx } from "./fx";
 import { CARRY_CLEAR, GantryView, GoliathView, type GoliathHost } from "./goliath";
+import { SiteView } from "./site";
+import { buildingMaxHp, siteProgress } from "../../sim/world";
 import type { GroundGfx } from "../three/ground-gfx";
 import { FlashClock, JUICE } from "../juice";
 
@@ -104,6 +106,8 @@ interface BuildingView {
   roof: Float32Array;
   /** A Gantry's build stages, crane and lights (render/goliath.ts). */
   gantry: GantryView | null;
+  /** Still a construction site, as last seen: blueprint, scaffold, build line (render/site.ts). */
+  site: SiteView | null;
 }
 
 type View3 = UnitView | BuildingView;
@@ -549,6 +553,8 @@ export class EntityRenderer {
       )
         continue;
       if (v.kind === "building") {
+        v.site?.dispose();
+        v.site = null;
         if (!this.sold.has(id) && v.visible) this.fx.rubble(v.cx, v.cy, v.size);
         if (this.sold.has(id)) {
           // packed up: it sinks back into the ground
@@ -1061,12 +1067,13 @@ export class EntityRenderer {
     this.group.add(m.root);
     const v: BuildingView = {
       kind: "building", m, bkind: b.kind, faction: b.faction, face: b.facing, recoil: 0, lastFired: b.firedTick,
-      smokeT: 0, size, tx: b.tx, ty: b.ty, cx, cy, base, visible: true, seen: true, hp: b.hp / BUILDINGS[b.kind].hp,
-      variant: "normal", warmUntil: 0, top: m.def.height, roof: roofOf(b.kind, m.def, size), gantry: null
+      smokeT: 0, size, tx: b.tx, ty: b.ty, cx, cy, base, visible: true, seen: true, hp: b.hp / buildingMaxHp(b),
+      variant: "normal", warmUntil: 0, top: m.def.height, roof: roofOf(b.kind, m.def, size), gantry: null,
+      site: b.site ? new SiteView(m.root, size, m.def.height, base, cx, cy) : null
     };
     // (the Gantry, and the Goliath taking shape on it, are always in the enemy's sight)
     if (b.kind === "gantry") v.gantry = new GantryView(this.host, m, b, cx, cy, base);
-    if (this.world.tick > 1) {
+    if (this.world.tick > 1 && !b.site) {
       // freshly placed: it rises from the ground in a puff of dust
       m.root.scale.set(1, 0.05, 1);
       this.v.tweens.add({ dur: 480, ease: Ease.backOut, update: (k) => m.root.scale.set(0.9 + 0.1 * k, Math.max(0.05, k), 0.9 + 0.1 * k) });
@@ -1093,9 +1100,20 @@ export class EntityRenderer {
     // a remembered enemy building out of sight keeps the health it had when last seen (a Gantry is never out of sight)
     v.seen = friendly || always || this.footprintSeen(v);
     v.gantry?.update(b, dtMs, alpha, visible);
-    if (v.seen) v.hp = b.hp / BUILDINGS[b.kind].hp;
+    // (a construction site's health is out of what it has built so far: a fresh one isn't "damaged")
+    if (v.seen) v.hp = b.hp / buildingMaxHp(b);
     const ratio = v.hp;
-    this.setVariant(v, v.seen && performance.now() < v.warmUntil ? "warm" : ratio < 0.5 ? "damaged" : "normal");
+    if (v.site && v.seen) {
+      if (b.site) v.site.update(siteProgress(b), dtMs, true, (p) => this.fx.weld(p, 3));
+      else {
+        // finished: the scaffold comes down in a puff of dust
+        v.site.dispose();
+        v.site = null;
+        v.variant = "normal";
+        for (let i = 0; i < 8; i++) this.fx.dust(v.cx + (Math.random() - 0.5) * v.size, v.cy + (Math.random() - 0.5) * v.size);
+      }
+    }
+    if (!v.site) this.setVariant(v, v.seen && performance.now() < v.warmUntil ? "warm" : ratio < 0.5 ? "damaged" : "normal");
     if (v.m.turret) {
       // out of sight it holds its last-seen pose: a radar that swept on (then froze as it died in
       // the fog) or a turret that kept tracking would show what the fog hides. (A shot we're shown
