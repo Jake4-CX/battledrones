@@ -14,7 +14,8 @@ import { cooldownTicks, powerStatus } from "../src/sim/powers";
 import { hash32 } from "../src/sim/rand";
 import { step } from "../src/sim/sim";
 import type { Command, Faction, Unit, UnitKind, World } from "../src/sim/types";
-import { hqOf, passable, regionAt, spawnUnit } from "../src/sim/world";
+import { buildingCenter, hqOf, passable, regionAt, sitesOf, spawnUnit } from "../src/sim/world";
+import { suggestPlacement } from "../src/sim/placement";
 import { setupWorld } from "../src/sim/setup";
 import type { AbortReason } from "../src/game/GameScene";
 import { VersusFeed, liftGroupsFirst, type DuelRig, type FeedEnv } from "../src/versus/feed";
@@ -586,23 +587,26 @@ describe("orders in flight", () => {
     const side = p.feed!.local;
     const f = w.factions[side];
     const hq = hqOf(w, side)!;
-    expect(f.pending).toBeNull();
+    /** Fab Plant sites in the world itself. */
+    const view0 = () => sitesOf(w, side).filter((b) => b.kind === "fab-plant").length;
+    expect(view0()).toBe(0);
     // (the Controller's own PLAYER is blue in this process: view the side through buildView's rules directly)
     const view = () => buildView(w, side, ctrl.inFlight);
-    ctrl.enqueue({ type: "startBuilding", faction: side, building: "fab-plant" });
+    const spot = suggestPlacement(w, side, "fab-plant", buildingCenter(hq))!;
+    ctrl.enqueue({ type: "build", faction: side, building: "fab-plant", tx: spot.tx, ty: spot.ty });
     ctrl.enqueue({ type: "produce", faction: side, buildingId: hq.id, unit: "harvester" });
     const at = tickOf(p);
     runUntil(r, () => p.drains.length > at + 1, 2000);
     // drained and sealed, not applied yet: the bar shows them done
-    expect(f.pending).toBeNull();
-    expect(ctrl.inFlight!.map((c) => c.type)).toEqual(["startBuilding", "produce"]);
-    expect(view().pending).toMatchObject({ kind: "fab-plant", ready: false });
+    expect(view0()).toBe(0);
+    expect(ctrl.inFlight!.map((c) => c.type)).toEqual(["build", "produce"]);
+    expect(view().sites("fab-plant")).toBe(1);
     expect(view().extra(hq.id, "harvester")).toBe(1);
     expect(view().scrap).toBe(f.scrap - BUILDINGS["fab-plant"].cost - UNITS.harvester.cost);
     // landed: the world has them, nothing is in flight, and the bar shows the world as it is
-    runUntil(r, () => f.pending !== null, 3000);
+    runUntil(r, () => view0() === 1, 3000);
     expect(ctrl.inFlight).toEqual([]);
-    expect(f.pending).toMatchObject({ kind: "fab-plant" });
+    expect(view().sites("fab-plant")).toBe(1);
     expect(hq.queue.map((q) => q.kind)).toEqual(["harvester"]);
     expect(view().extra(hq.id)).toBe(0);
     expect(view().scrap).toBe(f.scrap);
@@ -639,10 +643,10 @@ describe("orders in flight", () => {
 
   it("are nothing without an interactive feed", () => {
     const c = new Controller(setupLikeWorld());
-    c.enqueue({ type: "startBuilding", faction: "blue", building: "fab-plant" });
+    c.enqueue({ type: "build", faction: "blue", building: "fab-plant", tx: 8, ty: 44 });
     c.drainCommands();
     expect(c.inFlight).toBeNull();
-    expect(c.view().pending).toBeNull();
+    expect(c.view().sites("fab-plant")).toBe(0);
   });
 });
 

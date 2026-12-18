@@ -84,10 +84,10 @@ export class PlacementView {
     });
   }
 
-  /** Placing, the building is ready, and the ghost has a spot. */
+  /** Placing, and the ghost has a spot. */
   private get active(): boolean {
     const c = this.h.ctrl;
-    return !!c.placing && !!c.placeAt && !!this.h.world.factions[PLAYER].pending?.ready;
+    return !!c.placing && !!c.placeAt;
   }
 
   private worldAt(sx: number, sy: number): { x: number; y: number } {
@@ -123,8 +123,7 @@ export class PlacementView {
 
   /** Every frame, before drawing. */
   update(delta: number): void {
-    const ready = !!this.h.world.factions[PLAYER].pending?.ready;
-    const kind = ready ? this.h.ctrl.placing : null;
+    const kind = this.h.ctrl.placing;
     if (kind !== this.kind) {
       this.kind = kind;
       this.drag = null;

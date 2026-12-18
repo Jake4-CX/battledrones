@@ -1,13 +1,13 @@
 import { BUILDINGS, ECONOMY, GOLIATH, TICK_RATE, UNITS } from "../sim/balance";
-import { paidFor, producerCap, producersOf, type Producer } from "../sim/economy";
+import { buildingBlocker, paidFor, producerCap, producersOf, type Producer } from "../sim/economy";
 import { anchorBlocker, canWalk, goliathReachAt, unitCost } from "../sim/goliath";
 import { isInfantry, isTransport } from "../sim/infantry";
 import { canCarry, liftBlocker, liftedBy } from "../sim/lift";
 import { placementBlocker, snapPlacement } from "../sim/placement";
 import { POWER_NAMES, powerBlocker, powerCost, powerStatus, type PowerStatus } from "../sim/powers";
 import { carrierOf, freeSeats, isLoaded } from "../sim/transport";
-import type { BuildingKind, Command, Faction, GoliathMode, PendingBuilding, PowerKind, Unit, UnitKind, UnitOrder, World } from "../sim/types";
-import { buildingAtTile, distToBuilding, domainOf, isResource, moveClassOf, onHomeLand, regionAt, tileIndex } from "../sim/world";
+import type { BuildingKind, Command, Faction, GoliathMode, PowerKind, Unit, UnitKind, UnitOrder, World } from "../sim/types";
+import { buildingAtTile, distToBuilding, domainOf, isResource, moveClassOf, onHomeLand, regionAt, sitesOf, tileIndex } from "../sim/world";
 import { engageable } from "../sim/combat";
 import { Squads } from "./squads";
 
@@ -90,7 +90,8 @@ export function pickProducer(w: World, kind: UnitKind, selected: ReadonlySet<num
  */
 export interface BuildView {
   scrap: number;
-  pending: PendingBuilding | null;
+  /** Construction sites of `kind`: the world's, plus "build" orders on their way, less cancels on theirs. */
+  sites(kind: BuildingKind): number;
   /** Units queued at producer `id` beyond its queue in the world (of `kind` only, when given; negative: cancels on their way). */
   extra(id: number, kind?: UnitKind): number;
   /** Is producer `id` gone (sold), or a Goliath packing up (it trains only anchored)? */
@@ -100,26 +101,33 @@ export interface BuildView {
 /** buildView's rules: each order as the sim would take it now (economy.ts), in the order they were given. */
 export function buildView(w: World, side: Faction, orders: readonly Command[] | null): BuildView {
   const f = w.factions[side];
-  if (!orders?.length) return { scrap: f.scrap, pending: f.pending, extra: () => 0, closed: () => false };
+  const inWorld = (kind: BuildingKind) => sitesOf(w, side).filter((b) => b.kind === kind).length;
+  if (!orders?.length) return { scrap: f.scrap, sites: inWorld, extra: () => 0, closed: () => false };
   let scrap = f.scrap;
-  let pending: PendingBuilding | null = f.pending;
+  /** Sites by kind on their way in (+) or being called off (−). */
+  const siteDelta = new Map<BuildingKind, number>();
+  const bump = (k: BuildingKind, n: number) => siteDelta.set(k, (siteDelta.get(k) ?? 0) + n);
   const queued: { id: number; kind: UnitKind; n: number; paid: number }[] = [];
   const closed = new Set<number>();
   for (const c of orders)
     switch (c.type) {
-      case "startBuilding":
-        if (!pending && scrap >= BUILDINGS[c.building].cost) {
+      case "build":
+        // (economy.ts placeSite: paid when it goes down)
+        if (scrap >= BUILDINGS[c.building].cost) {
           scrap -= BUILDINGS[c.building].cost;
-          pending = { kind: c.building, remaining: BUILDINGS[c.building].buildTime * TICK_RATE, ready: false };
+          bump(c.building, 1);
         }
         break;
-      case "cancelBuilding":
-        if (pending) scrap += BUILDINGS[pending.kind].cost;
-        pending = null;
+      case "cancelBuilding": {
+        // (economy.ts cancelSite: in full before work starts, half after)
+        const b = w.buildings.get(c.buildingId);
+        if (!b || b.faction !== side || !b.site || closed.has(b.id)) break;
+        const cost = BUILDINGS[b.kind].cost;
+        scrap += b.site.built > 0 ? Math.floor(cost * ECONOMY.siteCancelRefund) : cost;
+        bump(b.kind, -1);
+        closed.add(b.id);
         break;
-      case "placeBuilding":
-        if (pending?.ready) pending = null;
-        break;
+      }
       case "produce": {
         const cost = unitCost(w, side, c.unit);
         if (scrap >= cost && !closed.has(c.buildingId)) {
@@ -150,6 +158,14 @@ export function buildView(w: World, side: Faction, orders: readonly Command[] | 
         // in, the cancels on the way, refunded already, out)
         const b = w.buildings.get(c.buildingId);
         if (!b || b.faction !== side || b.kind === "hq" || closed.has(b.id)) break;
+        if (b.site) {
+          // (selling a site calls it off: economy.ts sellBuilding)
+          const cost = BUILDINGS[b.kind].cost;
+          scrap += b.site.built > 0 ? Math.floor(cost * ECONOMY.siteCancelRefund) : cost;
+          bump(b.kind, -1);
+          closed.add(b.id);
+          break;
+        }
         let paid = b.queue.reduce((s, q) => s + paidFor(q), 0);
         for (let k = queued.length - 1; k >= 0; k--)
           if (queued[k]!.id === b.id) {
@@ -169,7 +185,7 @@ export function buildView(w: World, side: Faction, orders: readonly Command[] | 
     }
   return {
     scrap,
-    pending,
+    sites: (kind) => Math.max(0, inWorld(kind) + (siteDelta.get(kind) ?? 0)),
     extra: (id, kind) => queued.reduce((n, q) => n + (q.id === id && (kind === undefined || q.kind === kind) ? q.n : 0), 0),
     closed: (id) => closed.has(id)
   };
@@ -372,10 +388,10 @@ const samePoint = (a: { x?: number; y?: number }, b: { x?: number; y?: number })
 function sameOrder(a: Command, b: Command): boolean {
   if (a.type !== b.type) return false;
   switch (a.type) {
-    case "startBuilding":
-      return b.type === a.type && a.building === b.building;
-    case "placeBuilding":
-      return b.type === a.type && a.tx === b.tx && a.ty === b.ty;
+    case "build":
+      return b.type === a.type && a.building === b.building && a.tx === b.tx && a.ty === b.ty;
+    case "cancelBuilding":
+      return b.type === a.type && a.buildingId === b.buildingId;
     case "produce":
     case "cancelProduce":
       return (b.type === "produce" || b.type === "cancelProduce") && a.buildingId === b.buildingId && a.unit === b.unit;
@@ -559,8 +575,8 @@ export class Controller {
       this.selectedBuilding = null;
     this.firePendingDrop();
     this.firePendingLifts();
-    if (this.placing && this.world.factions[PLAYER].pending?.kind !== this.placing)
-      this.placing = null;
+    // (placement ends if the building can't be built any more: its tech lost, a Gantry gone up elsewhere)
+    if (this.placing && buildingBlocker(this.world, PLAYER, this.placing)) this.placing = null;
     if (!this.placing) this.placeAt = null;
     this.squads.prune(this.world);
   }
@@ -645,22 +661,32 @@ export class Controller {
     this.placeAt = snap ? snapPlacement(this.world, PLAYER, this.placing, tx, ty) : { tx, ty };
   }
 
-  /** Build the ghost where it sits. On failure, records why in `denied`. */
-  commitPlacement(): boolean {
+  /**
+   * Put a construction site down where the ghost sits (CONSTRUCTION.md). On
+   * failure, records why in `denied`. `keepPlacing` (Shift on a mouse): stay
+   * in placement for another while the scrap still covers one.
+   */
+  commitPlacement(keepPlacing = false): boolean {
     const kind = this.placing;
     const at = this.placeAt;
     if (!kind || !at || this.spectator) return false;
-    const why = placementBlocker(this.world, PLAYER, kind, at.tx, at.ty);
+    const cost = BUILDINGS[kind].cost;
+    const why = placementBlocker(this.world, PLAYER, kind, at.tx, at.ty) ?? (this.scrapAhead() < cost ? "Not enough scrap" : null);
     if (why) {
       this.denied = { reason: why, tx: at.tx, ty: at.ty };
       return false;
     }
     const size = BUILDINGS[kind].size;
-    this.enqueue({ type: "placeBuilding", faction: PLAYER, tx: at.tx, ty: at.ty });
-    this.placing = null;
+    this.enqueue({ type: "build", faction: PLAYER, building: kind, tx: at.tx, ty: at.ty });
+    if (!keepPlacing || this.scrapAhead() < cost) this.placing = null;
     this.placeAt = null;
     this.lastFeedback = { kind: "place", x: at.tx + size / 2, y: at.ty + size / 2 };
     return true;
+  }
+
+  /** The scrap left once every order not yet applied is (the ones still queued here included). */
+  private scrapAhead(): number {
+    return buildView(this.world, PLAYER, this.unapplied() ?? this.queue).scrap;
   }
 
   /** Player tapped world position (wx, wy in tile units); `toggle` (Shift) adds or removes a tapped unit. */
@@ -678,7 +704,7 @@ export class Controller {
       // one-click placement (mouse): the ghost goes where you click and builds if it can
       const size = BUILDINGS[this.placing].size;
       this.placeAt = { tx: Math.round(wx - size / 2), ty: Math.round(wy - size / 2) };
-      this.commitPlacement();
+      this.commitPlacement(toggle); // (Shift-click: place another after this one)
       return;
     }
 

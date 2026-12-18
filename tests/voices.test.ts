@@ -376,14 +376,14 @@ describe("battle callouts", () => {
 
   it("says construction complete once per finished structure, and promotions from rank 2", () => {
     const r = rig();
-    r.w.factions.blue.pending = { kind: "fab-plant", remaining: 0, ready: true };
-    r.at(1);
-    r.at(2);
+    const fab = spawnBuilding(r.w, "fab-plant", "blue", 10, 10);
+    const pad = spawnBuilding(r.w, "airpad", "blue", 14, 10);
+    const foe = spawnBuilding(r.w, "airpad", "red", 30, 30);
+    const tank = spawnUnit(r.w, "stinger", "blue", 5, 5);
+    r.at(1, { type: "built", faction: "blue", id: fab.id });
+    r.at(2, { type: "built", faction: "blue", id: tank.id }, { type: "built", faction: "red", id: foe.id });
     expect(r.keys()).toEqual(["construction"]);
-    r.w.factions.blue.pending = null;
-    r.at(3);
-    r.w.factions.blue.pending = { kind: "airpad", remaining: 0, ready: true };
-    r.at(4);
+    r.at(4, { type: "built", faction: "blue", id: pad.id });
     expect(r.keys()).toEqual(["construction", "construction"]);
     const vet = spawnUnit(r.w, "mastodon", "blue", 5, 5);
     vet.rank = 1;
@@ -421,8 +421,8 @@ describe("battle callouts", () => {
     r.at(30, death({ faction: "red", unitKind: null, buildingKind: "fab-plant" }));
     expect(r.radio.at(-1)!.text).toBe("Red Fab Plant destroyed");
     // no player-only lines for a spectator
-    r.w.factions.blue.pending = { kind: "fab-plant", remaining: 0, ready: true };
-    r.at(40, death({ faction: "blue" }), death({ faction: "blue" }), death({ faction: "blue" }));
+    const fab = spawnBuilding(r.w, "fab-plant", "blue", 10, 10);
+    r.at(40, { type: "built", faction: "blue", id: fab.id }, death({ faction: "blue" }), death({ faction: "blue" }), death({ faction: "blue" }));
     expect(r.radio.some((l) => l.key === "construction" || l.key === "squad-lost")).toBe(false);
     r.w.winner = "red";
     r.at(50);

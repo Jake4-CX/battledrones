@@ -233,7 +233,8 @@ export interface Producer {
 export function producersOf(w: World, faction: Faction, kind: UnitKind): Producer[] {
   const out: Producer[] = [];
   for (const b of w.buildings.values())
-    if (b.faction === faction && b.kind === UNITS[kind].builtAt) out.push({ id: b.id, queue: b.queue, goliath: null });
+    // (a factory still going up trains nothing yet)
+    if (b.faction === faction && b.kind === UNITS[kind].builtAt && !b.site) out.push({ id: b.id, queue: b.queue, goliath: null });
   if (trainableAt(w, kind)) for (const g of anchoredGoliaths(w, faction)) out.push({ id: g.id, queue: g.goliath!.queue, goliath: g });
   return out;
 }

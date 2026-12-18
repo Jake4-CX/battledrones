@@ -193,11 +193,12 @@ describe("orders in flight come off", () => {
   it("all at once when the match ends with no result", () => {
     const w = field();
     const c = duel(w);
-    c.enqueue({ type: "startBuilding", faction: "blue", building: "fab-plant" });
+    c.enqueue({ type: "build", faction: "blue", building: "fab-plant", tx: 8, ty: 4 });
     c.drainCommands();
+    expect(c.view().sites("fab-plant")).toBe(1);
     c.dropInFlight();
     expect(c.inFlight).toEqual([]);
-    expect(c.view().pending).toBeNull();
+    expect(c.view().sites("fab-plant")).toBe(0);
   });
 });
 
@@ -265,5 +266,29 @@ describe("ordersAhead", () => {
     expect(w.buildings.has(pad.id)).toBe(false);
     expect(v.scrap).toBe(w.factions.blue.scrap);
     expect(v.extra(pad.id)).toBe(0);
+  });
+});
+
+describe("a duel's build bar with construction orders on their way", () => {
+  it("counts a site on its way, paid for, and offers no build the rest can't cover", () => {
+    const w = field();
+    w.factions.blue.scrap = 500;
+    const fab = { type: "build" as const, faction: "blue" as const, building: "fab-plant" as const, tx: 8, ty: 4 };
+    const v1 = buildView(w, "blue", [fab]);
+    expect(v1.scrap).toBe(500 - BUILDINGS["fab-plant"].cost);
+    expect(v1.sites("fab-plant")).toBe(1);
+    const v2 = buildView(w, "blue", [fab, { ...fab, tx: 8, ty: 7 }]);
+    expect(v2.scrap).toBe(500 - BUILDINGS["fab-plant"].cost);
+    expect(v2.sites("fab-plant")).toBe(1);
+  });
+
+  it("counts world sites, and a cancel on its way refunds and uncounts one", () => {
+    const w = field();
+    step(w, [{ type: "build", faction: "blue", building: "turret", tx: 9, ty: 5 }]);
+    const site = [...w.buildings.values()].find((b) => b.kind === "turret")!;
+    expect(buildView(w, "blue", null).sites("turret")).toBe(1);
+    const v = buildView(w, "blue", [{ type: "cancelBuilding", faction: "blue", buildingId: site.id }]);
+    expect(v.sites("turret")).toBe(0);
+    expect(v.scrap).toBe(w.factions.blue.scrap + BUILDINGS.turret.cost);
   });
 });

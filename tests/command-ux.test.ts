@@ -6,10 +6,10 @@ import { MAPS, createMapWorld } from "../src/sim/maps";
 import { placementBlocker, snapPlacement, suggestPlacement } from "../src/sim/placement";
 import { Terrain, type BuildingKind, type FxEvent, type Unit, type World } from "../src/sim/types";
 import { buildingCenter, createWorld, hqOf, setTerrain, spawnBuilding, spawnUnit } from "../src/sim/world";
-import { Controller } from "../src/game/controller";
+import { Controller, pickProducer } from "../src/game/controller";
 import { SQUAD, Squads } from "../src/game/squads";
 import { ADVISOR, COUNTERS, EnemyIntel, IdleWatch, adviceNote, counterAdvice } from "../src/game/advisor";
-import { applyMutators, rulesOf } from "../src/sim/rules";
+import { DEFAULT_RULES, applyMutators, rulesOf } from "../src/sim/rules";
 
 const BUILDABLE: BuildingKind[] = ["fab-plant", "airpad", "tech-lab", "depot", "turret", "sam-site", "radar"];
 
@@ -120,9 +120,7 @@ describe("placement: why not, and where instead", () => {
 });
 
 describe("controller: touch placement", () => {
-  const ready = (w: World, kind: BuildingKind) => {
-    w.factions.blue.pending = { kind, remaining: 0, ready: true };
-  };
+  const ready = (_w: World, _kind: BuildingKind) => {};
 
   it("moves the ghost without building, then builds on confirm", () => {
     const w = field();
@@ -134,7 +132,7 @@ describe("controller: touch placement", () => {
     expect(c.drainCommands()).toEqual([]);
     expect(c.placementProblem()).toBeNull();
     expect(c.commitPlacement()).toBe(true);
-    expect(c.drainCommands()).toEqual([{ type: "placeBuilding", faction: "blue", tx: 9, ty: 5 }]);
+    expect(c.drainCommands()).toEqual([{ type: "build", faction: "blue", building: "turret", tx: 9, ty: 5 }]);
     expect(c.placing).toBeNull();
     expect(c.placeAt).toBeNull();
     expect(c.lastFeedback?.kind).toBe("place");
@@ -162,7 +160,7 @@ describe("controller: touch placement", () => {
     expect(c.denied?.reason).toBe("Too far from base");
     expect(c.placing).toBe("turret");
     c.tapWorld(9.5, 5.5, { kind: "ground" });
-    expect(c.drainCommands()).toEqual([{ type: "placeBuilding", faction: "blue", tx: 9, ty: 5 }]);
+    expect(c.drainCommands()).toEqual([{ type: "build", faction: "blue", building: "turret", tx: 9, ty: 5 }]);
   });
 
   it("drops the ghost when placement ends", () => {
@@ -171,7 +169,8 @@ describe("controller: touch placement", () => {
     ready(w, "turret");
     c.placing = "turret";
     c.movePlacement(9, 5);
-    w.factions.blue.pending = null; // cancelled elsewhere
+    // (turrets can't be built any more)
+    w.rules = { ...DEFAULT_RULES, bannedUnits: [], bannedBuildings: ["turret"], startUnits: [], mutators: [] };
     c.prune();
     expect(c.placing).toBeNull();
     expect(c.placeAt).toBeNull();
@@ -741,5 +740,44 @@ describe("Condor: boarding and drops from taps", () => {
     expect(c.squads.ids(0, w)).toEqual([condor.id]);
     expect(c.selectSquad(0)).toBe(1);
     expect(c.squads.matches(0, c.selectedUnits, w)).toBe(true); // (the chip lights up)
+  });
+});
+
+describe("place-first construction from the build bar", () => {
+  it("never sends units to a factory that's still going up", () => {
+    const w = field();
+    const done = spawnBuilding(w, "fab-plant", "blue", 9, 4);
+    const site = spawnBuilding(w, "fab-plant", "blue", 9, 8);
+    site.site = { built: 0, placed: 0 };
+    done.queue.push({ kind: "stinger", remaining: 99 }, { kind: "stinger", remaining: 99 });
+    expect(pickProducer(w, "stinger", new Set())?.id).toBe(done.id);
+    w.buildings.delete(done.id);
+    expect(pickProducer(w, "stinger", new Set())).toBeNull();
+  });
+
+  it("Shift keeps placing while the scrap covers another, else ends placement", () => {
+    const w = field();
+    const c = new Controller(w);
+    w.factions.blue.scrap = BUILDINGS.turret.cost * 2;
+    c.placing = "turret";
+    c.movePlacement(9, 5);
+    expect(c.commitPlacement(true)).toBe(true);
+    expect(c.placing).toBe("turret");
+    c.movePlacement(11, 5);
+    expect(c.commitPlacement(true)).toBe(true);
+    expect(c.placing).toBeNull();
+    expect(c.drainCommands().map((k) => k.type)).toEqual(["build", "build"]);
+  });
+
+  it("refuses to place what the scrap can't cover, staying in placement", () => {
+    const w = field();
+    const c = new Controller(w);
+    w.factions.blue.scrap = BUILDINGS.turret.cost - 1;
+    c.placing = "turret";
+    c.movePlacement(9, 5);
+    expect(c.commitPlacement()).toBe(false);
+    expect(c.denied?.reason).toBe("Not enough scrap");
+    expect(c.placing).toBe("turret");
+    expect(c.drainCommands()).toEqual([]);
   });
 });

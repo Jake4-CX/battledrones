@@ -6,7 +6,7 @@ import { isTransport, squadAlive, squadSize, unitSeenBy } from "../sim/infantry"
 import { liftedBy } from "../sim/lift";
 import { goliathBase } from "../sim/rules";
 import type { BuildingKind, Faction, GoliathWeapon, PerSide, QueueItem, Unit, UnitKind, World } from "../sim/types";
-import { hasBuilding } from "../sim/world";
+import { hasBuilding, siteProgress, sitesOf } from "../sim/world";
 import { sfx } from "../game/audio";
 import { mapThumbUrl } from "../game/assets";
 import type { Controller } from "../game/controller";
@@ -455,26 +455,17 @@ export function createHud(api: HudApi): Hud {
 
   for (const kind of BUILDABLE)
     makeButton(`b:${kind}`, kind, BUILDINGS[kind].cost, SHORT[kind] ?? BUILDINGS[kind].name, () => {
+      // place it first, then it goes up where it stands (CONSTRUCTION.md)
       // (a sound duel: orders still on their way count as applied, controller.ts BuildView)
       const view = api.ctrl.view();
-      const p = view.pending;
-      if (p?.kind === kind && p.ready) {
-        api.ctrl.placing = kind;
-        api.ctrl.clearSelection();
-        sfx.play("click");
-        return;
-      }
-      if (p) {
-        toast(p.kind === kind ? "Under construction…" : "Already constructing a building");
-        return;
-      }
       const why = buildingBlocker(w, PLAYER, kind);
       if (why) return toast(why);
       if (view.scrap < BUILDINGS[kind].cost) {
         radioCue("no-scrap");
         return toast("Not enough scrap");
       }
-      api.ctrl.enqueue({ type: "startBuilding", faction: PLAYER, building: kind });
+      api.ctrl.placing = kind;
+      api.ctrl.clearSelection();
       sfx.play("click");
     }, () => showCard(kind));
 
@@ -557,8 +548,7 @@ export function createHud(api: HudApi): Hud {
       ${weapons ? `<table>${rows.slice(0, 2).join("")}</table>${weapons}<table>${rows.slice(2).join("")}</table>` : `<table>${rows.join("")}</table>`}
       ${m ? `<p class="good">▲ ${m.strong}</p><p class="bad">▼ ${m.weak}</p>` : ""}
       ${note ? `<p class="ctr">⚔ ${note}</p>` : ""}
-      ${queuedHere > 0 ? `<button class="cta small" id="card-cancel">Cancel one (${queuedHere} queued)</button>` : ""}
-      ${!isUnit && view.pending?.kind === kind ? `<button class="cta small warn" id="card-cancel-b">Cancel construction</button>` : ""}`;
+      ${queuedHere > 0 ? `<button class="cta small" id="card-cancel">Cancel one (${queuedHere} queued)</button>` : ""}`;
     cardEl.hidden = false;
     layout.refresh(true); // (portrait: kept under the band at its real height)
     cardEl.querySelector("#card-x")!.addEventListener("click", () => (cardEl.hidden = true));
@@ -566,11 +556,6 @@ export function createHud(api: HudApi): Hud {
       const now = api.ctrl.view();
       const p = queuesOf(w, PLAYER, kind as UnitKind).find((p) => p.queue.some((q) => q.kind === kind) || now.extra(p.id, kind as UnitKind) > 0);
       if (p) api.ctrl.enqueue({ type: "cancelProduce", faction: PLAYER, buildingId: p.id, unit: kind as UnitKind });
-      cardEl.hidden = true;
-    });
-    cardEl.querySelector("#card-cancel-b")?.addEventListener("click", () => {
-      api.ctrl.enqueue({ type: "cancelBuilding", faction: PLAYER });
-      api.ctrl.placing = null;
       cardEl.hidden = true;
     });
   }
@@ -724,14 +709,19 @@ export function createHud(api: HudApi): Hud {
         const st = BUILDINGS[b.kind];
         // rebuilt only when the queue itself changes: HP and progress tick in
         // place below, so a tap on a queue button (cancel) isn't lost to a rebuild
-        key = `b${b.id}:${b.queue.map((x) => x.kind).join(",")}`;
+        // (a construction site: rebuilt as its progress ticks over, it has no queue to tap)
+        const crew = b.site ? sitesOf(w, b.faction).indexOf(b) < w.factions[b.faction].crews : false;
+        const pct = b.site ? Math.floor(siteProgress(b) * 100) : -1;
+        key = `b${b.id}:${b.queue.map((x) => x.kind).join(",")}${b.site ? `:site${pct}:${crew}` : ""}`;
         live = { hp: `${Math.ceil(b.hp)} / ${st.hp}`, head: headShare(b.queue) };
         // producers say how to set a rally point here (it used to be a chip; the row needs the room);
         // an outpost (built in a Goliath's ring) that it doesn't count as base
         const rally = isProducer(b.kind);
-        const note = b.outpost
-          ? "Outpost: doesn't extend build range"
-          : rally && !ctrl.spectator ? "Tap the map to set a rally point" : st.role;
+        const note = b.site
+          ? crew ? `Building ${pct}%` : "Waiting for a crew"
+          : b.outpost
+            ? "Outpost: doesn't extend build range"
+            : rally && !ctrl.spectator ? "Tap the map to set a rally point" : st.role;
         html = `<img class="pi" src="${icon(b.kind, b.faction)}" alt=""/><div class="pt"><b>${st.name}${b.outpost ? ' <span class="outpost">· Outpost</span>' : ""}</b>
           <span class="hp">${Math.ceil(b.hp)} / ${st.hp}</span>
           ${b.queue.length ? queueHtml(b.id, b.queue, b.faction) : `<span class="hint">${note}</span>`}</div>`;
@@ -958,7 +948,6 @@ export function createHud(api: HudApi): Hud {
   }
 
   const pings: { x: number; y: number; t: number; kind?: "hit" | "inbound" }[] = [];
-  let lastReady: BuildingKind | null = null;
   /** The anchored Goliaths selected last frame (ids), to open the Infantry tab when one turns up. */
   let lastTrainers = "";
 
@@ -1204,7 +1193,18 @@ export function createHud(api: HudApi): Hud {
       chips.push({ id: "clear", label: "✕", on: () => ctrl.clearSelection() });
     } else if (ctrl.selectedBuilding !== null && !ctrl.spectator) {
       const b = w.buildings.get(ctrl.selectedBuilding);
-      if (b && b.kind !== "hq") {
+      if (b?.site && b.faction === PLAYER) {
+        // a construction site is called off, not sold: in full before work starts, half after (economy.ts cancelSite)
+        const cost = BUILDINGS[b.kind].cost;
+        const refund = b.site.built > 0 ? Math.floor(cost * ECONOMY.siteCancelRefund) : cost;
+        chips.push({
+          id: "cancel-site", label: `✕ Cancel +${refund}`, cls: "warn",
+          on: () => {
+            ctrl.enqueue({ type: "cancelBuilding", faction: PLAYER, buildingId: b.id });
+            ctrl.clearSelection();
+          }
+        });
+      } else if (b && b.kind !== "hq") {
         const refund = Math.floor(BUILDINGS[b.kind].cost * ECONOMY.sellRefund * (b.hp / BUILDINGS[b.kind].hp));
         chips.push({ id: "sell", label: `$ Sell +${refund}`, cls: "warn", on: () => ctrl.sellSelected() });
       }
@@ -1236,38 +1236,25 @@ export function createHud(api: HudApi): Hud {
       lastTrainers = trainers;
     }
 
-    // building buttons
-    const p = view.pending;
-    if (p?.ready && lastReady !== p.kind && !ctrl.spectator) {
-      lastReady = p.kind;
-      sfx.play("ready");
-      toast(`${BUILDINGS[p.kind].name} ready — tap here to place it`, () => {
-        // (not once it has been placed: in a sound duel the placement may still be on its way)
-        if (ctrl.view().pending?.ready) ctrl.placing = p.kind;
-      }, "good");
-      if (tab !== "build") {
-        tab = "build";
-        renderGrid();
-      }
-    }
-    if (!p) lastReady = null;
+    // building buttons: a count of the sites going up (or waiting), and the oldest one's progress
+    const mySites = sitesOf(w, PLAYER);
+    let siteCount = 0;
     for (const kind of BUILDABLE) {
       const el = buttons.get(`b:${kind}`)!;
-      const { prog, lock } = parts.get(`b:${kind}`)!;
-      const pendingThis = p?.kind === kind;
+      const { prog, lock, badge } = parts.get(`b:${kind}`)!;
+      const n = view.sites(kind);
+      siteCount += n;
       const blocked = buildingBlocker(w, PLAYER, kind);
       el.classList.toggle("locked", !!blocked);
-      el.classList.toggle("poor", !pendingThis && view.scrap < BUILDINGS[kind].cost);
-      el.classList.toggle("busy", !!p && !pendingThis);
-      el.classList.toggle("ready", !!(pendingThis && p.ready));
+      el.classList.toggle("poor", view.scrap < BUILDINGS[kind].cost);
       el.classList.toggle("placing", ctrl.placing === kind);
       lock.hidden = !blocked;
       markBanned(lock, w, kind); // mutators: ⛔ instead of 🔒
-      if (pendingThis && !p.ready) {
-        prog.hidden = false;
-        const total = BUILDINGS[kind].buildTime * TICK_RATE;
-        prog.style.height = `${(1 - p.remaining / total) * 100}%`;
-      } else prog.hidden = true;
+      badge.hidden = n === 0;
+      if (badge.textContent !== String(n)) badge.textContent = String(n);
+      const oldest = mySites.find((x) => x.kind === kind);
+      prog.hidden = !oldest;
+      if (oldest) prog.style.height = `${siteProgress(oldest) * 100}%`;
     }
     // unit buttons
     const tabQ: Record<Tab, number> = { build: 0, ground: 0, infantry: 0, air: 0 };
@@ -1303,11 +1290,10 @@ export function createHud(api: HudApi): Hud {
     }
     for (const el of tabsEl.children) {
       const t = (el as HTMLElement).dataset.tab as Tab;
-      const n = t === "build" ? (p ? 1 : 0) : tabQ[t];
+      const n = t === "build" ? siteCount : tabQ[t];
       const badge = el.querySelector<HTMLElement>(".tbadge")!;
       badge.hidden = n === 0 || t === tab;
-      badge.textContent = t === "build" ? (p?.ready ? "!" : "•") : String(n);
-      badge.classList.toggle("hot", t === "build" && !!p?.ready);
+      badge.textContent = String(n);
     }
 
     const now = performance.now();

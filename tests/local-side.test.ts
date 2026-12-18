@@ -176,7 +176,6 @@ describe("a red Controller", () => {
     c.stopSelected();
     // and build a Turret beside the HQ
     const hq = hqOf(w, "red")!;
-    w.factions.red.pending = { kind: "turret", remaining: 0, ready: true };
     c.placing = "turret";
     let spot: { tx: number; ty: number } | null = null;
     for (let r = 2; r < 8 && !spot; r++)
@@ -188,12 +187,11 @@ describe("a red Controller", () => {
     expect(c.commitPlacement()).toBe(true);
 
     const cmds = c.drainCommands();
-    expect(cmds.map((k) => k.type)).toEqual(["attackMove", "attack", "stop", "placeBuilding"]);
+    expect(cmds.map((k) => k.type)).toEqual(["attackMove", "attack", "stop", "build"]);
     expect(cmds.every((k) => k.faction === "red")).toBe(true);
     // and the sim carries them out for red
     step(w, composeTick(PLAYER, cmds, []));
     expect([...w.buildings.values()].some((b) => b.faction === "red" && b.kind === "turret")).toBe(true);
-    expect(w.factions.red.pending).toBeNull();
   });
 });
 

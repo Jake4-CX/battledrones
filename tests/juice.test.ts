@@ -16,7 +16,8 @@ import {
 import { createMapWorld } from "../src/sim/maps";
 import { step } from "../src/sim/sim";
 import type { FxEvent } from "../src/sim/types";
-import { buildingCenter, createWorld, spawnBuilding, spawnUnit } from "../src/sim/world";
+import { buildingCenter, createWorld, hqOf, spawnBuilding, spawnUnit } from "../src/sim/world";
+import { suggestPlacement } from "../src/sim/placement";
 
 type Death = Extract<FxEvent, { type: "death" }>;
 const death = (over: Partial<Death>): Death => ({
@@ -229,7 +230,8 @@ describe("economy pops", () => {
     const w = createMapWorld("riverlands");
     const watch = new SpendWatch();
     watch.update(w.factions.blue.scrap);
-    step(w, [{ type: "startBuilding", faction: "blue", building: "fab-plant" }]);
+    const at = suggestPlacement(w, "blue", "fab-plant", buildingCenter(hqOf(w, "blue")!))!;
+    step(w, [{ type: "build", faction: "blue", building: "fab-plant", tx: at.tx, ty: at.ty }]);
     expect(watch.update(w.factions.blue.scrap)).toBeGreaterThanOrEqual(JUICE.spendThreshold);
   });
 });
