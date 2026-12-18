@@ -115,10 +115,10 @@ export function hudInsets(): Insets {
   // the zoom buttons stand over the map at the left edge, where the starting squad waits
   const zoom = rect(".zoombtns");
   if (zoom && zoom.width > 0) ins.left = Math.max(ins.left, zoom.right + 6);
-  const landscape = W > H;
   const bar = rect(".buildbar");
   const dock = rect(".dock");
-  if (landscape && bar && bar.width > 0) ins.right = Math.max(ins.right, W - bar.left + 6);
+  // a right-edge sidebar (landscape), else a dock along the bottom (portrait, or the landscape bottom bar)
+  if (bar && bar.width > 0 && bar.left > W * 0.4) ins.right = Math.max(ins.right, W - bar.left + 6);
   else if (dock && dock.height > 0) ins.bottom = Math.max(ins.bottom, H - dock.top + 6);
   return ins;
 }

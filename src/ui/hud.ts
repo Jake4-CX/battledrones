@@ -144,6 +144,23 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "air", label: "Aircraft", icon: "✈" }
 ];
 
+/** EXPERIMENT: the landscape build bar along the bottom (pause menu → Build bar). */
+const BUILDBAR_KEY = "battledrones.buildbarBottom";
+function buildbarBottom(): boolean {
+  try {
+    return localStorage.getItem(BUILDBAR_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function setBuildbarBottom(on: boolean): void {
+  try {
+    localStorage.setItem(BUILDBAR_KEY, on ? "1" : "0");
+  } catch {
+    /* private mode: this match only */
+  }
+}
+
 const BUILDABLE: BuildingKind[] = ["fab-plant", "airpad", "assembly-bay", "tech-lab", "depot", "turret", "sam-site", "radar", "gantry"];
 const GROUND: UnitKind[] = ["harvester", "stinger", "flak-crawler", "mortar", "mastodon", "lancer", "goliath"];
 const INFANTRY: UnitKind[] = ["trooper", "rocket-squad", "sniper"];
@@ -340,6 +357,11 @@ export function createHud(api: HudApi): Hud {
   thumb.src = mapThumbUrl(api.world.mapId);
   // the ticker and banner sit under whatever the top band really occupies (src/ui/layout.ts)
   const layout = mountHudLayout(root);
+  // EXPERIMENT: in landscape, the build bar along the bottom instead of down the right edge (pause menu toggle);
+  // --bb-h keeps the zoom stack and the info card clear of it
+  root.classList.toggle("bb-bottom", buildbarBottom());
+  const barEl = root.querySelector<HTMLElement>(".buildbar")!;
+  new ResizeObserver(() => root.style.setProperty("--bb-h", `${barEl.offsetHeight}px`)).observe(barEl);
 
   // keep HUD touches from reaching the game canvas
   const shield = (el: HTMLElement) => el.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -997,6 +1019,7 @@ export function createHud(api: HudApi): Hud {
         <button class="cta" id="p-resume">▶ Resume</button>
         <div id="p-sound"></div>
         <button class="cta alt" id="p-help">How to play</button>
+        <button class="cta alt" id="p-bb">Build bar (landscape): ${root.classList.contains("bb-bottom") ? "Bottom" : "Side"}</button>
         ${uncharted || duel ? "" : `<button class="cta alt" id="p-fog">${api.ctrl.showFog ? "Reveal map (debug)" : "Restore fog of war"}</button>`}
         ${duel ? `<div id="p-duel" class="p-duel"></div>` : `<button class="cta alt" id="p-quit">Quit to menu</button>`}
         <div id="p-helptext" class="help" hidden>${HELP_HTML}</div>
@@ -1007,6 +1030,12 @@ export function createHud(api: HudApi): Hud {
     pauseEl.querySelector("#p-help")!.addEventListener("click", () => {
       const h = pauseEl.querySelector<HTMLElement>("#p-helptext")!;
       h.hidden = !h.hidden;
+    });
+    pauseEl.querySelector("#p-bb")!.addEventListener("click", (e) => {
+      const on = root.classList.toggle("bb-bottom");
+      setBuildbarBottom(on);
+      (e.currentTarget as HTMLElement).textContent = `Build bar (landscape): ${on ? "Bottom" : "Side"}`;
+      window.dispatchEvent(new Event("resize")); // the ticker, banner and calldowns re-measure (layout.ts)
     });
     pauseEl.querySelector("#p-fog")?.addEventListener("click", () => {
       api.ctrl.showFog = !api.ctrl.showFog;

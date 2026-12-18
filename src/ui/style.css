@@ -5798,3 +5798,93 @@ button {
 .aar-placings li i.red { background: var(--red); }
 .aar-placings li i.green { background: var(--side-green); }
 .aar-placings li i.purple { background: var(--side-purple); }
+
+/* ============================================ EXPERIMENT: bottom build bar === */
+/* Pause menu → "Build bar (landscape): Bottom" (src/ui/hud.ts, #hud.bb-bottom):
+   in landscape the build bar runs along the bottom, Age-of-Empires style, with
+   the tabs as a 2×2 block on its left and one row of build buttons beside them,
+   instead of the right-edge sidebar. Portrait is already a bottom bar. --bb-h is
+   the bar's measured height. */
+@media (orientation: landscape) {
+  #hud.bb-bottom .dock {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  #hud.bb-bottom .ctx {
+    padding-right: max(8px, env(safe-area-inset-right));
+    padding-bottom: 6px;
+  }
+  #hud.bb-bottom .buildbar {
+    width: auto;
+    height: auto;
+    flex-direction: row;
+    align-items: stretch;
+    gap: 10px;
+    border-width: 1px 0 0 0;
+    border-radius: 16px 16px 0 0;
+    padding: 6px max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    overflow: visible;
+  }
+  #hud.bb-bottom .tabs {
+    flex: 0 0 116px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-auto-rows: 1fr;
+    gap: 4px;
+  }
+  #hud.bb-bottom .tab {
+    min-height: 0;
+  }
+  #hud.bb-bottom .tab::after {
+    inset: -2px;
+  }
+  #hud.bb-bottom .grid {
+    display: flex;
+    flex: 1;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+  #hud.bb-bottom .bb {
+    flex: 0 0 76px;
+    max-width: 76px;
+    height: 74px;
+  }
+  #hud.bb-bottom .minimap-wrap {
+    right: max(8px, env(safe-area-inset-right));
+  }
+  #hud.bb-bottom .topbar {
+    left: 50%;
+    max-width: calc(100vw - 260px);
+  }
+  #hud.bb-bottom .card {
+    right: auto;
+    left: 50%;
+    top: auto;
+    bottom: calc(var(--bb-h, 92px) + 56px);
+    transform: translateX(-50%);
+    max-height: calc(100% - var(--bb-h, 92px) - 70px);
+    overflow-y: auto;
+    animation-name: cardInP;
+  }
+  #hud.bb-bottom .zoombtns {
+    bottom: calc(var(--bb-h, 92px) + 10px);
+  }
+  /* the calldown block keeps to the right edge, under the minimap */
+  #hud.bb-bottom .powers {
+    right: max(8px, env(safe-area-inset-right));
+  }
+}
+@media (orientation: landscape) and (max-height: 420px) {
+  #hud.bb-bottom .bb {
+    flex-basis: 64px;
+    height: 62px;
+  }
+  #hud.bb-bottom .tabs {
+    flex-basis: 96px;
+  }
+}
