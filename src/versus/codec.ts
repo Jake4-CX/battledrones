@@ -40,7 +40,7 @@
  * covers this file, stops two different builds pairing).
  *
  * Where the spec is silent:
- *  - a placeBuilding tile that isn't an integer can't be encoded: dropped;
+ *  - a build tile that isn't an integer can't be encoded: dropped;
  *  - a lift longer than C_MAX is dropped: it can't be split (the sim picks the
  *    nearest two of the Condors it names), and the controller only sends pairs;
  *  - a one-unit piece can't be split either: it passes C_MAX only with ids
@@ -50,7 +50,8 @@
  */
 import type { BuildingKind, Command, Faction, PowerKind, UnitKind } from "../sim/types";
 
-export const CODEC_VERSION = 1;
+/** 2: place-first construction (CONSTRUCTION.md): "build" replaced startBuilding + placeBuilding; cancelBuilding names a site. */
+export const CODEC_VERSION = 2;
 
 /** A split piece is at most this many bits, so any command fits in an empty turn. */
 export const C_MAX = 96;
@@ -61,8 +62,8 @@ const UE_ZEROS_MAX = 24;
 const UE_MAX = 2 ** (UE_ZEROS_MAX + 1) - 2;
 
 export const COMMAND_TYPES = [
-  "move", "attackMove", "attack", "harvest", "stop", "produce", "cancelProduce", "startBuilding", "cancelBuilding",
-  "placeBuilding", "sell", "rally", "callWave", "calldown", "board", "unload", "anchor", "packUp", "lift", "resign"
+  "move", "attackMove", "attack", "harvest", "stop", "produce", "cancelProduce", "build", "cancelBuilding",
+  "sell", "rally", "callWave", "calldown", "board", "unload", "anchor", "packUp", "lift", "resign"
 ] as const satisfies readonly Command["type"][];
 
 export const UNIT_KINDS = [
@@ -271,17 +272,18 @@ function canonical(c: Command, ctx: CanonContext): Command | null {
       const buildingId = idOf(c.buildingId);
       return buildingId !== null && UNIT_INDEX.has(c.unit) ? { type: c.type, faction, buildingId, unit: c.unit } : null;
     }
-    case "startBuilding":
-      return BUILDING_INDEX.has(c.building) ? { type: c.type, faction, building: c.building } : null;
-    case "cancelBuilding":
+    case "build": {
+      const tx = tile(c.tx, W);
+      const ty = tile(c.ty, H);
+      return BUILDING_INDEX.has(c.building) && tx !== null && ty !== null ? { type: c.type, faction, building: c.building, tx, ty } : null;
+    }
+    case "cancelBuilding": {
+      const buildingId = idOf(c.buildingId);
+      return buildingId !== null ? { type: c.type, faction, buildingId } : null;
+    }
     case "callWave":
     case "resign":
       return { type: c.type, faction };
-    case "placeBuilding": {
-      const tx = tile(c.tx, W);
-      const ty = tile(c.ty, H);
-      return tx !== null && ty !== null ? { type: c.type, faction, tx, ty } : null;
-    }
     case "sell": {
       const buildingId = idOf(c.buildingId);
       return buildingId !== null ? { type: c.type, faction, buildingId } : null;
@@ -412,17 +414,17 @@ export function encodeCommand(wr: BitWriter, c: Command, map: MapSize, prev: rea
       writeId(wr, c.buildingId);
       writeEnum(wr, UNIT_INDEX, c.unit, UNIT_BITS);
       return prev;
-    case "startBuilding":
+    case "build":
       writeEnum(wr, BUILDING_INDEX, c.building, BUILDING_BITS);
-      return prev;
-    case "cancelBuilding":
-    case "callWave":
-    case "resign":
-      return prev;
-    case "placeBuilding":
       if (tile(c.tx, map.width) === null || tile(c.ty, map.height) === null) throw new CodecError("a tile off the map");
       wr.bits(c.tx, bitsFor(map.width));
       wr.bits(c.ty, bitsFor(map.height));
+      return prev;
+    case "cancelBuilding":
+      writeId(wr, c.buildingId);
+      return prev;
+    case "callWave":
+    case "resign":
       return prev;
     case "sell":
       writeId(wr, c.buildingId);
@@ -552,16 +554,16 @@ export function decodeCommand(
       const buildingId = readId(rd);
       return { command: { type, faction, buildingId, unit: readEnum(rd, UNIT_KINDS, UNIT_BITS) }, units: prev };
     }
-    case "startBuilding":
-      return { command: { type, faction, building: readEnum(rd, BUILDING_KINDS, BUILDING_BITS) }, units: prev };
+    case "build": {
+      const building = readEnum(rd, BUILDING_KINDS, BUILDING_BITS);
+      const tx = readTile(rd, map.width);
+      return { command: { type, faction, building, tx, ty: readTile(rd, map.height) }, units: prev };
+    }
     case "cancelBuilding":
+      return { command: { type, faction, buildingId: readId(rd) }, units: prev };
     case "callWave":
     case "resign":
       return { command: { type, faction }, units: prev };
-    case "placeBuilding": {
-      const tx = readTile(rd, map.width);
-      return { command: { type, faction, tx, ty: readTile(rd, map.height) }, units: prev };
-    }
     case "sell":
       return { command: { type, faction, buildingId: readId(rd) }, units: prev };
     case "rally": {

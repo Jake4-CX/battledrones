@@ -279,6 +279,14 @@ describe("four-player protocol", () => {
     expect(sanitizeCommand({ type: "move", unitIds: "all", x: 1, y: 1 }, "red")).toBeNull();
     expect(sanitizeCommand({ type: "produce", buildingId: 3, unit: "deathstar" }, "red")).toBeNull();
     expect(sanitizeCommand({ type: "teleport" }, "red")).toBeNull();
+    expect(sanitizeCommand({ type: "build", faction: "blue", building: "gantry", tx: 3, ty: 70 }, "green")).toEqual({
+      type: "build", faction: "green", building: "gantry", tx: 3, ty: 70
+    });
+    expect(sanitizeCommand({ type: "cancelBuilding", buildingId: 123456 }, "red")).toEqual({ type: "cancelBuilding", faction: "red", buildingId: 123456 });
+    expect(sanitizeCommand({ type: "build", building: "castle", tx: 1, ty: 1 }, "red")).toBeNull();
+    expect(sanitizeCommand({ type: "build", building: "turret", tx: 1.5, ty: 1 }, "red")).toBeNull();
+    expect(sanitizeCommand({ type: "cancelBuilding" }, "red")).toBeNull();
+    expect(sanitizeCommand({ type: "startBuilding", building: "turret" }, "red")).toBeNull();
     expect(sanitizeCommand({ type: "move", unitIds: [1], x: Infinity, y: 0 }, "red")).toBeNull();
     expect(readGuestMsg('{"t":"cmd","seq":0,"c":[{"type":"stop","unitIds":[4]}]}')).toEqual({ t: "cmd", seq: 0, c: [{ type: "stop", unitIds: [4] }] });
     expect(readGuestMsg("not json")).toBeNull();
