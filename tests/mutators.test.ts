@@ -25,7 +25,8 @@ import { allowedOpener } from "../src/sim/openers";
 import { podCrew } from "../src/sim/powers";
 import { step } from "../src/sim/sim";
 import type { Faction, World } from "../src/sim/types";
-import { createWorld, hqOf, spawnBuilding, spawnUnit } from "../src/sim/world";
+import { buildingCenter, createWorld, hqOf, spawnBuilding, spawnUnit } from "../src/sim/world";
+import { suggestPlacement } from "../src/sim/placement";
 import { perSide } from "../src/sim/sides";
 
 const run = (w: World, ticks: number) => {
@@ -112,9 +113,12 @@ describe("mutator effects", () => {
     const ticksToBuild = (muts: MutatorId[]) => {
       const w = createMapWorld("riverlands", { mutators: muts });
       w.factions.blue.scrap = 5000;
-      step(w, [{ type: "startBuilding", faction: "blue", building: "turret" }]);
-      let n = 1;
-      while (!w.factions.blue.pending?.ready && n < 1000) {
+      const at = suggestPlacement(w, "blue", "turret", buildingCenter(hqOf(w, "blue")!))!;
+      step(w, [{ type: "build", faction: "blue", building: "turret", tx: at.tx, ty: at.ty }]);
+      const site = [...w.buildings.values()].find((b) => b.faction === "blue" && b.kind === "turret")!;
+      // (ticks of work after it goes down: a site starts the tick after it's placed)
+      let n = 0;
+      while (site.site && n < 1000) {
         step(w, []);
         n++;
       }
@@ -155,8 +159,9 @@ describe("mutator effects", () => {
     }
     // a direct command is refused too
     w.factions.blue.scrap = 5000;
-    step(w, [{ type: "startBuilding", faction: "blue", building: "fab-plant" }]);
-    expect(w.factions.blue.pending).toBeNull();
+    const at = suggestPlacement(w, "blue", "fab-plant", buildingCenter(hqOf(w, "blue")!))!;
+    step(w, [{ type: "build", faction: "blue", building: "fab-plant", tx: at.tx, ty: at.ty }]);
+    expect([...w.buildings.values()].some((b) => b.faction === "blue" && b.kind === "fab-plant")).toBe(false);
     const fab = spawnBuilding(w, "fab-plant", "blue", 20, 44); // even a stray one can't produce
     step(w, [{ type: "produce", faction: "blue", buildingId: fab.id, unit: "stinger" }]);
     expect(fab.queue).toHaveLength(0);

@@ -45,6 +45,8 @@ const url = target.href;
 const exe = ["/opt/pw-browsers/chromium-1194/chrome-linux/chrome"].find((p) => existsSync(p));
 const browser = await chromium.launch({
   executablePath: exe,
+  // (no bundled Chromium here, e.g. on a Windows or Mac dev machine: PW_CHANNEL=chrome uses the installed one)
+  ...(!exe && process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}),
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
 });
 const page = await browser.newPage({ viewport: { width: +w, height: +h }, deviceScaleFactor: 2, hasTouch: true });
@@ -97,16 +99,12 @@ await ff(60);
 const mining = await world(() => [...window.__bd.world.units.values()].some((u) => u.faction === window.__bd.player && u.kind === "harvester" && u.order.type === "harvest"));
 if (!mining) fail("starting harvester is not harvesting");
 
-// 1. construct a Fab Plant from the build bar (real tap)
+// 1. construct a Fab Plant from the build bar (real tap): place it, and it goes up where it stands (CONSTRUCTION.md)
 const btn = (name) => page.locator(".bb", { has: page.locator(".nm", { hasText: new RegExp(`^${name}$`) }) });
 await btn("Fab").tap();
 await ff(2);
-const pending = await world(() => window.__bd.world.factions[window.__bd.player].pending?.kind);
-if (pending !== "fab-plant") fail(`Fab tap did not start construction (pending=${pending})`);
-await ff(110); // 10 s build
-await btn("Fab").tap(); // ready: enter placement mode
 const placing = await world(() => window.__bd.ctrl.placing);
-if (placing !== "fab-plant") fail(`ready Fab tap did not enter placement (placing=${placing})`);
+if (placing !== "fab-plant") fail(`Fab tap did not enter placement (placing=${placing})`);
 // tap a valid spot near the HQ, found via the sim's own rules
 const spot = await world(() => {
   const { world: w, cam, toScreen } = window.__bd;
@@ -140,6 +138,10 @@ else {
   if (!(await isPlaced())) fail("tapping the ghost did not place the Fab Plant");
 }
 await shot("placed");
+await ff(110); // 10 s build
+const built = await world(() => [...window.__bd.world.buildings.values()].some((b) => b.faction === window.__bd.player && b.kind === "fab-plant" && !b.site));
+if (!built) fail("the Fab Plant site did not finish building");
+await shot("built");
 
 // 2. queue a Stinger from the Vehicles tab
 await page.locator(".tab[data-tab=ground]").tap();
@@ -227,7 +229,10 @@ await shot("late");
   const json = await world(() => JSON.stringify(window.__bd.scene.battleRecord()));
   const file = join(tmpdir(), `smoke-record-${process.pid}.json`);
   writeFileSync(file, json);
-  const r = spawnSync("npx", ["vite-node", join(dirname(fileURLToPath(import.meta.url)), "check-record.ts"), file], { encoding: "utf8" });
+  // (Windows runs npx through a shell: npx.cmd, its arguments quoted for the paths' spaces)
+  const win = process.platform === "win32";
+  const args = ["vite-node", join(dirname(fileURLToPath(import.meta.url)), "check-record.ts"), file].map((a) => (win ? `"${a}"` : a));
+  const r = spawnSync("npx", args, { encoding: "utf8", shell: win });
   const said = `${r.stdout}${r.stderr}`.trim().split("\n").filter((l) => /RECORD/.test(l)).join(" ");
   if (r.status !== 0 || !/RECORD OK/.test(said)) fail(`the battle record didn't replay: ${said || r.stderr}`);
   else console.log(said);

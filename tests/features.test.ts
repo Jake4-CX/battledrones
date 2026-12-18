@@ -80,13 +80,14 @@ describe("tech tree and buildings", () => {
     const hq = spawnBuilding(w, "hq", "blue", 2, 2);
     void hq;
     w.factions.blue.scrap = 5000;
-    step(w, [{ type: "startBuilding", faction: "blue", building: "tech-lab" }]);
-    expect(w.factions.blue.pending).toBeNull();
+    const labAt = { building: "tech-lab" as const, tx: 6, ty: 6 };
+    step(w, [{ type: "build", faction: "blue", ...labAt }]);
+    expect([...w.buildings.values()].some((b) => b.kind === "tech-lab")).toBe(false);
     const fab = spawnBuilding(w, "fab-plant", "blue", 8, 2);
     step(w, [{ type: "produce", faction: "blue", buildingId: fab.id, unit: "mastodon" }]);
     expect(fab.queue).toHaveLength(0);
-    step(w, [{ type: "startBuilding", faction: "blue", building: "tech-lab" }]);
-    expect(w.factions.blue.pending?.kind).toBe("tech-lab");
+    step(w, [{ type: "build", faction: "blue", ...labAt }]);
+    expect([...w.buildings.values()].find((b) => b.kind === "tech-lab")?.site).toBeDefined();
     spawnBuilding(w, "tech-lab", "blue", 12, 2);
     step(w, [{ type: "produce", faction: "blue", buildingId: fab.id, unit: "mastodon" }]);
     expect(fab.queue).toHaveLength(1);

@@ -8,7 +8,7 @@ import { survivalStatus } from "../src/sim/modes/survival";
 import { opAiState, opById, type OpResult } from "../src/sim/ops";
 import { step } from "../src/sim/sim";
 import type { BuildingKind, Command, Unit, UnitKind, World } from "../src/sim/types";
-import { buildingCenter, dist, hqOf } from "../src/sim/world";
+import { buildingCenter, dist, hqOf, sitesOf } from "../src/sim/world";
 
 /**
  * Stand-in players for the Ops tests and the tuning harness (tools/ops.ts):
@@ -113,19 +113,17 @@ export const scriptPilot =
       const myB = [...w.buildings.values()].filter((b) => b.faction === "blue");
       const army = mine.filter((u) => u.kind !== "harvester" && UNITS[u.kind].dps > 0);
       let scrap = f.scrap;
-      // construction
-      if (f.pending?.ready) {
-        const k = f.pending.kind;
-        const s = spotFor(w, k, cfg.anchor?.(w, k) ?? { x: hqC.x + (w.width / 2 - hqC.x) * 0.12, y: hqC.y + (w.height / 2 - hqC.y) * 0.12 });
-        if (s) cmds.push({ type: "placeBuilding", faction: "blue", tx: s.tx, ty: s.ty });
-        else cmds.push({ type: "cancelBuilding", faction: "blue" });
-      } else if (!f.pending && bi < cfg.build.length) {
+      // construction: the next building of the list, placed straight away while a crew is free (CONSTRUCTION.md)
+      if (sitesOf(w, "blue").length < f.crews && bi < cfg.build.length) {
         const next = cfg.build[bi]!;
         const req = BUILDINGS[next].requires;
-        if (scrap >= BUILDINGS[next].cost && (!req || req.some((r) => myB.some((b) => b.kind === r)))) {
-          cmds.push({ type: "startBuilding", faction: "blue", building: next });
-          scrap -= BUILDINGS[next].cost;
-          bi++;
+        if (scrap >= BUILDINGS[next].cost && (!req || req.some((r) => myB.some((b) => b.kind === r && !b.site)))) {
+          const s = spotFor(w, next, cfg.anchor?.(w, next) ?? { x: hqC.x + (w.width / 2 - hqC.x) * 0.12, y: hqC.y + (w.height / 2 - hqC.y) * 0.12 });
+          if (s) {
+            cmds.push({ type: "build", faction: "blue", building: next, tx: s.tx, ty: s.ty });
+            scrap -= BUILDINGS[next].cost;
+          }
+          bi++; // (nowhere to put it: skipped, as a cancelled one was)
         }
       }
       // economy

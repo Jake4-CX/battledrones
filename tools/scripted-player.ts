@@ -11,7 +11,7 @@ import { createMapWorld } from "../src/sim/maps";
 import { pickAiOpener, type OpenerId } from "../src/sim/openers";
 import { step } from "../src/sim/sim";
 import type { BuildingKind, Command, Unit, UnitKind, World } from "../src/sim/types";
-import { buildingCenter, dist, hqOf } from "../src/sim/world";
+import { buildingCenter, dist, hqOf, sitesOf } from "../src/sim/world";
 
 export interface PlayerProfile {
   /** Seconds between looks at the battle. */
@@ -56,9 +56,9 @@ export function scriptedPlayer(p: PlayerProfile): (w: World) => Command[] {
     const army = mine.filter((u) => u.kind !== "harvester" && UNITS[u.kind].dps > 0);
     const front = { x: hqC.x + (w.width / 2 - hqC.x) * 0.25, y: hqC.y + (w.height / 2 - hqC.y) * 0.25 };
     let scrap = f.scrap;
-    // construction: next building of the list, placed (where a phone's placement ghost suggests) near the HQ
-    if (f.pending?.ready) {
-      const k = f.pending.kind;
+    // construction: next building of the list, placed (where a phone's placement ghost suggests) near the HQ,
+    // straight away while a crew is free (CONSTRUCTION.md)
+    const place = (k: BuildingKind): { tx: number; ty: number } | null => {
       const anchor = k === "turret" ? front : { x: hqC.x + (w.width / 2 - hqC.x) * 0.1, y: hqC.y + (w.height / 2 - hqC.y) * 0.1 };
       const size = BUILDINGS[k].size;
       let best: { tx: number; ty: number } | null = null;
@@ -71,16 +71,20 @@ export function scriptedPlayer(p: PlayerProfile): (w: World) => Command[] {
             best = { tx, ty };
           }
         }
-      cmds.push(best ? { type: "placeBuilding", faction: "blue", ...best } : { type: "cancelBuilding", faction: "blue" });
-    } else if (!f.pending) {
+      return best;
+    };
+    if (sitesOf(w, "blue").length < f.crews) {
       const BUILD = p.build;
       while (bi < BUILD.length && myB.some((b) => b.kind === BUILD[bi]) && BUILD.indexOf(BUILD[bi]!) === bi) bi++; // opener gave it
       const next = BUILD[bi];
       if (next) {
         const req = BUILDINGS[next].requires;
-        if (scrap >= BUILDINGS[next].cost && (!req || req.some((r) => myB.some((b) => b.kind === r)))) {
-          cmds.push({ type: "startBuilding", faction: "blue", building: next });
-          scrap -= BUILDINGS[next].cost;
+        if (scrap >= BUILDINGS[next].cost && (!req || req.some((r) => myB.some((b) => b.kind === r && !b.site)))) {
+          const at = place(next);
+          if (at) {
+            cmds.push({ type: "build", faction: "blue", building: next, ...at });
+            scrap -= BUILDINGS[next].cost;
+          }
           bi++;
         }
       }
