@@ -1,14 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { BUILDINGS, ECONOMY, TICK_RATE } from "../src/sim/balance";
+import { BUILDINGS, ECONOMY, TICK_RATE, UNITS } from "../src/sim/balance";
 import { buildingBlocker, canPlaceBuilding, inBaseRange } from "../src/sim/economy";
 import { createSkirmishWorld } from "../src/sim/map";
 import { applyOpener } from "../src/sim/openers";
+import { tickFog, isVisible } from "../src/sim/fog";
 import { applyMutators } from "../src/sim/rules";
 import { step } from "../src/sim/sim";
 import type { Building, BuildingKind, Faction, World } from "../src/sim/types";
 import {
   buildingCenter,
+  createWorld,
   hasBuilding,
+  nearestDropOff,
+  nearestDropSite,
+  spawnUnit,
   hqOf,
   isComplete,
   siteProgress,
@@ -249,3 +254,69 @@ describe("construction sites", () => {
     expect(sitesOf(w, "blue")).toHaveLength(0);
   });
 });
+
+/** A bare 40×40 world with an HQ each in opposite corners (so neither side has lost). */
+function bare(): World {
+  const w = createWorld(40, 40);
+  spawnBuilding(w, "hq", "blue", 1, 1);
+  spawnBuilding(w, "hq", "red", 36, 36);
+  return w;
+}
+
+/** spawnBuilding, as a construction site `built` ticks in. */
+function siteAt(w: World, kind: BuildingKind, faction: Faction, tx: number, ty: number, built = 0): Building {
+  const b = spawnBuilding(w, kind, faction, tx, ty);
+  b.site = { built, placed: -1 };
+  b.hp = BUILDINGS[kind].hp * ECONOMY.siteStartHp;
+  return b;
+}
+
+describe("a site does nothing a finished building does", () => {
+  it("a turret site doesn't fire", () => {
+    const hpAfter = (asSite: boolean) => {
+      const w = bare();
+      const t = spawnBuilding(w, "turret", "blue", 20, 20);
+      if (asSite) t.site = { built: 0, placed: -1 };
+      w.factions.blue.crews = 0; // (it stays a site the whole time)
+      const foe = spawnUnit(w, "stinger", "red", 21.5, 20.5);
+      foe.order = { type: "idle" };
+      run(w, 30);
+      return w.units.get(foe.id)?.hp ?? 0;
+    };
+    expect(hpAfter(true)).toBe(UNITS_HP("stinger"));
+    expect(hpAfter(false)).toBeLessThan(UNITS_HP("stinger"));
+  });
+
+  it("harvesters don't unload at a depot site", () => {
+    const w = bare();
+    const hq = hqOf(w, "blue")!;
+    siteAt(w, "depot", "blue", 12, 2);
+    expect(nearestDropOff(w, "blue", 13, 3)?.id).toBe(hq.id);
+    expect(nearestDropSite(w, "blue", 13, 3)?.id).toBe(hq.id);
+  });
+
+  it("Menders don't repair a site", () => {
+    const hpAfter = (mender: boolean) => {
+      const w = bare();
+      const b = siteAt(w, "fab-plant", "blue", 20, 20, 30);
+      if (mender) spawnUnit(w, "mender", "blue", 19.5, 20.5);
+      run(w, 30);
+      return b.hp;
+    };
+    expect(hpAfter(true)).toBeCloseTo(hpAfter(false), 9);
+  });
+
+  it("a site sees only round its own footprint", () => {
+    const seesFar = (asSite: boolean) => {
+      const w = bare();
+      const r = spawnBuilding(w, "radar", "blue", 20, 20);
+      if (asSite) r.site = { built: 0, placed: -1 };
+      tickFog(w);
+      return isVisible(w, "blue", 24, 20);
+    };
+    expect(seesFar(true)).toBe(false);
+    expect(seesFar(false)).toBe(true);
+  });
+});
+
+const UNITS_HP = (k: "stinger") => UNITS[k].hp;

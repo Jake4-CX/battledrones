@@ -653,3 +653,18 @@ describe("the four-player chunk's import rules", () => {
     }
   });
 });
+
+describe("construction sites in a free-for-all", () => {
+  it("a knocked-out side's sites go with it", async () => {
+    const { createMapWorld } = await import("../src/sim/maps");
+    const { eliminate } = await import("../src/sim/combat");
+    const { spawnBuilding, hqOf } = await import("../src/sim/world");
+    const w = createMapWorld("compass-rose");
+    const hq = hqOf(w, "green")!;
+    const site = spawnBuilding(w, "turret", "green", hq.tx + 4, hq.ty);
+    site.site = { built: 5, placed: -1 };
+    eliminate(w, "green", null);
+    step(w, []);
+    expect([...w.buildings.values()].filter((b) => b.faction === "green")).toHaveLength(0);
+  });
+});

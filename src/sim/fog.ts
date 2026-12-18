@@ -77,7 +77,8 @@ export function tickFog(w: World): void {
     for (const b of w.buildings.values())
       if (b.faction === f) {
         const size = BUILDINGS[b.kind].size;
-        stamp(w, fog.vis, b.tx + size / 2, b.ty + size / 2, BUILDINGS[b.kind].sight + size / 2);
+        // (a construction site sees only round its own footprint)
+        stamp(w, fog.vis, b.tx + size / 2, b.ty + size / 2, (b.site ? 1 : BUILDINGS[b.kind].sight) + size / 2);
       }
     for (const l of w.objectives.uplinks)
       if (l.owner === f) stamp(w, fog.vis, l.x, l.y, OBJECTIVES.uplink.sight); // a held Uplink sees around it

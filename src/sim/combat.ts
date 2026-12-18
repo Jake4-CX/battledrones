@@ -335,7 +335,8 @@ function tickHealer(w: World, u: Unit, engaged: Set<number>): void {
     }
   }
   for (const b of w.buildings.values()) {
-    if (b.faction !== u.faction || b.hp >= BUILDINGS[b.kind].hp) continue;
+    // (a construction site gains its HP by building, not by repair)
+    if (b.faction !== u.faction || b.site || b.hp >= BUILDINGS[b.kind].hp) continue;
     const d = distToBuilding(b, u.x, u.y);
     if (d > reach) continue;
     const s = d + 2 + (b.hp / BUILDINGS[b.kind].hp) * 3;
@@ -450,7 +451,7 @@ export function tickCombat(w: World): Set<number> {
 
   for (const b of w.buildings.values()) {
     if (b.cooldown > 0) b.cooldown--;
-    if (isStunned(w, b.id)) continue; // EMP'd: guns offline
+    if (isStunned(w, b.id) || b.site) continue; // EMP'd: guns offline (a site has none fitted yet)
     const stats = BUILDINGS[b.kind];
     if (stats.targets === "none") continue;
     const c = buildingCenter(b);
