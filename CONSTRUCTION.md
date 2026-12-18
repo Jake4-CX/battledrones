@@ -1,7 +1,21 @@
 # Place-first construction — design
 
-Status: proposed, 2026-12-18. First of three planned feature projects on this
-fork (then upgrades, then an income building).
+Status: built, 2026-12-18 (branch `feature/place-first-construction`; plan in
+`plans/2026-12-18-place-first-construction.md`). First of three planned
+feature projects on this fork (then upgrades, then an income building).
+
+Differences from the design below, decided while building it:
+
+- A site does no work on the tick it's placed: its build takes exactly
+  `buildTime` after that.
+- A site sees only a tile round its own footprint (a half-built Radar
+  reveals nothing yet).
+- An agent battle's `build` order refuses a spot a unit stands on (the
+  placement is immediate now) rather than waiting for it to move.
+- The duel codec's version went to 2: builds from before this change won't
+  pair with builds after it.
+- The site look is a clipping plane on the site's own copy of the model
+  materials (`src/game/render/site.ts`).
 
 ## Intent
 

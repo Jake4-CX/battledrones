@@ -104,6 +104,12 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
   Goliath walking mech.
 - **10 buildings** with a tech tree: HQ, Fab Plant, Airpad, Assembly Bay,
   Tech Lab, forward Depots, Turrets, SAM Sites, Radar and the Gantry.
+- **Place it, watch it go up** (CONSTRUCTION.md): tap a building, put it
+  down, and a construction site appears there at once: a blue blueprint
+  while it waits, then the building filling in from the ground up behind a
+  scaffold. Plot several; they build one at a time in the order placed. A
+  site can be attacked while it goes up (its HP grows as it builds), and
+  cancelling one refunds it in full before work starts, half after.
 - **Robot infantry**: every side starts with a Trooper Squad beside its HQ,
   and an Assembly Bay trains more: Troopers (cheap rifles that hit air too),
   Rocket Squads (Mastodon and Hornet killers) and, with a Tech Lab, Sniper
@@ -194,7 +200,7 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
   royal-blue or crimson team panels, amber lights): turrets track their
   targets and kick on recoil, rotors spin, aircraft fly at altitude, bank
   into turns and cast shadows on the ground, tanks tilt over the terrain,
-  buildings rise out of the ground when placed and smoke when hurt. Robot
+  buildings go up behind scaffolding where they're placed and smoke when hurt. Robot
   squads run with their feet planted (no sliding), raise their guns to
   fire and topple one robot at a time; the Condor hovers low, drops its
   ramp and lets its squads jump down from a troop bay you can see into; the

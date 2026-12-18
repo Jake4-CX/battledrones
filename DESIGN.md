@@ -369,13 +369,18 @@ re-run with it in (see *Infantry pass* under Balance & pacing).
 | **Radar** | Reveals a 13-tile radius through the fog. 1×1. | — |
 | **Gantry** | Builds the Goliath, one at a time. One per side; the enemy always sees it, and the Goliath taking shape on it. 3×3. | Fab Plant, Airpad, Tech Lab **and** Assembly Bay |
 
-C&C build flow: pick a structure → it constructs on a timer → tap it again
-and place it on a valid spot within 6 tiles of your base (see "Command UX"
-below), or anything but an HQ within 3 tiles of an anchored Goliath, as an
-**outpost** that never counts as base for build range (see *The Goliath*
-below). One construction at a time. Buildings can be **sold** for 50%
-(scaled by health, plus whatever is still queued in them, at what it
-cost).
+Place-first build flow (CONSTRUCTION.md): pick a structure → place it on a
+valid spot within 6 tiles of a finished building of your base (see "Command
+UX" below), or anything but an HQ within 3 tiles of an anchored Goliath, as
+an **outpost** that never counts as base for build range (see *The
+Goliath* below) → it's paid for and goes up there as a **construction
+site**. A side's sites build `crews` at a time (1) in the order placed, the
+rest waiting as blueprints; a site starts at 10% HP and gains HP as it
+builds, can be attacked, and does nothing a finished building does (no
+fire, production, drop-offs, tech or build range) until it's done.
+Cancelling a site refunds it in full before work starts, 50% after.
+Buildings can be **sold** for 50% (scaled by health, plus whatever is still
+queued in them, at what it cost).
 
 ### Units (16)
 
@@ -527,7 +532,7 @@ hits both) only sums them up for tooltips and estimates.
   the side already has, alive or on a Gantry's cradle (`goliathCost`:
   1,600, then 2,000, 2,400…), so losing one makes the next cheaper again.
   A cancel refunds what was paid (`QueueItem.paid`). The Gantry is
-  `unique` (one per side, one under construction included) and needs all
+  `unique` (one per side, a construction site included) and needs all
   four of its prerequisites (`requiresAll`; the reason names the missing
   ones: "Needs Tech Lab and Assembly Bay").
 - **Defeat.** A side is beaten only when its HQ **and** every Goliath are
@@ -2379,8 +2384,11 @@ DOM overlaid on the canvas, re-flowing by orientation:
   "· Outpost" after its name and "Outpost: doesn't extend build range".
   On the map, a training bar sits under our anchored Goliaths, and a red
   progress bar under an enemy Gantry (its build is public).
-- **Landscape:** the build bar becomes a right-edge sidebar with a 2-column
-  grid; selection panel and chips sit bottom-right beside it.
+- **Landscape:** the build bar is an AoE-style command grid in the
+  bottom-left corner (five buttons across, two rows, the tabs stacked down
+  its left side), with the selection panel and chips along the bottom beside
+  it; the pause menu's "Build bar: Side" switches to the older right-edge
+  sidebar with a 2-column grid.
 - **The top band** grows by mode: pause + mute, the top bar (scrap; clock +
   speed chip; Last Stand's wave pill; an op's goal pill — in landscape the
   op pill takes the corner under the pause button; the spectator's
