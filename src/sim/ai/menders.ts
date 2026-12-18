@@ -80,6 +80,7 @@ export function planMenders(
   let rest = { x: home.x, y: home.y };
   let worst = 1;
   for (const b of buildings) {
+    if (b.site) continue; // (a construction site gains its HP by building: Menders can't help it)
     const share = b.hp / BUILDINGS[b.kind].hp;
     if (share < worst) {
       worst = share;

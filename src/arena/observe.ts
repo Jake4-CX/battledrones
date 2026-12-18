@@ -133,7 +133,8 @@ export function observeState(w: World, side: Faction): Observation {
 
   const buildings: OwnBuilding[] = [];
   for (const b of w.buildings.values()) {
-    if (b.faction !== side) continue;
+    // (construction sites are listed under CONSTRUCTION, with their progress)
+    if (b.faction !== side || b.site) continue;
     const [x, y] = fr.topLeft(b.kind, b.tx, b.ty);
     buildings.push({
       id: b.id, kind: b.kind, x, y, hp: pct(b.hp, BUILDINGS[b.kind].hp),

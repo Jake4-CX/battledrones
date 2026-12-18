@@ -613,3 +613,20 @@ describe("AI commander: construction sites", () => {
       ).toBe(true);
   });
 });
+
+describe("AI Menders and construction sites", () => {
+  it("rest by the most battered finished building, not by a site still going up", () => {
+    const w = createMapWorld("proving-grounds");
+    const home = buildingCenter(hqOf(w, "red")!);
+    const blueHq = buildingCenter(hqOf(w, "blue")!);
+    const hq = hqOf(w, "red")!;
+    const mender = spawnUnit(w, "mender", "red", home.x - 6, home.y - 6);
+    const site = spawnBuilding(w, "fab-plant", "red", hq.tx - 4, hq.ty);
+    site.site = { built: 0, placed: 0 };
+    site.hp = 100; // a fresh site: 10% of the building's HP, all it can have yet
+    const mine = [...w.buildings.values()].filter((b) => b.faction === "red");
+    const cmds = planMenders("red", [mender], mine, new Set(), home, blueHq);
+    const c = buildingCenter(site);
+    for (const k of cmds) if ("x" in k && k.x !== undefined) expect(Math.hypot(k.x - c.x, k.y! - c.y)).toBeGreaterThan(1);
+  });
+});

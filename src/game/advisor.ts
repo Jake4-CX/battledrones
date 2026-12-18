@@ -194,7 +194,8 @@ export class IdleWatch {
     const alive = new Set<number>();
     for (const b of this.w.buildings.values()) {
       const tab = FACTORY_TAB[b.kind];
-      if (b.faction !== this.faction || !tab) continue;
+      // (a factory still going up isn't idle: its clock starts when it's finished)
+      if (b.faction !== this.faction || !tab || b.site) continue;
       alive.add(b.id);
       if (b.queue.length > 0) {
         this.since.delete(b.id);

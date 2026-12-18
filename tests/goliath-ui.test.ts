@@ -294,3 +294,16 @@ describe("outposts: the build zone", () => {
     expect(zoneAt(w, "blue", "turret", 27, 11)).toBe(1);
   });
 });
+
+describe("the build zone's cache (place-first construction)", () => {
+  it("changes when a construction site finishes (its range joins the zone)", async () => {
+    const { zoneKey } = await import("../src/game/placement-view");
+    const w = createWorld(40, 40);
+    spawnBuilding(w, "hq", "blue", 2, 2);
+    const t = spawnBuilding(w, "turret", "blue", 8, 2);
+    t.site = { built: 3, placed: 0 };
+    const before = zoneKey(w, "blue", []);
+    delete t.site;
+    expect(zoneKey(w, "blue", [])).not.toBe(before);
+  });
+});

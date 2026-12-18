@@ -1592,7 +1592,7 @@ export class GameScene {
     let shift = false;
     this.gest = new GestureRecognizer({
       onTap: (sx, sy, type) => {
-        if (this.place.tap(sx, sy, type)) return; // placing: move the ghost / build
+        if (this.place.tap(sx, sy, type, shift)) return; // placing: move the ghost / build (Shift: and another)
         const p = this.worldAt(sx, sy);
         if (this.powerUi?.tapWorld(p.x, p.y)) return; // an armed calldown fires here
         this.ctrl.tapWorld(p.x, p.y, this.pick(sx, sy), shift);

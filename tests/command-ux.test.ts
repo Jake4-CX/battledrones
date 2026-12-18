@@ -781,3 +781,43 @@ describe("place-first construction from the build bar", () => {
     expect(c.drainCommands()).toEqual([]);
   });
 });
+
+describe("review fixes: place-first construction", () => {
+  it("Shift-click in placement keeps placing (the mouse path, through PlacementView.tap)", async () => {
+    const { PlacementView } = await import("../src/game/placement-view");
+    const w = field();
+    const c = new Controller(w);
+    w.factions.blue.scrap = BUILDINGS.turret.cost * 2;
+    const view = { screen: { label: () => ({}) }, rig: { ground: (x: number, y: number) => ({ x, y }), worldPerPx: () => 0.01 } };
+    const pv = new PlacementView({ view, world: w, ctrl: c } as never);
+    c.placing = "turret";
+    c.movePlacement(9, 5);
+    expect(pv.tap(9.5, 5.5, "mouse", true)).toBe(true);
+    expect(c.placing).toBe("turret");
+    expect(c.drainCommands()).toEqual([{ type: "build", faction: "blue", building: "turret", tx: 9, ty: 5 }]);
+    // (without Shift: one and done)
+    c.movePlacement(11, 5);
+    expect(pv.tap(11.5, 5.5, "mouse")).toBe(true);
+    expect(c.placing).toBeNull();
+  });
+
+  it("a factory still going up isn't an idle factory", () => {
+    const w = field();
+    const fab = spawnBuilding(w, "fab-plant", "blue", 9, 4);
+    fab.site = { built: 0, placed: 0 };
+    w.factions.blue.scrap = 1000;
+    const idle = new IdleWatch(w, "blue");
+    idle.update(0);
+    expect(idle.update(ADVISOR.idleS + 0.1).ground).toBe(false);
+    // finished: its idle clock starts then, not when it was placed
+    delete fab.site;
+    expect(idle.update(ADVISOR.idleS + 0.2).ground).toBe(false);
+    expect(idle.update(2 * ADVISOR.idleS + 0.3).ground).toBe(true);
+  });
+
+  it("the help says how building works now", async () => {
+    const { HELP_HTML } = await import("../src/ui/hud");
+    expect(HELP_HTML).not.toMatch(/When it's ready, tap it again/);
+    expect(HELP_HTML).toMatch(/goes up where you put it/);
+  });
+});

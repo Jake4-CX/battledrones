@@ -13,7 +13,7 @@
 import { BUILDINGS } from "../sim/balance";
 import { anchoredGoliaths, inGoliathRing } from "../sim/goliath";
 import { inBuildRange, suggestPlacement } from "../sim/placement";
-import type { BuildingKind, Faction, World } from "../sim/types";
+import type { BuildingKind, Faction, Unit, World } from "../sim/types";
 import { sfx } from "./audio";
 import { setVariant } from "./three/materials";
 import { buildingDef, instance, type ModelInstance } from "./three/models";
@@ -208,14 +208,17 @@ export class PlacementView {
     if (this.drag?.id === id) this.drag = null;
   }
 
-  /** A tap (or the 2nd tap of a double-tap) while placing; true = handled. */
-  tap(sx: number, sy: number, type?: GesturePointer["pointerType"]): boolean {
+  /**
+   * A tap (or the 2nd tap of a double-tap) while placing; true = handled.
+   * `keep` (Shift on a mouse click): place another after this one while the scrap lasts.
+   */
+  tap(sx: number, sy: number, type?: GesturePointer["pointerType"], keep = false): boolean {
     if (!this.active) return false;
     const t = type ?? this.lastType;
     const at = this.tileUnder(this.worldAt(sx, sy));
     if (t === "mouse") {
       this.h.ctrl.placeAt = at;
-      this.h.ctrl.commitPlacement();
+      this.h.ctrl.commitPlacement(keep);
     } else if (this.onGhost(sx, sy)) this.h.ctrl.commitPlacement();
     else {
       this.h.ctrl.movePlacement(at.tx, at.ty);
@@ -335,9 +338,7 @@ export class PlacementView {
    */
   private buildZone(w: World, kind: BuildingKind): { runs: number[]; ring: number[]; loops: Pt[][] } {
     const goliaths = kind === "hq" ? [] : anchoredGoliaths(w, PLAYER);
-    let key = "";
-    for (const b of w.buildings.values()) if (b.faction === PLAYER) key += `${b.id}${b.outpost ? "o" : ""},`;
-    for (const g of goliaths) key += `g${g.id}:${g.goliath!.mode}@${g.x},${g.y},`;
+    const key = zoneKey(w, PLAYER, goliaths);
     if (this.zone?.key === key) return this.zone;
     const W = w.width;
     const inZone = new Uint8Array(W * w.height);
@@ -435,6 +436,18 @@ export class PlacementView {
  * only in the build ring of an anchored Goliath (inGoliathRing; anything but
  * an HQ goes up there, as an outpost), else 0.
  */
+/**
+ * What the build zone depends on, as a cache key: `faction`'s buildings (an
+ * outpost, or a construction site, gives no base range: a site that finishes
+ * changes it) and the anchored Goliaths' rings.
+ */
+export function zoneKey(w: World, faction: Faction, goliaths: readonly Unit[]): string {
+  let key = "";
+  for (const b of w.buildings.values()) if (b.faction === faction) key += `${b.id}${b.outpost ? "o" : ""}${b.site ? "s" : ""},`;
+  for (const g of goliaths) key += `g${g.id}:${g.goliath!.mode}@${g.x},${g.y},`;
+  return key;
+}
+
 export function zoneAt(w: World, faction: Faction, kind: BuildingKind, tx: number, ty: number): 0 | 1 | 2 {
   if (inBuildRange(w, faction, tx + 0.5, ty + 0.5)) return 1;
   return kind !== "hq" && inGoliathRing(w, faction, tx, ty, 1) ? 2 : 0;

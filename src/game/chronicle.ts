@@ -229,6 +229,7 @@ export class Chronicle {
     for (const b of w.buildings.values()) {
       // (no Gantry: it builds one Goliath at a time and idles between them by design)
       if (b.kind !== "fab-plant" && b.kind !== "airpad" && b.kind !== "assembly-bay") continue;
+      if (b.site) continue; // (still going up: not a factory yet)
       const fc = this.factories[b.faction];
       fc.total++;
       if (b.queue.length === 0 && w.factions[b.faction].scrap >= 150) fc.idleRich++;

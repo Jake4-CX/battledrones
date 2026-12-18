@@ -506,3 +506,16 @@ describe("upgrading a record to newer sim code", () => {
     expect(u.upgraded![0]!.end).toEqual(early.end);
   });
 });
+
+describe("arena observation of construction sites", () => {
+  it("lists a site under CONSTRUCTION only, not among the finished BUILDINGS", () => {
+    const a = new Arena({ map: "riverlands", seed: 9, seats: { blue: parseSeat("agent"), red: parseSeat("agent") }, maxTicks: 3000 });
+    a.orders("blue", [{ opener: "industry" }]);
+    a.resolve();
+    a.orders("blue", [{ build: "turret", at: [10, 44] }]);
+    a.resolve();
+    const site = [...a.w.buildings.values()].find((b) => b.faction === "blue" && b.site)!;
+    expect(observeState(a.w, "blue").buildings.some((b) => b.id === site.id)).toBe(false);
+    expect(observeState(a.w, "blue").sites.some((s) => s.id === site.id)).toBe(true);
+  });
+});
