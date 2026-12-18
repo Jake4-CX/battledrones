@@ -341,7 +341,13 @@ export const ECONOMY = {
   /** Scrap per second every HQ salvages on its own (keeps broke sides alive). */
   hqTrickle: 2,
   /** Max units queued per production building. */
-  maxQueue: 6
+  maxQueue: 6,
+  /** Construction sites going up at once per side (CONSTRUCTION.md; an upgrade raises it later). */
+  crews: 1,
+  /** A construction site starts at this share of the building's HP and grows to full as it builds. */
+  siteStartHp: 0.1,
+  /** Share of the cost a site refunds when cancelled once building has started (in full before). */
+  siteCancelRefund: 0.5
 };
 
 export const COMBAT = {

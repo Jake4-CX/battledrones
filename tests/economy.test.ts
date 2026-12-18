@@ -25,63 +25,40 @@ describe("skirmish map", () => {
   });
 });
 
-describe("building construction (C&C sidebar flow)", () => {
-  it("deducts cost, ticks down, becomes ready, and places on valid ground", () => {
+describe("building construction (place-first sites)", () => {
+  it("deducts cost on placing, builds where it stands, and finishes", () => {
     const w = createSkirmishWorld();
-    step(w, [{ type: "startBuilding", faction: "blue", building: "fab-plant" }]);
-    expect(w.factions.blue.scrap).toBe(ECONOMY.startingScrap - BUILDINGS["fab-plant"].cost);
-    expect(w.factions.blue.pending?.kind).toBe("fab-plant");
-    expect(w.factions.blue.pending?.ready).toBe(false);
-
-    for (let i = 0; i < BUILDINGS["fab-plant"].buildTime * TICK_RATE; i++) step(w, []);
-    expect(w.factions.blue.pending?.ready).toBe(true);
-
     // Near the blue HQ (HQ at 4,40 size 3), clear of the starting harvester.
-    step(w, [{ type: "placeBuilding", faction: "blue", tx: 8, ty: 44 }]);
-    expect(w.factions.blue.pending).toBeNull();
+    step(w, [{ type: "build", faction: "blue", building: "fab-plant", tx: 8, ty: 44 }]);
+    expect(w.factions.blue.scrap).toBe(ECONOMY.startingScrap - BUILDINGS["fab-plant"].cost);
     const placed = [...w.buildings.values()].find((b) => b.kind === "fab-plant");
     expect(placed?.faction).toBe("blue");
+    expect(placed?.site).toBeDefined();
+
+    for (let i = 0; i < BUILDINGS["fab-plant"].buildTime * TICK_RATE; i++) step(w, []);
+    expect(placed?.site).toBeUndefined();
   });
 
-  it("rejects placement before ready, out of radius, on rock, or overlapping", () => {
+  it("rejects placement out of radius, overlapping, or on a parked unit", () => {
     const w = createSkirmishWorld();
-    step(w, [{ type: "startBuilding", faction: "blue", building: "turret" }]);
     const before = w.buildings.size;
-    // not ready yet
-    step(w, [{ type: "placeBuilding", faction: "blue", tx: 8, ty: 44 }]);
-    expect(w.buildings.size).toBe(before);
-
-    for (let i = 0; i < BUILDINGS.turret.buildTime * TICK_RATE; i++) step(w, []);
     // far from any friendly building
-    step(w, [{ type: "placeBuilding", faction: "blue", tx: 30, ty: 10 }]);
-    expect(w.buildings.size).toBe(before);
+    step(w, [{ type: "build", faction: "blue", building: "turret", tx: 30, ty: 10 }]);
     // overlapping own HQ footprint
-    step(w, [{ type: "placeBuilding", faction: "blue", tx: 5, ty: 41 }]);
-    expect(w.buildings.size).toBe(before);
+    step(w, [{ type: "build", faction: "blue", building: "turret", tx: 5, ty: 41 }]);
     // blocked by a ground unit standing in the footprint (starting harvester)
-    step(w, [{ type: "placeBuilding", faction: "blue", tx: 8, ty: 41 }]);
+    step(w, [{ type: "build", faction: "blue", building: "turret", tx: 8, ty: 41 }]);
     expect(w.buildings.size).toBe(before);
-    // pending survives failed placements, then places fine
-    step(w, [{ type: "placeBuilding", faction: "blue", tx: 8, ty: 44 }]);
+    expect(w.factions.blue.scrap).toBeGreaterThanOrEqual(ECONOMY.startingScrap);
+    step(w, [{ type: "build", faction: "blue", building: "turret", tx: 8, ty: 44 }]);
     expect(w.buildings.size).toBe(before + 1);
-  });
-
-  it("refuses a second concurrent construction and refunds on cancel", () => {
-    const w = createSkirmishWorld();
-    step(w, [{ type: "startBuilding", faction: "blue", building: "turret" }]);
-    const afterFirst = w.factions.blue.scrap;
-    step(w, [{ type: "startBuilding", faction: "blue", building: "fab-plant" }]);
-    expect(w.factions.blue.scrap).toBe(afterFirst); // rejected, no charge
-    step(w, [{ type: "cancelBuilding", faction: "blue" }]);
-    expect(w.factions.blue.scrap).toBe(ECONOMY.startingScrap);
-    expect(w.factions.blue.pending).toBeNull();
   });
 
   it("rejects construction it cannot afford", () => {
     const w = createSkirmishWorld();
     w.factions.blue.scrap = 100;
-    step(w, [{ type: "startBuilding", faction: "blue", building: "airpad" }]);
-    expect(w.factions.blue.pending).toBeNull();
+    step(w, [{ type: "build", faction: "blue", building: "airpad", tx: 8, ty: 44 }]);
+    expect([...w.buildings.values()].some((b) => b.kind === "airpad")).toBe(false);
     expect(w.factions.blue.scrap).toBe(100);
   });
 });

@@ -257,13 +257,20 @@ export interface Building {
    * for build range: nothing can be built off it. Decided when it is placed.
    */
   outpost?: boolean;
+  /**
+   * Still going up (CONSTRUCTION.md): a construction site. It holds its ground
+   * and can be attacked, but does nothing a finished building does (isComplete).
+   * Absent once finished.
+   */
+  site?: ConstructionSite;
 }
 
-/** A building being constructed C&C-style (timer in the "sidebar"). */
-export interface PendingBuilding {
-  kind: BuildingKind;
-  remaining: number;
-  ready: boolean;
+/** A building under construction where it stands (CONSTRUCTION.md). */
+export interface ConstructionSite {
+  /** Ticks of work done so far (of siteTicks(kind); a Rapid Fab tick does more than one). */
+  built: number;
+  /** The tick it was placed on: work starts the tick after. */
+  placed: number;
 }
 
 export interface FactionStats {
@@ -280,8 +287,8 @@ export interface FactionStats {
 
 export interface FactionState {
   scrap: number;
-  /** At most one building under construction at a time (C&C rule). */
-  pending: PendingBuilding | null;
+  /** How many construction sites go up at once (the rest wait, in the order placed). */
+  crews: number;
   stats: FactionStats;
   /** Multiplier on harvested scrap (AI difficulty handicap/bonus). */
   incomeMult: number;
@@ -326,6 +333,8 @@ export type FxEvent =
   | { type: "explosion"; x: number; y: number; size: number; air: boolean; kind: "unit" | "building" | "impact" }
   | { type: "heal"; x: number; y: number; tx: number; ty: number; sourceId: number; targetId: number }
   | { type: "built"; faction: Faction; id: number }
+  /** A construction site went down on the map (it fires "built" when it's finished). */
+  | { type: "sitePlaced"; faction: Faction; id: number }
   | { type: "sold"; id: number }
   | {
       type: "hit";
@@ -839,9 +848,10 @@ export type Command =
   /** `buildingId`: a production building, or an anchored Goliath's unit id (it trains infantry, goliath.ts). */
   | { type: "produce"; faction: Faction; buildingId: number; unit: UnitKind }
   | { type: "cancelProduce"; faction: Faction; buildingId: number; unit: UnitKind }
-  | { type: "startBuilding"; faction: Faction; building: BuildingKind }
-  | { type: "cancelBuilding"; faction: Faction }
-  | { type: "placeBuilding"; faction: Faction; tx: number; ty: number }
+  /** Put a construction site for `building` down with its top-left at (tx, ty), and pay for it. */
+  | { type: "build"; faction: Faction; building: BuildingKind; tx: number; ty: number }
+  /** Call off construction site `buildingId` (refunded in full before it starts, half after). */
+  | { type: "cancelBuilding"; faction: Faction; buildingId: number }
   | { type: "sell"; faction: Faction; buildingId: number }
   | { type: "rally"; faction: Faction; buildingId: number; x: number; y: number }
   /** Last Stand: bring the next wave in now for a scrap bonus. */

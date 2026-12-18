@@ -19,7 +19,9 @@ import {
   buildingAtTile,
   distToBuilding,
   domainOf,
+  buildingMaxHp,
   hasBuilding,
+  hasBuildingOrSite,
   inBounds,
   isResource,
   moveClassOf,
@@ -33,11 +35,13 @@ import {
   tileIndex,
   invalidatePathsThrough,
   onHomeLand,
+  siteTicks,
+  sitesOf,
   type DropSite
 } from "./world";
 import { applySpawnRank, bannedBy, incomeOf, rulesOf } from "./rules";
 import { atan2, hypot } from "./fmath";
-import { QUARTER, turnTile, turnVec } from "./sides";
+import { QUARTER, sidesOf, turnTile, turnVec } from "./sides";
 
 // ---------------------------------------------------------- tech rules ----
 
@@ -52,7 +56,7 @@ export function buildingBlocker(w: World, faction: Faction, kind: BuildingKind):
     const noGoliaths = bannedBy(w, "goliath", faction);
     if (noGoliaths) return noGoliaths;
   }
-  if (stats.unique && (hasBuilding(w, faction, kind) || w.factions[faction].pending?.kind === kind)) return "One per side";
+  if (stats.unique && hasBuildingOrSite(w, faction, kind)) return "One per side";
   if (stats.requires && !stats.requires.some((k) => hasBuilding(w, faction, k)))
     return `Needs ${stats.requires.map((k) => BUILDINGS[k].name).join(" or ")}`;
   const missing = (stats.requiresAll ?? []).filter((k) => !hasBuilding(w, faction, k));
@@ -80,20 +84,36 @@ export function unitBlocker(w: World, faction: Faction, kind: UnitKind): string 
 
 // ------------------------------------------------------------- commands ----
 
-export function startBuilding(w: World, faction: Faction, kind: BuildingKind): void {
+/**
+ * Put down a construction site for `kind` with its top-left at (tx, ty), and
+ * pay for it (CONSTRUCTION.md). Null, and nothing paid, if it can't go there.
+ */
+export function placeSite(w: World, faction: Faction, kind: BuildingKind, tx: number, ty: number): Building | null {
   const f = w.factions[faction];
   const stats = BUILDINGS[kind];
-  if (f.pending || buildingBlocker(w, faction, kind)) return;
-  if (f.scrap < stats.cost) return;
+  if (buildingBlocker(w, faction, kind) || f.scrap < stats.cost) return null;
+  if (!canPlaceBuilding(w, faction, kind, tx, ty)) return null;
+  // out of base range, so in a Goliath's build ring: an outpost (decided now, for good)
+  const outpost = !inBaseRange(w, faction, tx + stats.size / 2, ty + stats.size / 2);
   f.scrap -= stats.cost;
-  f.pending = { kind, remaining: stats.buildTime * TICK_RATE, ready: false };
+  const b = spawnBuilding(w, kind, faction, tx, ty);
+  if (outpost) b.outpost = true;
+  b.site = { built: 0, placed: w.tick };
+  b.hp = stats.hp * ECONOMY.siteStartHp;
+  w.fx.push({ type: "sitePlaced", faction, id: b.id });
+  // paths that ran across the new footprint must re-plan
+  invalidatePathsThrough(w, b);
+  return b;
 }
 
-export function cancelBuilding(w: World, faction: Faction): void {
-  const f = w.factions[faction];
-  if (!f.pending) return;
-  f.scrap += BUILDINGS[f.pending.kind].cost;
-  f.pending = null;
+/** Call off one of `faction`'s construction sites: refunded in full before it starts, half after. */
+export function cancelSite(w: World, faction: Faction, buildingId: number): void {
+  const b = w.buildings.get(buildingId);
+  if (!b || b.faction !== faction || !b.site) return;
+  const cost = BUILDINGS[b.kind].cost;
+  w.factions[faction].scrap += b.site.built > 0 ? Math.floor(cost * ECONOMY.siteCancelRefund) : cost;
+  w.fx.push({ type: "sold", id: b.id });
+  removeBuilding(w, b);
 }
 
 export function canPlaceBuilding(
@@ -135,28 +155,14 @@ export function canPlaceBuilding(
  */
 export function inBaseRange(w: World, faction: Faction, cx: number, cy: number): boolean {
   for (const b of w.buildings.values())
-    if (b.faction === faction && !b.outpost && distToBuilding(b, cx, cy) <= ECONOMY.buildRadius) return true;
+    if (b.faction === faction && !b.outpost && !b.site && distToBuilding(b, cx, cy) <= ECONOMY.buildRadius) return true;
   return false;
-}
-
-export function placeBuilding(w: World, faction: Faction, tx: number, ty: number): void {
-  const f = w.factions[faction];
-  if (!f.pending || !f.pending.ready) return;
-  if (!canPlaceBuilding(w, faction, f.pending.kind, tx, ty)) return;
-  const size = BUILDINGS[f.pending.kind].size;
-  // out of base range, so in a Goliath's build ring: an outpost (decided now, for good)
-  const outpost = !inBaseRange(w, faction, tx + size / 2, ty + size / 2);
-  const b = spawnBuilding(w, f.pending.kind, faction, tx, ty);
-  if (outpost) b.outpost = true;
-  f.pending = null;
-  w.fx.push({ type: "built", faction, id: b.id });
-  // paths that ran across the new footprint must re-plan
-  invalidatePathsThrough(w, b);
 }
 
 export function sellBuilding(w: World, faction: Faction, buildingId: number): void {
   const b = w.buildings.get(buildingId);
   if (!b || b.faction !== faction || b.kind === "hq") return;
+  if (b.site) return cancelSite(w, faction, buildingId); // (a site is called off, not sold)
   const stats = BUILDINGS[b.kind];
   // refund scales with remaining health, plus anything still in its queue
   const refund = stats.cost * ECONOMY.sellRefund * (b.hp / stats.hp);
@@ -202,7 +208,7 @@ export function produceUnit(w: World, faction: Faction, buildingId: number, kind
     q.push({ kind, remaining: stats.buildTime * TICK_RATE });
     return;
   }
-  if (b.faction !== faction || stats.builtAt !== b.kind) return;
+  if (b.faction !== faction || stats.builtAt !== b.kind || b.site) return; // (a site builds nothing yet)
   if (unitBlocker(w, faction, kind)) return;
   if (b.queue.length >= queueCap(kind)) return;
   const cost = unitCost(w, faction, kind);
@@ -279,10 +285,30 @@ export function setRally(w: World, faction: Faction, buildingId: number, x: numb
 
 // ---------------------------------------------------------------- ticks ----
 
+/**
+ * Construction sites go up: each side's oldest `crews` sites make progress
+ * (an EMP'd one keeps its crew but stands still), gaining HP as they build
+ * (damage taken stays taken). A finished one works from this tick on.
+ */
 export function tickConstruction(w: World): void {
-  for (const f of Object.values(w.factions)) {
-    if (!f.pending || f.pending.ready) continue;
-    if ((f.pending.remaining -= rulesOf(w).buildSpeed) <= 0) f.pending.ready = true;
+  const speed = rulesOf(w).buildSpeed;
+  for (const faction of sidesOf(w)) {
+    const sites = sitesOf(w, faction);
+    for (let i = 0; i < sites.length && i < w.factions[faction].crews; i++) {
+      const b = sites[i]!;
+      // (placed this tick: work starts next tick; knocked down: it's coming down, not up)
+      if (b.site!.placed === w.tick || b.hp <= 0 || isStunned(w, b.id)) continue;
+      const total = siteTicks(b.kind);
+      const full = BUILDINGS[b.kind].hp;
+      const work = Math.min(speed, total - b.site!.built);
+      b.site!.built += work;
+      b.hp += full * (1 - ECONOMY.siteStartHp) * (work / total);
+      if (b.site!.built >= total) {
+        delete b.site;
+        if (b.hp > full) b.hp = full;
+        w.fx.push({ type: "built", faction, id: b.id });
+      } else if (b.hp > buildingMaxHp(b)) b.hp = buildingMaxHp(b);
+    }
   }
 }
 
@@ -623,14 +649,11 @@ export function tickHarvest(w: World): void {
 
 export function applyEconomyCommand(w: World, c: Command): void {
   switch (c.type) {
-    case "startBuilding":
-      startBuilding(w, c.faction, c.building);
+    case "build":
+      placeSite(w, c.faction, c.building, c.tx, c.ty);
       break;
     case "cancelBuilding":
-      cancelBuilding(w, c.faction);
-      break;
-    case "placeBuilding":
-      placeBuilding(w, c.faction, c.tx, c.ty);
+      cancelSite(w, c.faction, c.buildingId);
       break;
     case "sell":
       sellBuilding(w, c.faction, c.buildingId);

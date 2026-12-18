@@ -745,7 +745,6 @@ export function eliminate(w: World, f: Faction, by: Faction | null): void {
     l.owner = null;
     w.fx.push({ type: "uplinkFlip", id: l.id, x: l.x, y: l.y, owner: null, prev: f, by: by ?? f });
   }
-  w.factions[f].pending = null;
   selfDestruct(w, f);
 }
 

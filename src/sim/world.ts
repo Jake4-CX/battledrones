@@ -1,4 +1,4 @@
-import { BUILDINGS, ECONOMY, GOLIATH, TERRAIN, UNITS, type TerrainInfo } from "./balance";
+import { BUILDINGS, ECONOMY, GOLIATH, TERRAIN, TICK_RATE, UNITS, type TerrainInfo } from "./balance";
 import { createFog } from "./fog";
 import { createObjectiveState } from "./objectives";
 import { createPowerState } from "./powers";
@@ -19,7 +19,7 @@ import { QUARTER, perSide, turnPoint, turnTile, turnVec } from "./sides";
 
 const newFaction = (): FactionState => ({
   scrap: ECONOMY.startingScrap,
-  pending: null,
+  crews: ECONOMY.crews,
   stats: { unitsBuilt: 0, unitsLost: 0, unitsKilled: 0, buildingsLost: 0, buildingsKilled: 0, scrapHarvested: 0, scrapSalvaged: 0 },
   incomeMult: 1
 });
@@ -449,10 +449,41 @@ export function nearestDropOff(w: World, faction: Faction, x: number, y: number)
   return best;
 }
 
-/** Does the faction own at least one building of this kind? */
+/** Does the faction own at least one finished building of this kind? (A construction site doesn't count.) */
 export function hasBuilding(w: World, faction: Faction, kind: BuildingKind): boolean {
+  for (const b of w.buildings.values()) if (b.faction === faction && b.kind === kind && !b.site) return true;
+  return false;
+}
+
+/** A finished building or a construction site of this kind (the "one per side" rule counts both). */
+export function hasBuildingOrSite(w: World, faction: Faction, kind: BuildingKind): boolean {
   for (const b of w.buildings.values()) if (b.faction === faction && b.kind === kind) return true;
   return false;
+}
+
+// ------------------------------------------------------- construction ---
+
+/** Is this building finished (not a construction site)? Only finished buildings work. */
+export const isComplete = (b: Building): boolean => !b.site;
+
+/** Ticks of work a `kind` site takes at normal build speed. */
+export const siteTicks = (kind: BuildingKind): number => BUILDINGS[kind].buildTime * TICK_RATE;
+
+/** How far a building has gone up, 0..1 (1: finished). */
+export const siteProgress = (b: Building): number => (b.site ? Math.min(1, b.site.built / siteTicks(b.kind)) : 1);
+
+/** `faction`'s unfinished construction sites, oldest first (the order crews take them in). */
+export function sitesOf(w: World, faction: Faction): Building[] {
+  const out: Building[] = [];
+  for (const b of w.buildings.values()) if (b.faction === faction && b.site) out.push(b);
+  return out.sort((a, b) => a.id - b.id);
+}
+
+/** The most HP a building can have now: full when finished, else what its progress has raised. */
+export function buildingMaxHp(b: Building): number {
+  const full = BUILDINGS[b.kind].hp;
+  if (!b.site) return full;
+  return full * (ECONOMY.siteStartHp + (1 - ECONOMY.siteStartHp) * siteProgress(b));
 }
 
 /**
