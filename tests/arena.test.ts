@@ -45,13 +45,13 @@ describe("arena observations show only what the side can see", () => {
       for (const ticks of [900, 2400]) {
         const w = aiWorld(def.id, ticks);
         for (const side of SIDES) {
-          const enemy = side === "blue" ? "red" : "blue";
           const fr = frameOf(w, side);
           const obs = observeState(w, side);
           // every enemy unit listed is one the side sees now, where it is
           for (const e of obs.enemies) {
             const u = w.units.get(e.id)!;
-            expect(u.faction).toBe(enemy);
+            // (any side but ours: on Compass Rose the AI-less green and purple are enemies too)
+            expect(u.faction).not.toBe(side);
             expect(unitSeenBy(w, side, u)).toBe(true);
             expect([e.x, e.y]).toEqual(fr.tile(u.x, u.y));
           }
@@ -114,8 +114,8 @@ describe("each side's own frame", () => {
     // a 1x1 turret's top-left tile: (W-1-x, H-1-y) for red
     const tb = parseOrders(structuredClone(w), "blue", [{ build: "turret", at: [9, 46] }], "play");
     const tr = parseOrders(structuredClone(w), "red", [{ build: "turret", at: [9, 46] }], "play");
-    expect(tb.build?.at).toEqual([9, 46]);
-    expect(tr.build?.at).toEqual([W - 10, H - 47]);
+    expect(tb.commands[0]).toMatchObject({ type: "build", building: "turret", tx: 9, ty: 46 });
+    expect(tr.commands[0]).toMatchObject({ type: "build", faction: "red", building: "turret", tx: W - 10, ty: H - 47 });
     expect(tr.results[0]).toMatch(/ok/);
   });
 
@@ -185,18 +185,58 @@ describe("orders", () => {
     expect(r({ attack: "army", target: hidden.id })).toMatch(/not in sight/);
   });
 
-  it("build starts construction and the arena places it when ready", () => {
+  function industry(): Arena {
     const a = new Arena({ map: "riverlands", seed: 9, seats: { blue: parseSeat("agent"), red: parseSeat("agent") }, maxTicks: 3000 });
     a.orders("blue", [{ opener: "industry" }]);
     a.resolve();
-    expect(a.orders("blue", [{ build: "turret", at: [10, 44] }])).toMatch(/ok: started building a turret/);
-    for (let i = 0; i < 3; i++) a.resolve();
+    return a;
+  }
+  const blueSites = (a: Arena) => [...a.w.buildings.values()].filter((b) => b.faction === "blue" && b.site);
+
+  it("build with \"at\" places a site there at once", () => {
+    const a = industry();
+    expect(a.orders("blue", [{ build: "turret", at: [10, 44] }])).toMatch(/ok: placed a turret site at 10,44/);
+    a.resolve();
     const turret = [...a.w.buildings.values()].find((b) => b.faction === "blue" && b.kind === "turret");
     expect(turret && [turret.tx, turret.ty]).toEqual([10, 44]);
-    // without a spot: placed somewhere sensible, near the base
-    a.orders("blue", [{ build: "airpad" }]);
-    for (let i = 0; i < 4; i++) a.resolve();
-    expect([...a.w.buildings.values()].some((b) => b.faction === "blue" && b.kind === "airpad")).toBe(true);
+    expect(turret?.site).toBeDefined();
+  });
+
+  it("build without \"at\" places it at a suggested spot", () => {
+    const a = industry();
+    expect(a.orders("blue", [{ build: "airpad" }])).toMatch(/ok: placed an airpad site at \d+,\d+/);
+    a.resolve();
+    expect(blueSites(a).some((b) => b.kind === "airpad")).toBe(true);
+  });
+
+  it("build at a bad spot is refused with the reason, and costs nothing", () => {
+    const a = industry();
+    const scrap = a.w.factions.blue.scrap;
+    expect(a.orders("blue", [{ build: "turret", at: [40, 10] }])).toMatch(/refused: can't put a turret at 40,10: Too far from base/);
+    a.resolve();
+    expect(blueSites(a)).toHaveLength(0);
+    expect(a.w.factions.blue.scrap).toBeGreaterThanOrEqual(scrap);
+  });
+
+  it("cancel building calls off the newest site, or the one named, and reports the refund", () => {
+    const a = industry();
+    a.orders("blue", [{ build: "turret", at: [10, 44] }, { build: "turret" }]);
+    a.resolve();
+    const [first, second] = blueSites(a).sort((x, y) => x.id - y.id);
+    expect(a.orders("blue", [{ cancel: "building" }])).toMatch(new RegExp(`ok: cancelled the turret site #${second!.id} \\(\\+\\d+ scrap\\)`));
+    expect(a.orders("blue", [{ cancel: "building", at: `#${first!.id}` }])).toMatch(new RegExp(`ok: cancelled the turret site #${first!.id}`));
+    a.resolve();
+    expect(blueSites(a)).toHaveLength(0);
+  });
+
+  it("observe lists each site, and the ones waiting for a crew", () => {
+    const a = industry();
+    a.orders("blue", [{ build: "turret", at: [10, 44] }, { build: "turret" }]);
+    a.resolve();
+    const text = a.observe("blue");
+    const [first, second] = blueSites(a).sort((x, y) => x.id - y.id);
+    expect(text).toMatch(new RegExp(`CONSTRUCTION turret #${first!.id} at 10,44 \\d+% built`));
+    expect(text).toMatch(new RegExp(`CONSTRUCTION turret #${second!.id} at \\d+,\\d+ waiting for a crew`));
   });
 });
 

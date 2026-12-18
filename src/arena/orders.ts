@@ -34,7 +34,7 @@ import { placementBlocker } from "../sim/placement";
 import { POWER_KINDS, applyCalldown, calldownBlocker } from "../sim/powers";
 import { applyTransportCommand, freeSeats, isLoaded } from "../sim/transport";
 import type { Building, BuildingKind, Command, Faction, PowerKind, Unit, UnitKind, World } from "../sim/types";
-import { buildingCenter, distToBuilding, domainOf, hqOf, inBounds, isResource, tileIndex } from "../sim/world";
+import { buildingCenter, distToBuilding, domainOf, hqOf, inBounds, isResource, sitesOf, tileIndex } from "../sim/world";
 import { enemyOf, frameOf, type Frame } from "./frame";
 
 export const UNIT_KINDS = Object.keys(UNITS) as UnitKind[];
@@ -43,21 +43,12 @@ export const BUILDING_KINDS = Object.keys(BUILDINGS) as BuildingKind[];
 /** Units that fight (not harvesters, not the unarmed Condor and Scout). */
 export const isArmy = (k: UnitKind): boolean => k !== "harvester" && k !== "condor" && k !== "scout";
 
-/** A building the side wants placed when its construction is ready (world top-left, or a spot to pick). */
-export interface BuildIntent {
-  kind: BuildingKind;
-  at: [number, number] | null;
-}
 
 export interface OrderBatch {
   commands: Command[];
   /** One line per order: "1. ok: …" or "1. refused: …". */
   results: string[];
   opener?: OpenerId;
-  /** Set when a "build" started a building (or moved where a pending one goes). */
-  build?: BuildIntent;
-  /** Set when the building under construction was cancelled. */
-  cancelBuild?: boolean;
 }
 
 class Refused extends Error {}
@@ -249,13 +240,19 @@ function one(w: World, fr: Frame, side: Faction, verb: Verb, o: Record<string, u
       const what = String(o.cancel);
       const f = w.factions[side];
       const bk = buildingKindOf(what);
-      if (["building", "construction", "build"].includes(what.toLowerCase()) || (bk && o.at === undefined && f.pending?.kind === bk)) {
-        if (!f.pending) refuse("nothing is under construction");
-        const kind = f.pending!.kind;
-        applyEconomyCommand(w, { type: "cancelBuilding", faction });
-        out.commands.push({ type: "cancelBuilding", faction });
-        out.cancelBuild = true;
-        return `cancelled the ${kind} (+${BUILDINGS[kind].cost} scrap)`;
+      // a construction site: the one named in "at", else the newest (of that kind, if one is named)
+      if (["building", "construction", "build", "site"].includes(what.toLowerCase()) || bk) {
+        const sites = sitesOf(w, side);
+        let b: Building | undefined;
+        if (o.at !== undefined) {
+          b = ownBuilding(w, side, o.at);
+          if (!b.site) refuse(`${b.kind} #${b.id} is finished, not under construction (sell it instead)`);
+        } else b = sites.filter((x) => !bk || x.kind === bk).at(-1);
+        if (!b) refuse(bk ? `no ${bk} is under construction` : "nothing is under construction");
+        const before = f.scrap;
+        applyEconomyCommand(w, { type: "cancelBuilding", faction, buildingId: b!.id });
+        out.commands.push({ type: "cancelBuilding", faction, buildingId: b!.id });
+        return `cancelled the ${b!.kind} site #${b!.id} (+${Math.round(f.scrap - before)} scrap)`;
       }
       const kind = unitKindOf(what);
       if (!kind) refuse(`cancel what? a unit kind (with "at": building or Goliath id) or "building"`);
@@ -270,29 +267,26 @@ function one(w: World, fr: Frame, side: Faction, verb: Verb, o: Record<string, u
       const kind = buildingKindOf(String(o.build));
       if (!kind) refuse(`no building "${o.build}": one of ${BUILDING_KINDS.filter((k) => k !== "hq").join(", ")}`);
       const f = w.factions[side];
+      const why = buildingBlocker(w, side, kind!);
+      if (why) refuse(why);
+      if (f.scrap < BUILDINGS[kind!].cost) refuse(`Not enough scrap (have ${Math.floor(f.scrap)}, need ${BUILDINGS[kind!].cost})`);
       let at: [number, number] | null = null;
       if (o.at !== undefined) {
         const xy = coords(o.at);
         if (!xy) refuse(`"at" must be [x, y]: the building's top-left tile`);
         at = fr.worldTopLeft(kind!, xy![0], xy![1]);
-        const why = placementBlocker(w, side, kind!, at[0], at[1]);
-        // (a unit standing there may move off before it's ready: placing then decides)
-        if (why && why !== "Unit in the way") refuse(`can't put ${an(kind!)} at ${xy![0]},${xy![1]}: ${why}`);
+        const blocked = placementBlocker(w, side, kind!, at[0], at[1]);
+        if (blocked) refuse(`can't put ${an(kind!)} at ${xy![0]},${xy![1]}: ${blocked}`);
+      } else {
+        at = suggestSpot(w, side, kind!);
+        if (!at) refuse(`nowhere to put ${an(kind!)}: no room within build range`);
       }
-      if (f.pending) {
-        if (f.pending.kind === kind && at) {
-          out.build = { kind: kind!, at };
-          return `the ${kind} under construction will go at ${fr.topLeft(kind!, at[0], at[1]).join(",")}`;
-        }
-        refuse(`already building ${an(f.pending.kind)} (${f.pending.ready ? "ready, being placed" : `${Math.ceil(f.pending.remaining / 10)}s left`}): one building at a time`);
-      }
-      const why = buildingBlocker(w, side, kind!);
-      if (why) refuse(why);
-      if (f.scrap < BUILDINGS[kind!].cost) refuse(`Not enough scrap (have ${Math.floor(f.scrap)}, need ${BUILDINGS[kind!].cost})`);
-      applyEconomyCommand(w, { type: "startBuilding", faction, building: kind! });
-      out.commands.push({ type: "startBuilding", faction, building: kind! });
-      out.build = { kind: kind!, at };
-      return `started building ${an(kind!)} (-${BUILDINGS[kind!].cost} scrap, ready in ${BUILDINGS[kind!].buildTime}s)${at ? `, to go at ${fr.topLeft(kind!, at[0], at[1]).join(",")}` : ", placed automatically when ready"}`;
+      const ahead = sitesOf(w, side).length;
+      const cmd: Command = { type: "build", faction, building: kind!, tx: at![0], ty: at![1] };
+      applyEconomyCommand(w, cmd);
+      out.commands.push(cmd);
+      const wait = ahead >= f.crews ? `, after the ${ahead} site${ahead === 1 ? "" : "s"} ahead of it` : "";
+      return `placed ${an(kind!)} site at ${fr.topLeft(kind!, at![0], at![1]).join(",")} (-${BUILDINGS[kind!].cost} scrap, builds in ${BUILDINGS[kind!].buildTime}s${wait})`;
     }
     case "sell": {
       const b = ownBuilding(w, side, o.sell);
