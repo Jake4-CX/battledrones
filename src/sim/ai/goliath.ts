@@ -1,3 +1,4 @@
+import { ceasefireLeft, openTo } from "../ceasefire";
 import { BUILDINGS, ECONOMY, GOLIATH, TERRAIN, TICK_RATE, UNITS } from "../balance";
 import { engageable } from "../combat";
 import { canPlaceBuilding } from "../economy";
@@ -781,6 +782,7 @@ function chooseSite(w: World, faction: Faction, s: AiState, g: Unit, ctx: Goliat
       cands.push({ kind: "relay", at, field: null, value: v, score, lift: true, relayId: l.id, key: fr.toFrame(l) });
     }
 
+  if (ceasefireLeft(w) > 0) for (let i = cands.length - 1; i >= 0; i--) if (!openTo(w, faction, cands[i]!.at.x, cands[i]!.at.y)) cands.splice(i, 1);
   cands.sort((a, b) => b.score - a.score || a.key.y - b.key.y || a.key.x - b.key.x);
   // the best few, checked for a way there (A* is dear: three at most)
   let paths = 0;

@@ -1,3 +1,4 @@
+import { openTo } from "../ceasefire";
 import { OBJECTIVES, TICK_RATE, UNITS } from "../balance";
 import { unitSeenBy } from "../infantry";
 import { captureWeight, uplinkBar } from "../objectives";
@@ -182,7 +183,8 @@ export function planObjectives(w: World, faction: Faction, s: AiState, ctx: Obje
   const reach = s.difficulty === "easy" ? CRATE_REACH_EASY : CRATE_REACH;
   // (a drop's two crates land together: the one on our own side first, for both sides alike)
   const home = (c: Crate) => dist(c.x, c.y, ctx.hqC.x, ctx.hqC.y);
-  for (const c of [...o.crates].sort((a, b) => a.landTick - b.landTick || home(a) - home(b)))
+  // (a ceasefire: only what lies on our side of the line)
+  for (const c of o.crates.filter((c) => openTo(w, faction, c.x, c.y)).sort((a, b) => a.landTick - b.landTick || home(a) - home(b)))
     planCrate(w, faction, c, m, ctx, free, cmds, reach);
 
   // --- capture squads: take the best Uplink we don't hold -------------------
@@ -194,7 +196,7 @@ export function planObjectives(w: World, faction: Faction, s: AiState, ctx: Obje
   const ownFlank = [...o.uplinks].sort((a, b) => near(a) - far(a) - (near(b) - far(b)))[0];
   const targets = o.uplinks
     // (island relays only a Condor's squads reach: the airlift's business, ai/airlift.ts)
-    .filter((l) => !l.infantryOnly && (l.owner !== faction || (l.pushing !== null && l.pushing !== faction)))
+    .filter((l) => !l.infantryOnly && openTo(w, faction, l.x, l.y) && (l.owner !== faction || (l.pushing !== null && l.pushing !== faction)))
     // Boom only holds its own flank (the relay nearest its base); everyone else contests everything
     .filter((l) => s.strategy.name !== "boom" || l === ownFlank)
     // Easy takes neutral relays but never comes to take yours

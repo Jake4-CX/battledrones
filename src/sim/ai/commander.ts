@@ -68,6 +68,7 @@ import {
   sitesOf,
   tileIndex
 } from "../world";
+import { ceasefireLeft, openTo } from "../ceasefire";
 import { wantRecycler } from "./recycler";
 import { planResearch } from "./research";
 
@@ -430,7 +431,9 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   // the enemy's side of them is theirs to defend, not ours to mine
   const islandMap = !!w.rules?.islands;
   // --- threats: armed intruders near our buildings, harvesters or Uplinks ---
-  const threats = findThreats(w, faction, seen, myBuildings, harvesters);
+  // (a ceasefire: whoever we see over the line can't hurt us, nor we them)
+  const peace = ceasefireLeft(w) > 0;
+  const threats = peace ? [] : findThreats(w, faction, seen, myBuildings, harvesters);
   // (where our base is, for the raid tally below: the HQ, else a dug-in Goliath, else where the HQ stood)
   const home0 = hq ? origin : goliaths.find(isAnchored) ?? origin;
   // a free-for-all: who we're out to beat this pass (a raid on our base turns us on the raider)
@@ -763,6 +766,8 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   if (s.mode === "assault" && armyValue < Math.max(RETREAT_ARMY_VALUE, s.waveValue * 0.25)) s.mode = "buildup";
   // Last Stand: there is no enemy base to raid or assault — defend
   if (w.survival) s.mode = "buildup";
+  // a ceasefire: no raid or wave till it's over; the army gathers behind the line meanwhile
+  if (peace) s.mode = "buildup";
 
   // ======================= tactics =========================================
   const used = new Set<number>(dodgingUnits(w, s)); // units running from a reticle stay put
@@ -825,7 +830,7 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   cmds.push(
     ...planGoliaths(w, faction, s, { army, used, hqC, enemyHqPos, seen, mode: s.mode, threatened, staging, guardPoint, hasHq: !!hq })
   );
-  cmds.push(...huntGoliaths(w, faction, s, { army, used, seen, enemyHqPos, mode: s.mode, threatened }));
+  if (!peace) cmds.push(...huntGoliaths(w, faction, s, { army, used, seen, enemyHqPos, mode: s.mode, threatened }));
 
   // Uplink garrisons, capture squads and crate runners stay on task (ai/objectives.ts)
   for (const id of objectiveHolds(w, faction, s)) used.add(id);
@@ -836,7 +841,7 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   // (never a Condor on, or held for, a Goliath's lift: ai/goliath.ts)
   const skip = liftCondors(w, faction, s);
   if (airlifts) cmds.push(...planAirlift(w, faction, s, { mine, army, used, hqC, seen, threatened, skip }));
-  else cmds.push(...planCondor(w, faction, s, { army, used, hqC, threatened, skip }));
+  else if (!peace) cmds.push(...planCondor(w, faction, s, { army, used, hqC, threatened, skip }));
 
   // --- 2. economy guard: a share of the army holds the mining line --------
   const guardShare = s.mode === "assault" ? 0.15 : 0.35;
@@ -926,6 +931,13 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
     }
   }
 
+  if (peace)
+    for (const u of idleArmy())
+      if (dist(u.x, u.y, staging.x, staging.y) > STAGE_RADIUS) {
+        used.add(u.id);
+        cmds.push({ type: "attackMove", faction, unitIds: [u.id], x: staging.x, y: staging.y });
+      }
+
   // --- Last Stand: hold a line toward the incoming wave, engage the siege ---
   if (w.survival) {
     const hold = survivalHoldPoint(w, faction);
@@ -952,8 +964,13 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   // --- 4c. commander calldowns (ai/powers.ts) ------------------------------
   cmds.push(...planCalldowns(w, faction, s, { mode: s.mode, hqC, guardPoint, enemyHqPos, army, threats }));
 
-  return cmds;
+  // (and whatever a planner still wanted over there waits: it plans again on the next pass)
+  return peace ? cmds.filter((c) => !overTheLine(w, c)) : cmds;
 }
+
+/** An order a ceasefire rules out: an attack, or anyone sent over the line. */
+const overTheLine = (w: World, c: Command): boolean =>
+  c.type === "attack" || c.type === "calldown" || ("x" in c && c.x !== undefined && c.y !== undefined && !openTo(w, c.faction, c.x, c.y));
 
 const fabCount = (bs: Building[]) => bs.filter((b) => b.kind === "fab-plant").length;
 
