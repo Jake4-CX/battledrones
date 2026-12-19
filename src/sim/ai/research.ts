@@ -1,7 +1,9 @@
 /**
  * The AI's research (UPGRADES.md): Construction Crews in the mid game, then
  * the unit kinds it fields most of, its harvesters and its turrets. Called
- * on every decision pass with what the build order has left over.
+ * on every decision pass with what the build order has left over. The numbers
+ * come from tools/pacing.ts: started sooner, or for fewer units, it starved
+ * Air Swarm's raids (41% → 26% won) and let a lead at 4:00 stick (80%).
  */
 import { TICK_RATE, UNITS } from "../balance";
 import type { Command, Faction, Track, Unit, World } from "../types";
@@ -11,19 +13,22 @@ import type { AiState } from "./commander";
 export const RESEARCH_AI = {
   /** Scrap it keeps in hand on top of a price. */
   keep: 150,
-  /** Construction Crews from this game time on (s); Boom, the builder, sooner. */
-  crewsFrom: 240,
-  crewsFromBoom: 180,
-  /** Easy researches nothing before this (s). */
+  /** …or this much, when it ties up its only factory of the kind. */
+  keepOnly: 400,
+  /** Nothing before this game time (s), Crews first from then on: the opening is for an army. */
+  from: 300,
+  /** Easy: nothing before this (s). */
   easyFrom: 480,
-  /** Units, harvesters and turrets from this game time on (s): the opening is for an army. */
-  from: 180,
+  /** Harvesters from this game time on (s). */
+  harvestersFrom: 420,
+  /** Rush and Air Swarm win early or not at all: no Crews or harvesters before this (s). */
+  raidersFrom: 480,
   /** One research at a time, and two from this game time on (s). */
-  twoFrom: 480,
+  twoFrom: 720,
   /** Level 3 from this game time on (s). */
   lv3From: 720,
   /** A kind is worth upgrading with this many times the price in the field. */
-  worth: 2,
+  worth: 3,
   /** Ironclad's Mastodons count for this much more. */
   heavyLean: 1.5,
   /** Harvesters and turrets: worth upgrading from this many. */
@@ -59,15 +64,17 @@ export function planResearch(w: World, faction: Faction, s: AiState, ctx: Resear
     const price = trackCost(track, next);
     if (ctx.spendable < price + RESEARCH_AI.keep || researchBlocker(w, faction, track)) return null;
     const at = pickResearchSite(w, faction, track, null);
-    return at && { track, price, at: at.id };
+    if (!at) return null;
+    const only = ![...w.buildings.values()].some((b) => b !== at && b.faction === faction && b.kind === at.kind && !b.site);
+    if (only && at.kind !== "hq" && at.kind !== "tech-lab" && ctx.spendable < price + RESEARCH_AI.keepOnly) return null;
+    return { track, price, at: at.id };
   };
-  const boom = s.strategy.name === "boom";
 
   // the kinds it fields, most scrap's worth first (ties in kind order, as the army lists them)
   const fielded = new Map<Track, number>();
   for (const u of ctx.army) {
     const track = trackOf(u.kind);
-    if (!track) continue;
+    if (!track || u.kind === "mender") continue; // (Menders: the Airpad has fighters to make)
     const lean = s.strategy.heavy && u.kind === "mastodon" ? RESEARCH_AI.heavyLean : 1;
     fielded.set(track, (fielded.get(track) ?? 0) + UNITS[u.kind].cost * lean);
   }
@@ -76,13 +83,14 @@ export function planResearch(w: World, faction: Faction, s: AiState, ctx: Resear
     .filter(([track, value]) => value >= RESEARCH_AI.worth * trackCost(track, Math.min(maxLevel(track), levelOf(w, faction, track) + 1)))
     .map(([track]) => track);
 
-  const crews = t >= (boom ? RESEARCH_AI.crewsFromBoom : RESEARCH_AI.crewsFrom) ? open("crews", 1) : null;
-  const harvester = ctx.harvesters >= RESEARCH_AI.harvesters ? open("harvester") : null;
+  const economy = t >= (s.strategy.name === "rush" || s.strategy.name === "airswarm" ? RESEARCH_AI.raidersFrom : 0);
+  const crews = economy ? open("crews", 1) : null;
+  const harvester = economy && t >= RESEARCH_AI.harvestersFrom && ctx.harvesters >= RESEARCH_AI.harvesters ? open("harvester") : null;
   let unit: ReturnType<typeof open> = null;
   for (const track of units) if ((unit = open(track))) break;
   let turrets = 0;
   for (const b of w.buildings.values()) if (b.faction === faction && b.kind === "turret" && !b.site) turrets++;
-  const pick = crews ?? (boom ? harvester ?? unit : unit ?? harvester) ?? (turrets >= RESEARCH_AI.turrets ? open("turret") : null);
+  const pick = crews ?? unit ?? harvester ?? (turrets >= RESEARCH_AI.turrets ? open("turret") : null);
   if (!pick) return none;
   return { cmds: [{ type: "research", faction, buildingId: pick.at, track: pick.track }], spent: pick.price };
 }

@@ -6065,6 +6065,28 @@ button {
     right: 3px;
   }
 }
+/* short landscape screens: the waiting queue beside the research, so the panel stays off the calldowns */
+@media (orientation: landscape) and (max-height: 500px) {
+  .selpanel .work {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .selpanel .work .queue {
+    margin-top: 0;
+  }
+  .selpanel .work .qi {
+    width: 26px;
+    height: 26px;
+  }
+  .selpanel .work .sitebar {
+    width: 72px;
+  }
+  .selpanel .rx {
+    width: 28px;
+    height: 28px;
+  }
+}
 @media (orientation: landscape) and (max-height: 500px) {
   #hud.bb-bottom .upbtn {
     width: 60px;

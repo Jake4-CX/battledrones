@@ -112,6 +112,12 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
   units it trains. A
   site can be attacked while it goes up (its HP grows as it builds), and
   cancelling one refunds it in full before work starts, half after.
+- **Upgrades** (UPGRADES.md): tap ⬆ and the build bar offers research
+  instead. Every unit kind has its own three levels (tougher, harder-hitting
+  fighters; Harvesters that dig faster and carry more), as do Turrets, SAM
+  Sites and the Radar, and Construction Crews put up two and then three
+  buildings at once. A level counts for everything of its kind, already out
+  or still to come, on top of veteran stars. The AI researches too.
 - **Robot infantry**: every side starts with a Trooper Squad beside its HQ,
   and an Assembly Bay trains more: Troopers (cheap rifles that hit air too),
   Rocket Squads (Mastodon and Hornet killers) and, with a Tech Lab, Sniper

@@ -1,6 +1,26 @@
 # Upgrades
 
-Status: design, agreed with the player on 2026-12-19. Not built yet.
+Status: **built** (plans/2026-12-19-upgrades.md), from the design agreed with
+the player on 2026-12-19. The rules are in `src/sim/upgrades.ts`, the numbers
+in `src/sim/balance.ts` (`UPGRADES`), the AI's side in `src/sim/ai/research.ts`.
+
+Differences from the design below, decided while building it:
+
+- The ⬆ toggle sits beside the tabs in portrait, under them in the sidebar,
+  and in the last cell of the landscape bottom grid, which is always free.
+  It stays on from tab to tab; tapping the open tab again, or selecting a
+  factory on the map, goes back to training.
+- A factory that is researching doesn't count as idle (the tab's badge, the
+  after-action tip), and new units go to one that isn't researching first.
+- "Research complete" is a toast, a sound and a pulse at the building, with
+  no voice line: none of the recorded ones fits.
+- Two Condors carrying a Goliath fly at the base speed whatever their level
+  (the lift has its own rules).
+- The AI holds back more than the design's outline: nothing before 5:00
+  (Easy 8:00), Rush and Air Swarm no Crews or Harvesters before 8:00, a unit
+  kind only with three times the price in the field, one research at a time
+  before 12:00 and then two, none while short of anti-air, and no Menders.
+  Boom has no lean of its own. The balance check below is why.
 
 ## Intent
 
@@ -179,6 +199,26 @@ at-4:00 within ±3 points of today (74%), decided median length within
 ±1:30 of today (11:51), no personality's win rate moves more than 10
 points, draws stay under 5%. If research makes matches drag or snowball,
 tune costs and times first.
+
+### What it showed
+
+AI vs AI, 420 matches each (`tools/pacing.ts run --seeds 2`):
+
+| | before | first try | as built |
+|---|---|---|---|
+| Decided match length, median | 11:51 | 11:49 | 11:40 |
+| Side ahead at 2:00 / 4:00 / 5:00 went on to win | 58 / 74 / 76% | 65 / 75 / 80% | 59 / 74 / 77% |
+| Lead changes (mean); winner was once 800+ behind | 2.5; 58% | 2.5; 51% | 2.6; 56% |
+| 25-minute draws | 2% | 3% | 2% |
+| Won by Boom / Air Swarm | 66 / 41% | 77 / 26% | 64 / 39% |
+| Research per AI per match | – | 5.6 | 2.2 |
+
+Every personality is within 3 points of where it was. In the first try the AI
+researched from 3:00, Menders and all: Air Swarm paid for it with the early
+raids it lives by, and Boom's harvesters ran away with the game. Half a unit's
+price more per level (`costBase` 1) also met the limits; the slower AI did it
+at the agreed prices. These are AI numbers: a player who researches much more
+than the AI gives up army for it early, and gains late.
 
 ## Left to the builder
 

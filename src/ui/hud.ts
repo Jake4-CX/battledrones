@@ -869,7 +869,8 @@ export function createHud(api: HudApi): Hud {
         html = `<img class="pi" src="${icon(b.kind, b.faction)}" alt=""/><div class="pt"><b>${st.name}${tag}${b.outpost ? ' <span class="outpost">· Outpost</span>' : ""}</b>
           <span class="hp">${Math.ceil(b.hp)} / ${st.hp}</span>
           ${site ? `<span class="sitebar${site.inLine ? " waiting" : ""}"><span style="width:${pct}%"></span></span>` : ""}
-          ${research}${b.queue.length ? queueHtml(b.id, b.queue, b.faction) : research ? "" : `<span class="hint">${note}</span>`}</div>`;
+          ${research ? `<div class="work">${research}${b.queue.length ? queueHtml(b.id, b.queue, b.faction) : ""}</div>`
+            : b.queue.length ? queueHtml(b.id, b.queue, b.faction) : `<span class="hint">${note}</span>`}</div>`;
       }
     } else if (ctrl.selectedUnits.size > 0) {
       const counts = new Map<UnitKind, number>();

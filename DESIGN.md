@@ -605,6 +605,32 @@ side) don't pay for themselves in a straight fight: Wasps (−0.78), Lancers
 (−0.70), Rocket Squads (−0.61), Hornets (−0.49) and Mastodons (−0.32)
 still win, and Troopers (−0.46) and Stingers (−0.24) now do too.
 
+### Upgrades
+
+Research (UPGRADES.md; the rules and every stat multiplier are in
+`src/sim/upgrades.ts`, the numbers in `balance.ts` `UPGRADES`): a side
+has a level on each **track**, one per unit kind (not the Goliath), plus
+the Turret, SAM Site and Radar (Lv 3 at most) and **Construction Crews**
+(Lv 2). A level counts at once for everything of that kind the side has or
+will build, and multiplies with veteran ranks.
+
+| Track | Each level |
+|---|---|
+| Armed units, Turret, SAM Site | +10% damage, +10% toughness |
+| Harvester | +25% load, +20% mining rate, +10% toughness |
+| Mender / Scout / Condor | +20% repair / +1 sight / +10% speed, and +10% toughness |
+| Radar | +2 sight, +10% toughness |
+| Construction Crews | one more site goes up at a time (1 → 2 → 3) |
+
+*Toughness* divides the damage taken by 1 + 0.1 × level; max HP never
+changes. Level n costs the kind's price × (n + UPGRADES.costBase) to the
+nearest 25 (the Radar and Crews have prices of their own) and takes
+30 / 40 / 50 s. A unit is researched where it is trained, Harvesters and
+Crews at the HQ, defences at the Tech Lab; every Lv 3 needs a Tech Lab. The
+building trains nothing meanwhile (its queue waits); others of its kind go
+on. Paid up front; cancelling or selling the building refunds it in full,
+losing the building loses it, an EMP pauses it.
+
 ### Combat
 
 - **Damage types × armor classes.** Every weapon has a damage type
@@ -2361,7 +2387,8 @@ hovers.
 DOM overlaid on the canvas, re-flowing by orientation:
 
 - **Portrait:** a bottom dock — selection panel and chips above a tabbed
-  build bar (Base / Vehicles / Infantry / Aircraft) with unit portraits,
+  build bar (Base / Vehicles / Infantry / Aircraft, and ⬆, which flips the
+  open tab to its upgrades: level, price, progress) with unit portraits,
   costs, lock icons, queue badges and progress fills. Minimap top-right;
   scrap, income rate and clock top-left. The selection panel shows a
   squad's robots still standing ("110 / 190 · 3/5 robots") and a Condor's
