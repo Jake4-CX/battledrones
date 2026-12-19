@@ -1,6 +1,6 @@
 import { BUILDINGS, TERRAIN } from "./balance";
 import { atan2, cos, hypot, sin } from "./fmath";
-import { Painter, clearBase, valueNoise, type MapDef } from "./maps";
+import { Painter, clearBase, closePockets, valueNoise, type MapDef } from "./maps";
 import type { UplinkDef } from "./objectives";
 import { hash32, saltOf } from "./rand";
 import { Terrain, type Biome, type World } from "./types";
@@ -240,6 +240,45 @@ function flood(g: Uint8Array, from: number): Int32Array {
       }
   }
   return d;
+}
+
+/**
+ * Vehicles can't cross woods, so open a way through them to every bit of open
+ * land that only they cut off from the tile `from` (the far base, a field, a
+ * clearing): the nearest one first, by as few trees as it takes, two tiles
+ * wide, and the same on the other half of the map. Tiny clearings fill with
+ * trees instead (closePockets).
+ */
+function clearWays(w: World, p: Painter, from: number): void {
+  closePockets(w);
+  const g = w.terrain;
+  const sides = (i: number) => [i % S > 0 ? i - 1 : -1, i % S < S - 1 ? i + 1 : -1, i - S, i + S < g.length ? i + S : -1];
+  for (let guard = 0; guard < 200; guard++) {
+    const reached = flood(g, from);
+    // outward through the trees, from everywhere a vehicle gets to now
+    const back = new Int32Array(g.length).fill(-1);
+    const q: number[] = [];
+    for (let i = 0; i < g.length; i++) if (reached[i]! >= 0) q.push(i);
+    let found = -1;
+    for (let h = 0; h < q.length && found < 0; h++)
+      for (const j of sides(q[h]!)) {
+        if (j < 0 || reached[j]! >= 0 || back[j]! >= 0) continue;
+        const open = passable(g[j]!);
+        if (!open && g[j] !== Terrain.Forest) continue;
+        back[j] = q[h]!;
+        if (open) {
+          found = j;
+          break;
+        }
+        q.push(j);
+      }
+    if (found < 0) return;
+    for (let i = back[found]!; reached[i]! < 0; i = back[i]!) {
+      const x = i % S;
+      const y = (i / S) | 0;
+      for (const [ox, oy] of [[0, 0], [1, 0], [0, 1]] as const) p.set(x + ox, y + oy, G, [Terrain.Forest]);
+    }
+  }
 }
 
 /** Everything a generation pass grew, ready for a MapDef. */
@@ -502,6 +541,7 @@ function grow(def: MapDef, layout: Layout, sub: number, force: boolean): Grown {
   const rTile = S * S - 1 - bTile;
   const clear = () => clearBase(w, def);
   clear();
+  clearWays(w, p, bTile);
   let dB = flood(w.terrain, bTile);
   if (dB[rTile]! < 0) {
     if (!force) return { w, hq: def.hq, uplinks: [], dropSites: [], facts, ok: false };
@@ -637,6 +677,7 @@ function grow(def: MapDef, layout: Layout, sub: number, force: boolean): Grown {
     p.stroke(taut, 2, Terrain.Road, 0, OPEN);
   }
   clear();
+  clearWays(w, p, bTile); // (a field's edge may lie across some trees)
 
   // ---- 7. Uplinks and drop sites: open, reachable ground away from both bases
   const g = w.terrain;

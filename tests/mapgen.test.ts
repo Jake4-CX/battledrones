@@ -17,7 +17,7 @@ import {
 } from "../src/sim/mapgen";
 import { step } from "../src/sim/sim";
 import { Terrain, type World } from "../src/sim/types";
-import { groundPassable } from "../src/sim/world";
+import { groundPassable, hqOf, isResource, regionAt } from "../src/sim/world";
 
 /**
  * Random maps (mapgen.ts): every well-formed id grows the same fair map,
@@ -160,6 +160,34 @@ describe("generated maps", () => {
         const i = Math.floor(y) * S + Math.floor(x);
         expect(fromBlue[i] && fromRed[i], `${x},${y} reachable`).toBe(1);
       }
+    });
+
+  for (const biome of BIOMES)
+    it(`${biome}: a tank can drive everywhere that matters, whatever the woods do`, () => {
+      const missed: string[] = [];
+      let wooded = 0;
+      for (let s = 1; s <= 24; s++) {
+        const id = randomMapId(biome, s * 7919);
+        const w = createMapWorld(id, { objectives: true });
+        const [blue, red] = (["blue", "red"] as const).map((f) => hqOf(w, f)!);
+        const home = (mc: "ground" | "foot") => regionAt(w, blue!.tx + 1, blue!.ty + 1, mc);
+        const need = (what: string, x: number, y: number) => {
+          if (regionAt(w, x, y, "foot") === home("foot") && regionAt(w, x, y, "ground") !== home("ground")) missed.push(`${id}: ${what} ${x},${y}`);
+        };
+        need("red HQ", red!.tx + 1, red!.ty + 1);
+        for (const l of w.objectives.uplinks) need("uplink", Math.floor(l.x), Math.floor(l.y));
+        for (const [x, y] of randomMapDef(id)!.dropSites) need("drop site", Math.floor(x), Math.floor(y));
+        for (let i = 0; i < w.terrain.length; i++) {
+          if (isResource(w, i)) need("field", i % w.width, Math.floor(i / w.width));
+          if (w.terrain[i] !== w.terrain[w.terrain.length - 1 - i]) missed.push(`${id}: asymmetric at ${i}`);
+        }
+        // (and nothing lands in a clearing it can't leave: all the open land squads reach, tanks reach)
+        for (let i = 0; i < w.terrain.length; i++)
+          if (TERRAIN[w.terrain[i] as Terrain].ground) need("clearing", i % w.width, Math.floor(i / w.width));
+        wooded += w.terrain.filter((t) => t === Terrain.Forest).length;
+      }
+      expect(missed.slice(0, 5)).toEqual([]);
+      expect(wooded / 24).toBeGreaterThan(100);
     });
 
   it("A* paths are mirror images on random maps", () => {
