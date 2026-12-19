@@ -91,7 +91,7 @@ AI's value sums don't change. Damage bonuses multiply with veterancy's
 
 - Level n of a unit track costs the unit's cost × (n + 0.5), rounded to
   25: a Stinger (150) is 225 / 375 / 525; a Trooper (100) 150 / 250 / 350;
-  a Mastodon (475) 700 / 1200 / 1650.
+  a Mastodon (475) 725 / 1200 / 1675.
 - Building tracks: Turret and SAM Site as a unit of their cost; Radar 200 /
   350 / 500; Construction Crews 400 / 700.
 - Research takes 20 + 10 × n seconds (30 / 40 / 50), scaled by the build
