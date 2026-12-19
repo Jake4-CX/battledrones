@@ -196,13 +196,15 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
   Orbital, Scavenger, Steady Hands…) popping in on the end
   screen, three stars per map and difficulty, and a **Daily Op** — one seeded
   match a day, the same for everyone, with a win streak.
-- **Twelve mutators** to twist a skirmish for both sides: Blitz, Gold Rush,
+- **Fifteen mutators** to twist a skirmish for both sides: Blitz, Gold Rush,
   Glass Cannons, Rapid Fab, Air War, Infantry War (robot infantry only),
   Airborne (start with a Condor and one of each squad), Veterans, Clear
   Skies, Nomads 🦿 (each side starts with an anchored Goliath instead of a
   base), Robot Love 💘 (two enemy Goliaths that meet fall in love, and
-  the battle ends in a draw) and Goliath Armada 🚁 (each side starts with
-  nothing but four Goliaths in the air, two Condors carrying each).
+  the battle ends in a draw), Goliath Armada 🚁 (each side starts with
+  nothing but four Goliaths in the air, two Condors carrying each),
+  Ceasefire 🕊️ (nobody can attack or cross the halfway line for five
+  minutes), and Rich ⛏️ or Ludicrous 💎 Fields (3 or 10 times the scrap).
 - **Ops**: a campaign of eight short missions with a twist and three stars
   each — hold the Riverlands bridge against a Rush, deliver 10,000 scrap under
   Air Swarm raids, decapitate a base with a fixed strike group, win on a

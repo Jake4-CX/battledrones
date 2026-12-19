@@ -441,7 +441,7 @@ echo 8        the newest peer ping heard
 hold 7        10 ms units from hearing that ping to the start of this packet (127 = too old or none)
 hasConfig 1   (host only) then:
   map 4       0–5: built-in MAPS index; 8–12: random map of biome 0–4, followed by seed 32; other values are invalid
-  mutators 12 mask in MUTATOR_IDS order
+  mutators 16 mask in MUTATOR_IDS order (12 up to lobby protocol 1)
   delay 3     D − 3
   hostSide 1  0: the host plays blue
   fast 1      the match starts in fast mode
@@ -451,7 +451,7 @@ picked 1
 go 1          then theirs 2: the peer's pick as this phone holds it
 ```
 
-The longest frame is 157 bits, which fits a packet. (`hold` is 7 bits: with
+The longest frame is 161 bits, which fits a packet. (`hold` is 7 bits: with
 200 ms packets holds of 210–400 ms are normal, and 400 ms packets give up to
 800 ms.)
 
@@ -806,7 +806,7 @@ in detail; the main ones:
   bands until it locks, then sets its plan. Until then it transmits in the
   high plan's guest band whenever the rate allows (clear of both host bands),
   and `capacity()` is 186, what either plan carries (lobby frames are at most
-  157 bits).
+  161 bits).
 
 ### CPU rules
 

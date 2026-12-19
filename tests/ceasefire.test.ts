@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { BUILDINGS, CEASEFIRE, TICK_RATE, UNITS } from "../src/sim/balance";
+import { borderLines, ceasefireNews, ceasefirePill } from "../src/game/render/border";
 import { beyondLine, borderMask, borderSide, ceasefireLeft, openTo } from "../src/sim/ceasefire";
 import { createAiState, tickAi, type StrategyName } from "../src/sim/ai/commander";
+import { InboundWatch } from "../src/game/awareness";
 import { worldHash } from "../src/sim/checksum";
+import { tickFog } from "../src/sim/fog";
 import { canPlaceBuilding } from "../src/sim/economy";
 import { MAPS, createMapWorld, mapById } from "../src/sim/maps";
 import { pickAiOpener } from "../src/sim/openers";
@@ -254,6 +257,61 @@ describe("nothing does damage before it ends", () => {
     expect(w.winner).toBeNull();
     run(w, 5);
     expect(w.winner).toBe("draw");
+  });
+});
+
+describe("on screen", () => {
+  it("draws one line between two bases, and a cross between four, mirrored and from edge to edge", () => {
+    const len = (l: readonly number[]) => Math.hypot(l[2]! - l[0]!, l[3]! - l[1]!);
+    const w = world("riverlands");
+    const lines = borderLines(w);
+    expect(lines).toHaveLength(1);
+    expect(len(lines[0]!)).toBeGreaterThanOrEqual(w.width - 1e-9);
+    for (const t of [0, 0.3, 1]) {
+      const [x0, y0, x1, y1] = lines[0]!;
+      expect(beyondLine(w, "blue", x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)).toBeCloseTo(0, 6);
+    }
+    const four = world("compass-rose");
+    const cross = borderLines(four);
+    expect(cross).toHaveLength(4);
+    for (const l of cross) {
+      expect(len(l)).toBeCloseTo(len(cross[0]!), 6);
+      expect(Math.min(Math.hypot(l[0] - four.width / 2, l[1] - four.height / 2), Math.hypot(l[2] - four.width / 2, l[3] - four.height / 2))).toBeCloseTo(0, 6);
+    }
+    expect(borderLines(createMapWorld("riverlands"))).toEqual([]);
+  });
+
+  it("raises no alarm for an enemy that can't come, until it can", () => {
+    const w = world();
+    const at = nearLine(w, "blue", 1);
+    spawnUnit(w, "harvester", "blue", at.x, at.y);
+    const r = across(w, at);
+    for (let i = 0; i < 3; i++) spawnUnit(w, "wasp", "red", r.x, r.y);
+    const watch = new InboundWatch({ world: w, player: "blue" });
+    const look = (t: number) => {
+      tickFog(w);
+      return watch.events([], t).length;
+    };
+    expect(look(10)).toBe(0);
+    w.tick = END;
+    expect(look(20)).toBe(1);
+  });
+
+  it("counts down, warns at a minute and at ten seconds, and says when it's over", () => {
+    const w = world();
+    const said: string[] = [];
+    expect(ceasefirePill(w)).toBe("5:00");
+    w.tick = 1;
+    expect(ceasefirePill(w)).toBe("5:00");
+    w.tick = 11;
+    expect(ceasefirePill(w)).toBe("4:59");
+    for (w.tick = 1; w.tick < END + 50; w.tick++) {
+      const n = ceasefireNews(w);
+      if (n) said.push(`${(END - w.tick) / TICK_RATE}: ${n.text}`);
+    }
+    expect(said).toEqual(["60: Ceasefire ends in 1 minute", "10: Ceasefire ends in 10 seconds", "0: Ceasefire over!"]);
+    expect(ceasefirePill(w)).toBeNull();
+    expect([ceasefirePill(createMapWorld("riverlands")), ceasefireNews(createMapWorld("riverlands"))]).toEqual([null, null]);
   });
 });
 

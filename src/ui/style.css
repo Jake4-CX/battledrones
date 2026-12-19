@@ -2372,6 +2372,28 @@ button {
 
 /* ------------------------------------------------------------ Last Stand --- */
 /* wave pill in the top bar: wave + countdown on top, what's coming below */
+/* a ceasefire's countdown (ui/hud.ts), beside the clock */
+.cfpill {
+  display: grid;
+  align-items: center;
+  height: 30px;
+  padding: 0 10px;
+  background: var(--panel);
+  border: 1px solid rgba(255, 190, 92, 0.6);
+  border-radius: 10px;
+  color: #ffd699;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cfpill[hidden] {
+  display: none;
+}
+.cfpill.hot {
+  border-color: rgba(255, 110, 90, 0.95);
+  animation: wavehot 0.8s ease-in-out infinite alternate;
+}
 .wavepill {
   pointer-events: auto;
   display: grid;

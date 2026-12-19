@@ -11,7 +11,7 @@
  * leaks); `renderObservation` turns it into the text an agent reads, and
  * nothing else goes into that text.
  */
-import { BUILDINGS, DAMAGE_VS, ECONOMY, GOLIATH, INFANTRY, OBJECTIVES, POWERS, RECYCLER, TICK_RATE, UNITS, UPGRADES } from "../sim/balance";
+import { BUILDINGS, CEASEFIRE, DAMAGE_VS, ECONOMY, GOLIATH, INFANTRY, OBJECTIVES, POWERS, RECYCLER, TICK_RATE, UNITS, UPGRADES } from "../sim/balance";
 import { seenEnemies } from "../sim/ai/intel";
 import { isExplored, isVisible, knownBuildings } from "../sim/fog";
 import { mapById } from "../sim/maps";
@@ -20,7 +20,8 @@ import { OPENERS, OPENER_IDS, allowedOpener } from "../sim/openers";
 import { GOLIATH_WEAPONS, isLifted, weaponReady } from "../sim/goliath";
 import { unitSeenBy } from "../sim/infantry";
 import { POWER_KINDS, POWER_NAMES, isStunned, powerBlocker } from "../sim/powers";
-import { goliathBase, rulesOf } from "../sim/rules";
+import { ceasefireLeft } from "../sim/ceasefire";
+import { MUTATORS, goliathBase, rulesOf } from "../sim/rules";
 import type { BuildingKind, Faction, Track, Unit, UnitKind, World } from "../sim/types";
 import { Terrain } from "../sim/types";
 import { hqOf, siteProgress, sitesOf } from "../sim/world";
@@ -570,7 +571,10 @@ export function briefing(w: World, side: Faction, opts: BriefingOptions): string
     ``,
     `You command one side of a 1v1 real-time strategy battle on ${def.name} (${w.width}x${w.height} tiles, ${w.biome}).`,
     `Win by destroying the enemy HQ and all of its Goliaths. A side without an HQ loses when its last Goliath is destroyed. If neither side wins by ${clock(opts.maxTicks)} of game time (round ${lastRound}) the battle is a draw.`,
-    rules.mutators.length ? `Mutators in play: ${rules.mutators.join(", ")}.` : "",
+    rules.mutators.length ? `Mutators in play: ${rules.mutators.map((id) => `${MUTATORS[id].name} (${MUTATORS[id].desc})`).join("; ")}.` : "",
+    ceasefireLeft(w) > 0
+      ? `CEASEFIRE. Until ${clock(CEASEFIRE.secs * TICK_RATE)} nothing does damage, calldowns are locked, and no unit can cross the line halfway between the two bases (aircraft included): one sent over stops there, and nothing can be built or mined beyond it. An attack order waits at the line and goes in when it ends. Use the time to build up, and have your army at the line when it's over.`
+      : "",
     ``,
     `COORDINATES. Everything you see and every order you give uses your own coordinates: x runs west to east (0 to ${w.width - 1}), y runs north to south (0 to ${w.height - 1}), one unit per tile. ${hqPosition} ${enemyHqPosition} The map is point-symmetric, so the enemy's start is yours turned 180 degrees about the centre. A building's position is its top-left tile; units are at the tile they stand on.`,
     ``,

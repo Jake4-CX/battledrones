@@ -13,6 +13,7 @@
  * src/game/awareness-view.ts and src/ui/awareness.ts; this file is
  * unit-tested (tests/awareness.test.ts).
  */
+import { ceasefireLeft } from "../sim/ceasefire";
 import { BUILDINGS, TICK_RATE, UNITS } from "../sim/balance";
 import { isAnchored } from "../sim/goliath";
 import { isTransport, unitSeenBy } from "../sim/infantry";
@@ -487,6 +488,7 @@ export class InboundWatch {
     if (t - this.lastScan < I.scanS - 1e-6) return [];
     this.lastScan = t;
     const { world: w, player } = this.h;
+    if (ceasefireLeft(w) > 0) return []; // (they can't cross the line; who's there when it ends is news then)
     // what we guard: buildings (by footprint edge), harvesters, and a Goliath that is a base
     // (anchored, or our last life once the HQ is gone)
     const guards: { x: number; y: number; r: number }[] = [];

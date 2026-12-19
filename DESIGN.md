@@ -2188,6 +2188,13 @@ Reasons to come back between matches. Spectated games never count.
     site, clear of the sites the others took, and sets it down there;
     with none worth it, it comes down where it hangs.
 
+  **Ceasefire, Rich Fields and Ludicrous Fields** (MATCH-OPTIONS.md) came
+  later: for the first `CEASEFIRE.secs` nothing does damage, calldowns are
+  locked and nobody crosses the line halfway between the starting bases
+  (`sim/ceasefire.ts` says whether it's on and whose a tile is; movement,
+  combat, building, digging and the AI all ask it, and `render/border.ts`
+  draws it); `Rules.fieldMult` fills the fields 3 or 10 times over, and
+  Ludicrous Harvesters dig and carry twice as much (`Rules.digMult`).
   Air War conflicts with both infantry mutators (it bans their units), and
   Air War and Infantry War each conflict with Nomads, Robot Love and
   Goliath Armada (they ban the Goliath; Armada also conflicts with Nomads
@@ -2736,6 +2743,7 @@ src/
     maps.ts         # the 6 maps (seeded painter) + createMapWorld
     modes/survival.ts # Last Stand wave director (pure, seeded)
     rules.ts        # match mutators (World.rules) and their hooks
+    ceasefire.ts    # the Ceasefire mutator: how long is left, and whose side of the line a tile is on
     ops.ts          # the Ops campaign: op definitions, goals, tickOps
     awards.ts       # medals from an end-of-match recap (pure)
     economy.ts      # scrap, harvesting, depots, tech rules, build queues, selling

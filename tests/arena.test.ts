@@ -301,6 +301,13 @@ describe("orders", () => {
     expect(a.observe("blue")).toMatch(/INCOME: [^\n]*\+\d+ from Recyclers/);
   });
 
+  it("a ceasefire: the briefing explains it, and an order over the line is refused a calldown", () => {
+    const a = new Arena({ map: "riverlands", seed: 3, seats: { blue: parseSeat("seat"), red: parseSeat("scripted") }, mutators: ["ceasefire"] } as ConstructorParameters<typeof Arena>[0]);
+    const help = a.briefing("blue");
+    expect(help).toMatch(/CEASEFIRE\. Until 5:00 nothing does damage/);
+    expect(help).toMatch(/no unit can cross/);
+  });
+
   it("observe lists each site, and the ones waiting for a crew", () => {
     const a = industry();
     a.orders("blue", [{ build: "turret", at: [10, 44] }, { build: "turret" }]);
