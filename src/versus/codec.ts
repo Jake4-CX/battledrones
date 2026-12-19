@@ -56,8 +56,9 @@ import { TRACKS } from "../sim/upgrades";
 /**
  * 2: place-first construction (CONSTRUCTION.md): "build" replaced startBuilding + placeBuilding; cancelBuilding names a site.
  * 3: upgrades (UPGRADES.md): research and cancelResearch.
+ * 4: the Recycler (RECYCLER.md): a building and a track.
  */
-export const CODEC_VERSION = 3;
+export const CODEC_VERSION = 4;
 
 /** A split piece is at most this many bits, so any command fits in an empty turn. */
 export const C_MAX = 96;
@@ -79,7 +80,8 @@ export const UNIT_KINDS = [
 ] as const satisfies readonly UnitKind[];
 
 export const BUILDING_KINDS = [
-  "hq", "fab-plant", "airpad", "tech-lab", "depot", "turret", "sam-site", "radar", "assembly-bay", "gantry"
+  "hq", "fab-plant", "airpad", "tech-lab", "depot", "turret", "sam-site", "radar", "assembly-bay", "gantry",
+  "recycler"
 ] as const satisfies readonly BuildingKind[];
 
 export const POWER_KINDS = ["barrage", "emp", "droppod", "hammer"] as const satisfies readonly PowerKind[];

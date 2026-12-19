@@ -62,8 +62,10 @@ export interface Match {
   condorsLost: Record<Faction, number>;
   /** Research finished (UPGRADES.md), as "stinger 1@3.4" (track, level, minute); absent in records from before it. */
   research?: Record<Faction, string[]>;
-  /** Scrap each side harvested, and was paid by Uplinks, over the match. */
-  income: Record<Faction, { harvested: number; uplinks: number }>;
+  /** When each Recycler was finished, in minutes (RECYCLER.md); absent in records from before it. */
+  recyclers?: Record<Faction, number[]>;
+  /** Scrap each side harvested, recycled and was paid by Uplinks, over the match. */
+  income: Record<Faction, { harvested: number; uplinks: number; recycled?: number }>;
   /** Wall-clock cost (only with `timing`: it makes replays differ). */
   perf?: { msPerMin: number; worstTick: number };
 }
@@ -110,7 +112,7 @@ export function playMatch(map: string, blue: StrategyName, red: StrategyName, se
     built: perSide(() => ({ infantry: 0, condor: 0, air: 0, vehicles: 0 })),
     unloads: { relay: 0, elsewhere: 0, bailout: 0 },
     islandCaptures: perSide(() => 0), islandRetakes: perSide(() => 0), firstIsland: perSide(() => null),
-    crewedSecs: perSide(() => 0), unitDeaths: 0, relayDeaths: 0, condorsLost: perSide(() => 0), research: perSide(() => []),
+    crewedSecs: perSide(() => 0), unitDeaths: 0, relayDeaths: 0, condorsLost: perSide(() => 0), research: perSide(() => []), recyclers: perSide(() => []),
     income: perSide(() => ({ harvested: 0, uplinks: 0 }))
   };
   const uplinks = w.objectives.uplinks;
@@ -134,6 +136,7 @@ export function playMatch(map: string, blue: StrategyName, red: StrategyName, se
     const t = w.tick / TICK_RATE;
     for (const ev of w.fx as FxEvent[]) {
       if (ev.type === "researched") m.research![ev.faction].push(`${ev.track} ${ev.level}@${(w.tick / TICK_RATE / 60).toFixed(1)}`);
+      if (ev.type === "built" && w.buildings.get(ev.id)?.kind === "recycler") m.recyclers![ev.faction].push(Math.round(t / 6) / 10);
       if (ev.type === "death") {
         window += ev.unitKind ? UNITS[ev.unitKind].cost : BUILDINGS[ev.buildingKind!].cost || 500;
         if (!ev.unitKind) continue;
@@ -205,7 +208,7 @@ export function playMatch(map: string, blue: StrategyName, red: StrategyName, se
   if (f && (f as { destroyed: number }).destroyed >= 1000) m.fights.push(f);
   for (const s of SIDES) {
     m.calldowns[s] = { ...w.powers.fired[s] };
-    m.income[s] = { harvested: Math.round(w.factions[s].stats.scrapHarvested), uplinks: Math.round(w.objectives.stats[s].uplinkScrap) };
+    m.income[s] = { harvested: Math.round(w.factions[s].stats.scrapHarvested), uplinks: Math.round(w.objectives.stats[s].uplinkScrap), recycled: Math.round(w.factions[s].stats.scrapRecycled) };
   }
   if (opts.timing) m.perf = { msPerMin: Math.round((performance.now() - t0) / Math.max(1e-9, m.min)), worstTick: Math.round(worstTick * 10) / 10 };
   return m;

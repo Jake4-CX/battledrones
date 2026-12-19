@@ -18,7 +18,7 @@ const UNITS = [
   "harvester", "scout", "stinger", "flak-crawler", "mortar", "mastodon", "lancer",
   "wasp", "raptor", "hornet", "mender", "trooper", "rocket-squad", "sniper", "condor", "goliath"
 ];
-const BUILDINGS = ["hq", "fab-plant", "airpad", "tech-lab", "depot", "turret", "sam-site", "radar", "assembly-bay", "gantry"];
+const BUILDINGS = ["hq", "fab-plant", "airpad", "tech-lab", "depot", "turret", "sam-site", "radar", "assembly-bay", "gantry", "recycler"];
 const OBJECTIVES = ["uplink", "supply-crate"];
 
 /** A ¾ showroom view: close to the game camera (47–62°), nose up and to the right, so long hulls lie along the diagonal. */
@@ -56,6 +56,8 @@ if ("all" in opt) {
 const exe = ["/opt/pw-browsers/chromium-1194/chrome-linux/chrome"].find((p) => existsSync(p));
 const browser = await chromium.launch({
   executablePath: exe,
+  // (no bundled Chromium here, e.g. on a Windows or Mac dev machine: PW_CHANNEL=chrome uses the installed one)
+  ...(!exe && process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}),
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
 });
 const page = await browser.newPage({ viewport: { width: 512, height: 512 }, deviceScaleFactor: 1 });

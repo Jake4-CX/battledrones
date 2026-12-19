@@ -46,10 +46,12 @@ export type BuildingKind =
   /** Builds robot infantry. */
   | "assembly-bay"
   /** Top of the tree: builds the Goliath (one per side, always visible to the enemy). */
-  | "gantry";
+  | "gantry"
+  /** Makes scrap for ever, with no field and no Harvesters (RECYCLER.md). */
+  | "recycler";
 
 /** What a side can research (UPGRADES.md): every unit kind but the Goliath, three defences, and Construction Crews. */
-export type Track = Exclude<UnitKind, "goliath"> | "turret" | "sam-site" | "radar" | "crews";
+export type Track = Exclude<UnitKind, "goliath"> | "turret" | "sam-site" | "radar" | "crews" | "recycler";
 
 /** A building's research in progress: the track, the level it will reach, ticks of work left. */
 export interface Research {
@@ -295,6 +297,8 @@ export interface FactionStats {
   scrapHarvested: number;
   /** Scrap collected from battlefield wrecks (salvage.ts). */
   scrapSalvaged: number;
+  /** Scrap its Recyclers made, and bounties on the enemy's (RECYCLER.md). */
+  scrapRecycled: number;
 }
 
 export interface FactionState {
@@ -350,6 +354,8 @@ export type FxEvent =
   /** A construction site went down on the map (it fires "built" when it's finished). */
   | { type: "sitePlaced"; faction: Faction; id: number }
   | { type: "sold"; id: number }
+  /** A Recycler's takings since the last of these, or (`bounty`) what `faction` got for destroying the enemy's. */
+  | { type: "recycled"; faction: Faction; id: number; x: number; y: number; amount: number; bounty?: true }
   /** A side finished researching `track` to `level` at a building. */
   | { type: "researched"; faction: Faction; track: Track; level: number; buildingId: number }
   | {
@@ -790,8 +796,8 @@ export interface World {
   width: number;
   height: number;
   terrain: Uint8Array;
-  /** Scrap remaining per tile (only meaningful on scrap/crystal tiles). */
-  scrap: Uint16Array;
+  /** Scrap remaining per tile, in whole 256ths (only meaningful on scrap/crystal tiles). */
+  scrap: Float64Array;
   /** Building id occupying each tile (0 = none) — O(1) footprint lookups. */
   occupancy: Int32Array;
   nextId: number;

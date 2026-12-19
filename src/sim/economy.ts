@@ -1,4 +1,4 @@
-import { BUILDINGS, ECONOMY, GOLIATH, TERRAIN, TICK_RATE, UNITS } from "./balance";
+import { BUILDINGS, ECONOMY, GOLIATH, RECYCLER, TERRAIN, TICK_RATE, UNITS } from "./balance";
 import { anchoredGoliaths, goliathTrainer, goliathsOf, hasGoliath, inGoliathRing, isAnchored, overlapsGoliath, trainableAt, unitCost } from "./goliath";
 import { moveUnitToward } from "./movement";
 import { blocksObjective } from "./objectives";
@@ -41,8 +41,8 @@ import {
 } from "./world";
 import { applySpawnRank, bannedBy, incomeOf, rulesOf } from "./rules";
 import { atan2, hypot } from "./fmath";
-import { QUARTER, sidesOf, turnTile, turnVec } from "./sides";
-import { cancelResearch, carryOf, mineRateOf, startResearch, trackCost } from "./upgrades";
+import { NEIGHBOURS, QUARTER, sidesOf, turnTile } from "./sides";
+import { cancelResearch, carryOf, levelOf, mineRateOf, startResearch, trackCost } from "./upgrades";
 
 // ---------------------------------------------------------- tech rules ----
 
@@ -56,6 +56,13 @@ export function buildingBlocker(w: World, faction: Faction, kind: BuildingKind):
   if (kind === "gantry") {
     const noGoliaths = bannedBy(w, "goliath", faction);
     if (noGoliaths) return noGoliaths;
+  }
+  if (kind === "recycler") {
+    // (an op whose income is frozen; not the AI's own handicap, which is never 0)
+    if (incomeOf(w, faction) === 0) return "No income in this battle";
+    let n = 0;
+    for (const b of w.buildings.values()) if (b.faction === faction && b.kind === "recycler") n++;
+    if (n >= RECYCLER.max) return `${RECYCLER.max} at most`;
   }
   if (stats.unique && hasBuildingOrSite(w, faction, kind)) return "One per side";
   if (stats.requires && !stats.requires.some((k) => hasBuilding(w, faction, k)))
@@ -310,7 +317,8 @@ export function tickConstruction(w: World): void {
       b.hp += full * (1 - ECONOMY.siteStartHp) * (work / total);
       if (b.site!.built >= total) {
         delete b.site;
-        if (b.hp > full) b.hp = full;
+        // (its HP went up in fractions: undamaged, it's whole)
+        if (b.hp > full - 0.01) b.hp = full;
         w.fx.push({ type: "built", faction, id: b.id });
       } else if (b.hp > buildingMaxHp(b)) b.hp = buildingMaxHp(b);
     }
@@ -442,18 +450,23 @@ function applyRally(w: World, u: Unit, rally: { x: number; y: number } | null): 
 export function nearestScrapTile(w: World, x: number, y: number, faction?: Faction): { x: number; y: number } | null {
   const fr = sideFrame(w, faction);
   const p = fr.toFrame({ x, y });
+  // (few tiles hold anything: only those are worked out in the side's frame, where ties
+  // go to the first in its own reading order)
   let best: { x: number; y: number } | null = null;
   let bestD = Infinity;
-  for (let fy = 0; fy < w.height; fy++)
-    for (let fx = 0; fx < w.width; fx++) {
-      const [tx, ty] = fr.tile(fx, fy, 1);
-      if (!isResource(w, tileIndex(w, tx, ty))) continue;
-      const d = hypot(fx + 0.5 - p.x, fy + 0.5 - p.y);
-      if (d < bestD) {
-        bestD = d;
-        best = { x: tx, y: ty };
-      }
+  let bestAt = { x: 0, y: 0 };
+  for (let i = 0; i < w.scrap.length; i++) {
+    if (!isResource(w, i)) continue;
+    const tx = i % w.width;
+    const ty = (i - tx) / w.width;
+    const c = fr.toFrame({ x: tx + 0.5, y: ty + 0.5 });
+    const d = hypot(c.x - p.x, c.y - p.y);
+    if (d < bestD || (d === bestD && (c.y < bestAt.y || (c.y === bestAt.y && c.x < bestAt.x)))) {
+      bestD = d;
+      bestAt = c;
+      best = { x: tx, y: ty };
     }
+  }
   return best;
 }
 
@@ -473,7 +486,7 @@ export function nearestReachableResource(
 ): { x: number; y: number } | null {
   const W = w.width;
   // neighbour order in the side's own frame: red's BFS is blue's, turned 180° (green's and purple's a quarter turn)
-  const q = faction ? QUARTER[faction] : 0;
+  const steps = NEIGHBOURS[faction ? QUARTER[faction] : 0]!;
   const start = tileIndex(w, Math.floor(x), Math.floor(y));
   if (start < 0 || start >= W * w.height) return null;
   const seen = new Uint8Array(W * w.height);
@@ -487,20 +500,18 @@ export function nearestReachableResource(
     if (isResource(w, cur) && (!accept || accept(cur % W, Math.floor(cur / W)))) return { x: cur % W, y: Math.floor(cur / W) };
     const cx = cur % W;
     const cy = Math.floor(cur / W);
-    for (let i = -1; i <= 1; i++)
-      for (let j = -1; j <= 1; j++) {
-        const [dx, dy] = turnVec(q, j, i);
-        if (dx === 0 && dy === 0) continue;
-        const nx = cx + dx;
-        const ny = cy + dy;
-        if (!passable(w, nx, ny, "ground")) continue;
-        if (dx !== 0 && dy !== 0 && (!passable(w, cx + dx, cy, "ground") || !passable(w, cx, cy + dy, "ground")))
-          continue;
-        const ni = ny * W + nx;
-        if (seen[ni]) continue;
-        seen[ni] = 1;
-        queue[tail++] = ni;
-      }
+    for (let k = 0; k < 16; k += 2) {
+      const dx = steps[k]!;
+      const dy = steps[k + 1]!;
+      const nx = cx + dx;
+      const ny = cy + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= w.height) continue;
+      const ni = ny * W + nx;
+      if (seen[ni] || !passable(w, nx, ny, "ground")) continue;
+      if (dx !== 0 && dy !== 0 && (!passable(w, cx + dx, cy, "ground") || !passable(w, cx, cy + dy, "ground"))) continue;
+      seen[ni] = 1;
+      queue[tail++] = ni;
+    }
   }
   return null;
 }
@@ -512,6 +523,40 @@ export function tickTrickle(w: World): void {
     if (b.kind === "hq") {
       w.factions[b.faction].scrap += (rulesOf(w).hqTrickle ?? ECONOMY.hqTrickle) * incomeOf(w, b.faction);
     }
+}
+
+/** Scrap a minute from each of `f`'s Recyclers now: its upgrade and the match's income rules counted. */
+export const recyclerRate = (w: World, f: Faction): number =>
+  RECYCLER.perMinute * (1 + RECYCLER.perLevel * levelOf(w, f, "recycler")) * incomeOf(w, f);
+
+/** Recyclers pay once a second (not a site, nor under an EMP), and say what they made every RECYCLER.popS. */
+export function tickRecyclers(w: World): void {
+  if ((w.tick + 1) % TICK_RATE !== 0) return;
+  const second = (w.tick + 1) / TICK_RATE;
+  for (const b of w.buildings.values()) {
+    if (b.kind !== "recycler" || b.site || b.hp <= 0 || isStunned(w, b.id)) continue;
+    const rate = recyclerRate(w, b.faction);
+    payRecycled(w, b.faction, rate / 60);
+    // (each on its own beat, so three side by side don't pop as one)
+    if (rate > 0 && (second + b.id * 5) % RECYCLER.popS === 0) {
+      const c = buildingCenter(b);
+      w.fx.push({ type: "recycled", faction: b.faction, id: b.id, x: c.x, y: c.y, amount: (rate / 60) * RECYCLER.popS });
+    }
+  }
+}
+
+function payRecycled(w: World, f: Faction, amount: number): void {
+  w.factions[f].scrap += amount;
+  w.factions[f].stats.scrapRecycled += amount;
+}
+
+/** `b`, a finished Recycler, was destroyed by `by`'s side: they are paid for it (not on a frozen economy). */
+export function payBounty(w: World, b: Building, by: Faction): void {
+  if (incomeOf(w, by) === 0) return;
+  const amount = BUILDINGS.recycler.cost * RECYCLER.bounty;
+  payRecycled(w, by, amount);
+  const c = buildingCenter(b);
+  w.fx.push({ type: "recycled", faction: by, id: b.id, x: c.x, y: c.y, amount, bounty: true });
 }
 
 /** Distance from a point to a drop site's footprint (0 inside). */
@@ -586,7 +631,9 @@ export function tickHarvest(w: World): void {
       if (!isResource(w, i)) {
         const next = nearestReachableResource(w, u.x, u.y, u.faction);
         if (!next) {
-          u.order = { type: "idle" };
+          // (nothing left to dig: a part load goes home first)
+          if (u.cargo > 0) o.phase = "toBase";
+          else u.order = { type: "idle" };
           continue;
         }
         o.fieldX = next.x;
@@ -616,9 +663,14 @@ export function tickHarvest(w: World): void {
       const value = w.terrain[i] === Terrain.Crystal ? ECONOMY.crystalValue : 1;
       const hold = carryOf(w, u.faction);
       const room = (hold - u.cargo) / value;
-      const mined = Math.min(perTick(mineRateOf(w, u.faction)), available, room);
+      // (in whole 256ths, so tiles add up to exactly the same in any order: the two sides of a
+      // mirror match read the map from opposite ends)
+      const mined = Math.ceil(Math.min(perTick(mineRateOf(w, u.faction)), available, room) * 256) / 256;
       u.cargo += mined * value;
-      w.scrap[i] = Math.max(0, available - mined);
+      // (fractions and all: whole numbers here once lost 30% of every field to rounding.
+      // The last crumb isn't worth a trip)
+      const left = available - mined;
+      w.scrap[i] = left < 0.5 ? 0 : left;
       if (u.cargo >= hold - 1e-6) {
         u.cargo = hold;
         o.phase = "toBase";

@@ -128,7 +128,7 @@ export const GOLIATH_AI = {
   /** A field within this many tiles of one of our drop-offs is served already. */
   siteServed: 8,
   /** Scrap a field must hold (crystal at its worth) to be worth a Goliath's walk. */
-  siteMin: 2200,
+  siteMin: 1550,
   /** Fields this close to the enemy HQ are theirs. */
   enemyHome: 16,
   /** Known enemy buildings this close to a field make it theirs. */
@@ -136,7 +136,7 @@ export const GOLIATH_AI = {
   /** A site within a known enemy defence's range plus this is under its guns. */
   defenceGap: 3,
   /** Pack up and move on once the field in reach holds less than this. */
-  leaveBelow: 500,
+  leaveBelow: 350,
   /** Tiles from the field a site may lie. */
   siteReach: 4.5,
   /** Island relays: a site this far from the relay at least (off its platform and its capture ring)… */
@@ -179,7 +179,7 @@ export const GOLIATH_AI = {
     ironclad: ["turret", "depot", "sam-site"]
   } as Record<StrategyName, BuildingKind[]>,
   /** A field must still hold this much for an outpost Depot (it serves the field after the Goliath moves on). */
-  depotMin: 3000,
+  depotMin: 2100,
   /** A SAM site only once this much enemy air has been seen (Flak-weighted ai/commander seenAir). */
   samAir: 2,
   /** Seconds between outposts… */
@@ -373,11 +373,11 @@ export function lostHome(w: World, faction: Faction, s: AiState): P {
 
 // --- income and the Goliath fund ----------------------------------------
 
-/** Our scrap income so far (harvest, salvage, Uplinks and crates: what a player sees in their own stats). */
+/** Our scrap income so far (harvest, salvage, Recyclers, Uplinks and crates: what a player sees in their own stats). */
 function incomeTally(w: World, faction: Faction): number {
   const st = w.factions[faction].stats;
   const o = w.objectives.stats[faction];
-  return st.scrapHarvested + st.scrapSalvaged + (o ? o.uplinkScrap + o.crateScrap : 0);
+  return st.scrapHarvested + st.scrapSalvaged + st.scrapRecycled + (o ? o.uplinkScrap + o.crateScrap : 0);
 }
 
 /** Scrap a minute over the last minute (from the samples goliathFund keeps). */

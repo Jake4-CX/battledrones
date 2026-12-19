@@ -33,7 +33,9 @@ export const RESEARCH_AI = {
   heavyLean: 1.5,
   /** Harvesters and turrets: worth upgrading from this many. */
   harvesters: 3,
-  turrets: 2
+  turrets: 2,
+  /** Recyclers: from this many. */
+  recyclers: 2
 };
 
 /** What the commander knows this pass. */
@@ -91,8 +93,13 @@ export function planResearch(w: World, faction: Faction, s: AiState, ctx: Resear
   let unit: ReturnType<typeof open> = null;
   for (const track of units) if ((unit = open(track))) break;
   let turrets = 0;
-  for (const b of w.buildings.values()) if (b.faction === faction && b.kind === "turret" && !b.site) turrets++;
-  const pick = crews ?? unit ?? harvester ?? (turrets >= RESEARCH_AI.turrets ? open("turret") : null);
+  let recyclers = 0;
+  for (const b of w.buildings.values()) {
+    if (b.faction !== faction || b.site) continue;
+    if (b.kind === "turret") turrets++;
+    else if (b.kind === "recycler") recyclers++;
+  }
+  const pick = crews ?? unit ?? harvester ?? (recyclers >= RESEARCH_AI.recyclers ? open("recycler") : null) ?? (turrets >= RESEARCH_AI.turrets ? open("turret") : null);
   if (!pick) return none;
   return { cmds: [{ type: "research", faction, buildingId: pick.at, track: pick.track }], spent: pick.price };
 }

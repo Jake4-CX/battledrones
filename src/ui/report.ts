@@ -352,7 +352,7 @@ export function mvpRowHtml(w: World, mvp: Record<Faction, HeroRec | null>, pov: 
   return cards.length ? `<div class="aar-mvps">${cards.join("")}</div>` : null;
 }
 
-const KNOWN_STATS = new Set(["unitsBuilt", "unitsLost", "unitsKilled", "buildingsLost", "buildingsKilled", "scrapHarvested", "scrapSalvaged"]);
+const KNOWN_STATS = new Set(["unitsBuilt", "unitsLost", "unitsKilled", "buildingsLost", "buildingsKilled", "scrapHarvested", "scrapSalvaged", "scrapRecycled"]);
 /** Friendly labels for stats other features may add to FactionStats. */
 const EXTRA_LABELS: Record<string, string> = {
   scrapSalvaged: "Scrap salvaged",
@@ -423,6 +423,8 @@ function statsHtml(ctx: ReportContext): string {
   // battlefield salvage and calldowns (not every mode has them: rows only when something happened)
   const salv = (f: Faction) => st(f).scrapSalvaged ?? 0;
   if (salv(p) + salv(q) > 0) rows.push(row("Scrap salvaged", salv(p), salv(q)));
+  const recy = (f: Faction) => st(f).scrapRecycled ?? 0;
+  if (recy(p) + recy(q) > 0) rows.push(row("Scrap recycled", recy(p), recy(q)));
   const calls = calldownCounts(ctx.world);
   if (calls.blue.total + calls.red.total > 0)
     rows.push(
@@ -460,6 +462,7 @@ function statsMultiHtml(ctx: ReportContext): string {
   const gol = goliathsFielded(ctx.chronicle);
   if (sides.some((f) => (gol[f] ?? 0) > 0)) rows.splice(3, 0, row("Goliaths fielded", (f) => gol[f] ?? 0));
   if (sides.some((f) => (st(f).scrapSalvaged ?? 0) > 0)) rows.push(row("Scrap salvaged", (f) => st(f).scrapSalvaged ?? 0));
+  if (sides.some((f) => (st(f).scrapRecycled ?? 0) > 0)) rows.push(row("Scrap recycled", (f) => st(f).scrapRecycled ?? 0));
   const calls = calldownCounts(w);
   if (sides.some((f) => calls[f].total > 0)) rows.push(row("Calldowns", (f) => calls[f].total));
   if (w.objectives?.uplinks.length) {

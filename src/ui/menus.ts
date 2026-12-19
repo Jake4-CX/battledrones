@@ -13,7 +13,7 @@ import { TRACKS, researchShare, researchedAt, trackOf } from "../sim/upgrades";
 import { hasBuilding, siteProgress, sitesOf } from "../sim/world";
 
 /** Structures, in build-bar order. */
-export const BUILDABLE: BuildingKind[] = ["fab-plant", "airpad", "assembly-bay", "tech-lab", "depot", "turret", "sam-site", "radar", "gantry"];
+export const BUILDABLE: BuildingKind[] = ["fab-plant", "airpad", "assembly-bay", "tech-lab", "depot", "recycler", "turret", "sam-site", "radar", "gantry"];
 /** Units by the building that trains them, in build-bar order. */
 export const TRAINS: Partial<Record<BuildingKind, UnitKind[]>> = {
   hq: ["harvester"],
@@ -144,6 +144,7 @@ export function queueStrip(w: World, f: Faction, view: BuildView): StripItem[] {
   const labs = mine.filter((b) => b.kind === "tech-lab" && free(b)).map((b) => b.id);
   if (labs.length > 0) out.push({ key: "at:tech-lab", type: "at", kind: "tech-lab", home: "tech-lab", count: 0, share: null, ids: labs });
   research("tech-lab");
+  research("recycler");
   const sites = new Map<BuildingKind, Building[]>();
   for (const b of sitesOf(w, f)) sites.set(b.kind, [...(sites.get(b.kind) ?? []), b]);
   for (const kind of BUILDABLE) {

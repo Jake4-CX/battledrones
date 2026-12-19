@@ -5,7 +5,7 @@
  * stat is asked for at the one place the rules already work it out (combat,
  * harvesting, repair, fog, movement).
  */
-import { BUILDINGS, ECONOMY, TICK_RATE, UNITS, UPGRADES } from "./balance";
+import { BUILDINGS, ECONOMY, RECYCLER, TICK_RATE, UNITS, UPGRADES } from "./balance";
 import { isStunned } from "./powers";
 import { bannedBy, rulesOf } from "./rules";
 import type { Building, BuildingKind, Faction, Research, Track, UnitKind, World } from "./types";
@@ -16,7 +16,8 @@ export type { Track } from "./types";
 /** Every track, in a fixed order: the world hash and the duel codec go by it, so a change is a protocol change. */
 export const TRACKS = [
   "harvester", "scout", "stinger", "flak-crawler", "mortar", "mastodon", "lancer", "wasp", "raptor", "hornet",
-  "mender", "trooper", "rocket-squad", "sniper", "condor", "turret", "sam-site", "radar", "crews"
+  "mender", "trooper", "rocket-squad", "sniper", "condor", "turret", "sam-site", "radar", "crews",
+  "recycler"
 ] as const satisfies readonly Track[];
 
 const isTrack = new Set<string>(TRACKS);
@@ -30,6 +31,7 @@ export const maxLevel = (t: Track): number => (t === "crews" ? UPGRADES.crewsCos
 export function trackCost(t: Track, level: number): number {
   if (t === "crews") return UPGRADES.crewsCost[level - 1]!;
   if (t === "radar") return UPGRADES.radarCost[level - 1]!;
+  if (t === "recycler") return RECYCLER.cost[level - 1]!;
   const price = t === "turret" || t === "sam-site" ? BUILDINGS[t].cost : UNITS[t].cost;
   return Math.round((price * (level + UPGRADES.costBase)) / UPGRADES.costStep) * UPGRADES.costStep;
 }
@@ -43,6 +45,7 @@ export const researchShare = (r: Research): number => 1 - r.remaining / research
 /** The building that researches `t`: where the unit is trained; defences at the Tech Lab, Crews at the HQ. */
 export function researchedAt(t: Track): BuildingKind {
   if (t === "crews") return "hq";
+  if (t === "recycler") return "recycler";
   if (t === "turret" || t === "sam-site" || t === "radar") return "tech-lab";
   return UNITS[t].builtAt;
 }
@@ -59,8 +62,9 @@ function kindLevel(w: World, f: Faction, kind: UnitKind | BuildingKind): number 
 /** Damage `f`'s `kind` deals, as a multiple of its base (veterancy multiplies on top). */
 export const damageBonus = (w: World, f: Faction, kind: UnitKind | BuildingKind): number => 1 + UPGRADES.dmg * kindLevel(w, f, kind);
 
-/** What damage `f`'s `kind` takes is divided by. */
-export const toughness = (w: World, f: Faction, kind: UnitKind | BuildingKind): number => 1 + UPGRADES.tough * kindLevel(w, f, kind);
+/** What damage `f`'s `kind` takes is divided by. (Not a Recycler: it stays worth raiding.) */
+export const toughness = (w: World, f: Faction, kind: UnitKind | BuildingKind): number =>
+  kind === "recycler" ? 1 : 1 + UPGRADES.tough * kindLevel(w, f, kind);
 
 /** Scrap one of `f`'s harvesters carries per trip. */
 export const carryOf = (w: World, f: Faction): number => ECONOMY.harvesterCapacity * (1 + UPGRADES.carry * levelOf(w, f, "harvester"));

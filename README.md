@@ -102,8 +102,8 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
   bombers, Mender repair drones, Harvesters, three kinds of robot infantry
   squad (Troopers, Rocket Squads, Sniper Teams), the Condor dropship and the
   Goliath walking mech.
-- **10 buildings** with a tech tree: HQ, Fab Plant, Airpad, Assembly Bay,
-  Tech Lab, forward Depots, Turrets, SAM Sites, Radar and the Gantry.
+- **11 buildings** with a tech tree: HQ, Fab Plant, Airpad, Assembly Bay,
+  Tech Lab, forward Depots, Recyclers, Turrets, SAM Sites, Radar and the Gantry.
 - **Place it, watch it go up** (CONSTRUCTION.md): tap a building, put it
   down, and a construction site appears there at once: a blue blueprint
   while it waits, then the building filling in from the ground up behind a
@@ -120,6 +120,9 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
   Sites and the Radar, and Construction Crews put up two and then three
   buildings at once. A level counts for everything of its kind, already out
   or still to come, on top of veteran stars. The AI researches too.
+- **Recyclers** (RECYCLER.md): fields run dry, a Recycler doesn't. Up to
+  three make scrap for ever, more with each upgrade, but they are lightly
+  built and pay whoever wrecks one: guard yours, raid theirs.
 - **Robot infantry**: every side starts with a Trooper Squad beside its HQ,
   and an Assembly Bay trains more: Troopers (cheap rifles that hit air too),
   Rocket Squads (Mastodon and Hornet killers) and, with a Tech Lab, Sniper

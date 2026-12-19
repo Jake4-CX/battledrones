@@ -2,7 +2,7 @@
 // drifts from the game, plus hand-written notes on what makes each one
 // special: the cards on the vehicles page (vehicles.html) and the 3D models
 // page (models.html).
-import {
+import { RECYCLER,
   BUILDINGS, DAMAGE_VS, ECONOMY, GOLIATH, INFANTRY, OBJECTIVES, TERRAIN, UNITS, shotDamage,
   type ArmedStats, type GoliathWeaponStats
 } from "./sim/balance";
@@ -214,7 +214,7 @@ export type ObjectiveKind = "uplink" | "supply-crate";
 export type SiteKind = BuildingKind | ObjectiveKind;
 
 export const BUILDING_GROUPS: { title: string; kinds: SiteKind[] }[] = [
-  { title: "Command and economy", kinds: ["hq", "depot", "radar"] },
+  { title: "Command and economy", kinds: ["hq", "depot", "recycler", "radar"] },
   { title: "Production", kinds: ["fab-plant", "airpad", "assembly-bay", "tech-lab", "gantry"] },
   { title: "Defences", kinds: ["turret", "sam-site"] },
   { title: "Map objectives", kinds: ["uplink", "supply-crate"] }
@@ -306,6 +306,11 @@ const BUILDING_FEATURES: Record<BuildingKind, string[]> = {
     "A forward drop-off: harvesters unload at the nearest one, so a Depot by a distant field cuts their trip.",
     "Harvesters drop off at it just as at the HQ; it builds nothing.",
     "Built near an anchored Goliath, an outpost Depot takes scrap anywhere on the map."
+  ],
+  recycler: [
+    `Makes ${RECYCLER.perMinute} scrap a minute for ever, with no field and no Harvesters: what a side lives on once the map runs dry.`,
+    `${RECYCLER.max} at most, and its upgrade adds ${RECYCLER.perLevel * 100}% a level. An EMP stops it while it lasts.`,
+    `Lightly built, and wrecking one pays ${RECYCLER.bounty * BUILDINGS.recycler.cost} scrap on the spot: guard yours, raid theirs.`
   ],
   turret: [
     "Autocannon defence that hits ground and air.",

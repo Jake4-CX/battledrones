@@ -1,5 +1,6 @@
 import { BUILDINGS, COMBAT, DAMAGE_VS, GOLIATH, INFANTRY, OBJECTIVES, TERRAIN, TICK_RATE, UNITS, shotDamage, type ArmedStats } from "./balance";
 import { GOLIATH_WEAPONS, canWalk, goliathReachAt, hasGoliath, repairUrgency, unplant, weaponReady } from "./goliath";
+import { payBounty } from "./economy";
 import { dropLifts } from "./lift";
 import { concealedFrom, isInfantry, squadFirepower } from "./infantry";
 import { IGNORE_TICKS, moveUnitToward } from "./movement";
@@ -701,6 +702,12 @@ export function cleanupDeaths(w: World): void {
   for (const { carrier } of lost) carrier.passengers = [];
   for (const { b, killer } of deadBuildings) {
     if (b.kind === "gantry") scatterGantry(w, b); // a half-built Goliath strews scrap
+    if (b.kind === "recycler" && !b.site) {
+      // (whoever hit it last, if that was an enemy: a side that resigns or is knocked out pays nobody.
+      // With two sides it's the other one even when the shooter is gone: its shell was still in the air)
+      const by = sideOfId(w, b.lastAttackerId) ?? (b.lastAttackerId === null || isMulti(w) ? null : otherSide(b.faction));
+      if (by && by !== b.faction) payBounty(w, b, by);
+    }
     removeBuilding(w, b);
     w.factions[b.faction].stats.buildingsLost++;
     const value = BUILDINGS[b.kind].cost || 500;

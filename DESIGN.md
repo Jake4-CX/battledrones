@@ -35,7 +35,7 @@ buildings, and renamed the Titan tank the Mastodon.
 | Opponent | Single-player vs scripted AI (6 personalities × 3 difficulties), AI vs AI spectator, Last Stand waves, or the Ops campaign |
 | Core mechanics | Resource harvesting, base building, tech tree, fog of war, terrain |
 | Win condition | Destroy the enemy HQ and every Goliath it has (Last Stand: survive as many waves as you can; Ops: the op's objective) |
-| Roster size | 16 units (three of them robot infantry squads, one the Goliath), 10 buildings |
+| Roster size | 16 units (three of them robot infantry squads, one the Goliath), 11 buildings |
 | Art | Procedural low-poly 3D models; painted terrain (OpenAI `gpt-image-2.5-sunburst`, see ART.md) draped over a 3D heightfield |
 | Controls | Full-screen touch-first (mouse also supported); portrait and landscape both first-class |
 
@@ -104,7 +104,7 @@ Terrain matters (numbers in `TERRAIN` in `src/sim/balance.ts`):
 | Water / lava | ✗ | ✓ | ✗ | ✓ | The Lancer's party trick |
 | Open sea (Archipelago) | ✗ | ✗ | ✗ | ✓ | Too deep and rough even for hover |
 | Rock | ✗ | ✗ | ✗ | ✓ | |
-| Scrap field | ✓ | ✓ | ✓ | ✓ | Resource: 1500 per tile |
+| Scrap field | ✓ | ✓ | ✓ | ✓ | Resource: 1050 per tile (crystal 840) |
 | Crystal field | ✓ | ✓ | ✓ | ✓ | Rich resource: mines 1.6× faster per load |
 
 Ground pathfinding is A* weighted by terrain speed, so tanks prefer roads
@@ -257,6 +257,11 @@ broad headlands and coves, and which leaves the necks as they are.
   harvester waits for a Goliath to dig in again instead of going idle.
 - Each HQ also salvages a trickle of 2 scrap/second, so no side can be left
   permanently broke (a Goliath doesn't, so under Nomads there is none).
+- A field tile holds its scrap in whole 256ths (`World.scrap`), so what a
+  harvester digs is what it carries; under half a scrap left counts as empty.
+- **Recyclers** (RECYCLER.md, `tickRecyclers`) are the income that is left
+  when the fields are gone: 200 a minute each, three at most, paid every
+  second, none under an EMP. Income multipliers apply.
 - Starting stockpile: 600 scrap, one harvester and one Trooper Squad, plus
   the side's opener (below) — so in practice two or three harvesters and a
   factory.
@@ -354,7 +359,7 @@ first raids — it hits air at half damage — and a cheap Uplink holder.
 Every match now has two more units than before, so the balance tools were
 re-run with it in (see *Infantry pass* under Balance & pacing).
 
-### Buildings (10)
+### Buildings (11)
 
 | Building | Role | Requires |
 |---|---|---|
@@ -364,6 +369,7 @@ re-run with it in (see *Infantry pass* under Balance & pacing).
 | **Assembly Bay** | Builds robot infantry: Trooper Squads, Rocket Squads, Sniper Teams. 2×2. | — |
 | **Tech Lab** | Unlocks Mortar, Mastodon, Lancer, Hornet and Sniper Team. 2×2. | Fab Plant, Airpad or Assembly Bay |
 | **Depot** | Forward scrap drop-off for distant fields. 2×2. | — |
+| **Recycler** | Makes 200 scrap a minute for ever (RECYCLER.md). Three per side, lightly built, and worth 150 scrap to whoever wrecks it. 2×2. | Fab Plant, Airpad or Assembly Bay |
 | **Turret** | Autocannon, hits ground and air. 1×1. | — |
 | **SAM Site** | Long-range anti-air missiles. 1×1. | — |
 | **Radar** | Reveals a 13-tile radius through the fog. 1×1. | — |
@@ -610,7 +616,7 @@ still win, and Troopers (−0.46) and Stingers (−0.24) now do too.
 Research (UPGRADES.md; the rules and every stat multiplier are in
 `src/sim/upgrades.ts`, the numbers in `balance.ts` `UPGRADES`): a side
 has a level on each **track**, one per unit kind (not the Goliath), plus
-the Turret, SAM Site and Radar (Lv 3 at most) and **Construction Crews**
+the Turret, SAM Site, Radar and Recycler (Lv 3 at most) and **Construction Crews**
 (Lv 2). A level counts at once for everything of that kind the side has or
 will build, and multiplies with veteran ranks.
 
@@ -620,13 +626,14 @@ will build, and multiplies with veteran ranks.
 | Harvester | +25% load, +20% mining rate, +10% toughness |
 | Mender / Scout / Condor | +20% repair / +1 sight / +10% speed, and +10% toughness |
 | Radar | +2 sight, +10% toughness |
+| Recycler | +25% scrap, and no toughness: it stays the weak spot |
 | Construction Crews | one more site goes up at a time (1 → 2 → 3) |
 
 *Toughness* divides the damage taken by 1 + 0.1 × level; max HP never
 changes. Level n costs the kind's price × (n + UPGRADES.costBase) to the
-nearest 25 (the Radar and Crews have prices of their own) and takes
+nearest 25 (the Radar, Recycler and Crews have prices of their own) and takes
 30 / 40 / 50 s. A unit is researched where it is trained, Harvesters and
-Crews at the HQ, defences at the Tech Lab; every Lv 3 needs a Tech Lab. The
+Crews at the HQ, defences at the Tech Lab, the Recycler at itself; every Lv 3 needs a Tech Lab. The
 building trains nothing meanwhile (its queue waits); others of its kind go
 on. Paid up front; cancelling or selling the building refunds it in full,
 losing the building loses it, an EMP pauses it.
@@ -1327,7 +1334,9 @@ emits ordinary commands. Six personalities, picked at random each match:
 | Ironclad | Tech Lab right after its first turret, then an Assembly Bay: Mastodons, each with a Rocket Squad escort, Lancers and Mortars |
 
 Behaviours: build orders with reactive SAM sites and extra factories when
-scrap piles up; forward depots at distant fields; adaptive production
+scrap piles up; forward depots at distant fields; Recyclers behind the HQ,
+the first once the home field is under half or at 6:00, then 8:00 and 10:00
+(`ai/recycler.ts`); adaptive production
 (flak/raptors vs air it has seen, mortars vs defences, air vs heavy
 armour); defend-the-economy guard squads; threat response against
 intruders; home defence (a force at the HQ that outguns the home guard
@@ -2394,7 +2403,7 @@ DOM overlaid on the canvas, re-flowing by orientation:
   Assembly Bay infantry, the Airpad aircraft, the Gantry the Goliath; each
   has an **⬆ Upgrades** tab for its own kinds. The Tech Lab has only that
   (the defences), and a Turret, SAM Site or Radar its own upgrade (still
-  researched at the Tech Lab). Another building always opens on its first tab. An anchored
+  researched at the Tech Lab); a Recycler has its upgrade too. Another building always opens on its first tab. An anchored
   Goliath trains squads and builds outposts; with no HQ (Nomads, or lost)
   any Goliath builds. Training goes to the shortest queue of all the
   buildings of the kind, not only the one selected. The menu stays open
@@ -2740,6 +2749,7 @@ src/
     objectives.ts   # Uplink capture bars and income (island relays: infantry only, paid while crewed), supply drops and crate rewards
     ai/commander.ts # the enemy commander: strategies, difficulty
     ai/veterans.ts  # wounded veterans fall back to a Mender or the HQ
+    ai/recycler.ts  # when the commander wants a Recycler
     ai/menders.ts   # Menders follow whoever needs them, and come home when nobody does
 
     ai/salvage.ts   # the commander's wreck sweeps

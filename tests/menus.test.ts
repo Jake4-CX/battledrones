@@ -25,7 +25,7 @@ describe("menuFor: what the build bar offers for the selection", () => {
   it("the HQ builds; its Harvesters are on a page of their own", () => {
     const { w, hq } = base();
     expect(pages(w, sel(hq))).toEqual([
-      ["build", ["b:fab-plant", "b:airpad", "b:assembly-bay", "b:tech-lab", "b:depot", "b:turret", "b:sam-site", "b:radar", "b:gantry"]],
+      ["build", ["b:fab-plant", "b:airpad", "b:assembly-bay", "b:tech-lab", "b:depot", "b:recycler", "b:turret", "b:sam-site", "b:radar", "b:gantry"]],
       ["train", ["u:harvester"]],
       ["upgrade", ["r:crews", "r:harvester"]]
     ]);
@@ -44,9 +44,9 @@ describe("menuFor: what the build bar offers for the selection", () => {
     expect(at("gantry")).toEqual([["train", ["u:goliath"]]]);
   });
 
-  it("a Turret, a SAM Site and a Radar offer their own upgrade", () => {
+  it("a Turret, a SAM Site, a Radar and a Recycler offer their own upgrade", () => {
     const { w } = base();
-    for (const k of ["turret", "sam-site", "radar"] as const)
+    for (const k of ["turret", "sam-site", "radar", "recycler"] as const)
       expect(pages(w, sel(spawnBuilding(w, k, "blue", 20, 20)))).toEqual([["upgrade", [`r:${k}`]]]);
   });
 
@@ -121,6 +121,14 @@ describe("queueStrip: what's going on, at the top of the screen", () => {
     expect(strip(w).map((i) => i.share)).toEqual([null, 0.5, 0.5]);
     const free = spawnBuilding(w, "fab-plant", "blue", 32, 20);
     expect(strip(w).find((i) => i.key === "at:fab-plant")!.ids).toEqual([free.id]);
+  });
+
+  it("shows a Recycler's research", () => {
+    const { w } = base();
+    const r = spawnBuilding(w, "recycler", "blue", 20, 20);
+    expect(brief(w)).toEqual([["at:hq", 0]]);
+    expect(startResearch(w, "blue", r.id, "recycler")).toBe(true);
+    expect(strip(w).map((i) => [i.key, i.kind, i.ids])).toEqual([["at:hq", "hq", [hqOf(w, "blue")!.id]], ["research:recycler", "recycler", [r.id]]]);
   });
 
   it("an anchored Goliath's squads, and its own chip when there's no HQ", () => {

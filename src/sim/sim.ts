@@ -5,6 +5,7 @@ import {
   tickConstruction,
   tickHarvest,
   tickProduction,
+  tickRecyclers,
   tickTrickle
 } from "./economy";
 import { FOG } from "./balance";
@@ -36,6 +37,7 @@ export function step(w: World, commands: Command[]): void {
   tickProduction(w);
   tickHarvest(w);
   tickTrickle(w);
+  tickRecyclers(w);
   tickPowers(w); // calldowns land, stuns wear off (powers.ts)
   const engaged = tickCombat(w);
   tickTransport(w); // squads board Condors, Condors fly drops (transport.ts)

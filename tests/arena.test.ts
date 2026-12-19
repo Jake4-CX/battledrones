@@ -281,6 +281,23 @@ describe("orders", () => {
     expect(help).toMatch(/- Research:/);
   });
 
+  it("a Recycler: in the briefing, placed and upgraded like the rest, its scrap in the news", () => {
+    const a = industry();
+    a.w.factions.blue.scrap = 3000;
+    expect(a.briefing("blue")).toMatch(/- Recycler \(500\): makes 200 scrap a minute[^\n]*3 at most[^\n]*paid 150 scrap/);
+    expect(a.orders("blue", [{ build: "recycler" }])).toMatch(/ok: placed a recycler site at \d+,\d+/);
+    a.resolve();
+    const r = [...a.w.buildings.values()].find((b) => b.kind === "recycler")!;
+    // (behind the HQ: farther from the enemy than it is)
+    const d = (b: { tx: number; ty: number }) => Math.hypot(b.tx - a.w.width, b.ty);
+    expect(d(r)).toBeGreaterThan(d(hqOf(a.w, "blue")!));
+    delete r.site;
+    expect(a.orders("blue", [{ research: "recycler" }])).toMatch(/ok: researching recycler Lv 1 at recycler #\d+, 30 s \(-400 scrap\)/);
+    a.observe("blue");
+    a.resolve();
+    expect(a.observe("blue")).toMatch(/INCOME: [^\n]*\+\d+ from Recyclers/);
+  });
+
   it("observe lists each site, and the ones waiting for a crew", () => {
     const a = industry();
     a.orders("blue", [{ build: "turret", at: [10, 44] }, { build: "turret" }]);

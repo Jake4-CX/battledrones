@@ -1,5 +1,6 @@
-import { BUILDINGS, ECONOMY, GOLIATH, INFANTRY as INF, LIFELINE, OBJECTIVES, POWERS, TICK_RATE, UNITS, UPGRADES } from "../sim/balance";
-import { buildingBlocker, queuesOf, sellValue, unitBlocker } from "../sim/economy";
+import { BUILDINGS, ECONOMY, GOLIATH, INFANTRY as INF, LIFELINE, OBJECTIVES, POWERS, RECYCLER, TICK_RATE, UNITS, UPGRADES } from "../sim/balance";
+import { buildingBlocker, queuesOf, recyclerRate, sellValue, unitBlocker } from "../sim/economy";
+import { isStunned } from "../sim/powers";
 import { Vis } from "../sim/fog";
 import { anchorBlocker, modeProgress, unitCost, weaponReady } from "../sim/goliath";
 import { isTransport, squadAlive, squadSize, unitSeenBy } from "../sim/infantry";
@@ -177,7 +178,7 @@ export function siteNote(s: { share: number; inLine: number }): string {
 
 /** What a track is called (the units' and defences' own names). */
 export const trackName = (t: Track): string =>
-  t === "crews" ? "Construction Crews" : t === "turret" || t === "sam-site" || t === "radar" ? BUILDINGS[t].name : UNITS[t].name;
+  t === "crews" ? "Construction Crews" : t in BUILDINGS ? BUILDINGS[t as BuildingKind].name : UNITS[t as UnitKind].name;
 
 /**
  * What an upgrade button shows for `f`'s `track`: its level, the next one
@@ -207,6 +208,7 @@ function perk(t: Track): string {
   if (t === "scout") return `+${U.scoutSight} sight, ${tough}`;
   if (t === "radar") return `+${U.radarSight} sight, ${tough}`;
   if (t === "condor") return `${pct(U.condorSpeed)} speed, ${tough}`;
+  if (t === "recycler") return `${pct(RECYCLER.perLevel)} scrap a minute`;
   return `${pct(U.dmg)} damage, ${tough}`;
 }
 
@@ -616,6 +618,10 @@ export function createHud(api: HudApi): Hud {
         rows.push(`<tr><td>Needs</td><td colspan="3" class="needs">${b.requiresAll
           .map((k) => (hasBuilding(w, PLAYER, k) ? `<span class="have">✓ ${BUILDINGS[k].name}</span>` : `<span>${BUILDINGS[k].name}</span>`))
           .join(" ")}</td></tr>`);
+      if (kind === "recycler") {
+        rows.push(`<tr><td>Makes</td><td colspan="3">${Math.round(recyclerRate(w, PLAYER))} scrap a minute, for ever</td></tr>`);
+        rows.push(`<tr><td>Limit</td><td colspan="3">${RECYCLER.max} per side · pays ${RECYCLER.bounty * b.cost} to whoever wrecks it</td></tr>`);
+      }
       if (b.unique) rows.push(`<tr><td>Limit</td><td colspan="3">One per side</td></tr>`);
     }
     const track = trackOf(kind);
@@ -904,7 +910,9 @@ export function createHud(api: HudApi): Hud {
         const r = b.research;
         const tag = lvTag(b.faction, b.kind);
         const paused = researchPaused(w, b);
-        key = `b${b.id}:${b.queue.map((x) => x.kind).join(",")}${site ? `:site${pct}:${site.inLine}` : ""}:${tag}:${r ? r.track + r.level : ""}:${paused}`;
+        // (a Recycler: what it makes, wherever it stands; its tag says it's an outpost)
+        const makes = b.kind !== "recycler" || site ? "" : isStunned(w, b.id) ? "Stopped by the EMP" : `+${Math.round(recyclerRate(w, b.faction))} scrap a minute`;
+        key = `b${b.id}:${b.queue.map((x) => x.kind).join(",")}${site ? `:site${pct}:${site.inLine}` : ""}:${tag}:${r ? r.track + r.level : ""}:${paused}:${makes}`;
         live = { hp: `${Math.ceil(b.hp)} / ${st.hp}`, head: headShare(b.queue), research: r && `${Math.round(researchShare(r) * 100)}%` };
         // (researching: its queue, if any, waits below)
         const research = r
@@ -915,9 +923,7 @@ export function createHud(api: HudApi): Hud {
         // an outpost (built in a Goliath's ring) says that it doesn't count as base
         const note = site
           ? siteNote(site)
-          : b.outpost
-            ? "Outpost: doesn't extend build range"
-            : st.role;
+          : makes || (b.outpost ? "Outpost: doesn't extend build range" : st.role);
         html = `<img class="pi" src="${icon(b.kind, b.faction)}" alt=""/><div class="pt"><b>${st.name}${tag}${b.outpost ? ' <span class="outpost">· Outpost</span>' : ""}</b>
           <span class="hp">${Math.ceil(b.hp)} / ${st.hp}</span>
           ${site ? `<span class="sitebar${site.inLine ? " waiting" : ""}"><span style="width:${pct}%"></span></span>` : ""}
@@ -1340,7 +1346,7 @@ export function createHud(api: HudApi): Hud {
       clockEl.textContent = clock;
       // income over the last 60 s of harvesting and salvage
       const os = w.objectives.stats[PLAYER];
-      const earned = fs.stats.scrapHarvested + fs.stats.scrapSalvaged + os.uplinkScrap + os.crateScrap;
+      const earned = fs.stats.scrapHarvested + fs.stats.scrapSalvaged + fs.stats.scrapRecycled + os.uplinkScrap + os.crateScrap;
       incomeWindow.push({ t: secs, v: earned });
       while (incomeWindow.length > 1 && secs - incomeWindow[0]!.t > 60) incomeWindow.shift();
       const first = incomeWindow[0]!;
@@ -1803,6 +1809,7 @@ export const HELP_HTML = `
   <h3>Economy</h3><p>Harvesters mine scrap piles and glowing crystals (worth more) and haul them to your HQ, a Depot or an anchored Goliath. More harvesters, more scrap. Destroyed units leave glinting <b>wrecks</b> worth 30% of their cost (a Last Stand wave's only 5%) for a minute: roll any ground unit over one to salvage it.</p>
   <h3>Menus and the queue</h3><p>Tap a building to open what it offers: the <b>HQ</b> puts up buildings, with Harvesters on its <b>Units</b> tab, the <b>Fab Plant</b> trains vehicles, the <b>Assembly Bay</b> infantry, the <b>Airpad</b> aircraft, and each has an <b>⬆ Upgrades</b> tab for its own. A <b>Turret</b>, <b>SAM Site</b> or <b>Radar</b> opens its upgrade too. Training goes to whichever building of that kind has the shortest queue. Tapping a building opens it whatever you have selected (right-click, or <b>➜ Move only</b>, sends troops to it instead). Tap the map or <b>✕</b> to close it. The row at the <b>top left</b> shows everything being trained, researched and built, your HQ and any free factory (flashing when it has stood idle): tap an item to open its building from anywhere, again to fly there. <b>⚑ Rally</b> then a tap on the map (or a right-click) says where a factory's new units go.</p>
   <h3>Building</h3><p>Tap your <b>HQ</b> and tap a structure: a ghost appears on a free spot near your base. Tap the map (or drag the ghost) to move it, then tap the ghost or <b>✓ Place</b>. With a mouse, just click the spot (Shift+click to place another). You pay at once, and it goes up where you put it: a blueprint while it waits its turn, then scaffolding as it's built, one at a time in the order you placed them. A building going up can be attacked and does nothing until it's finished; select it to <b>✕ Cancel</b> (full refund before work starts, half after). Build buttons marked ⚔ counter enemies you've seen, and so does a ⚔ in the queue at the top: that building has the answer.</p>
+  <h3>Recycler</h3><p>Fields run dry; a <b>Recycler</b> doesn't. Build it from the HQ (${RECYCLER.max} at most) and it makes ${RECYCLER.perMinute} scrap a minute for ever, with no Harvesters. Select it to upgrade them all (${Math.round(RECYCLER.perLevel * 100)}% more a level). It is lightly built, and wrecking one pays the attacker ${RECYCLER.bounty * BUILDINGS.recycler.cost} scrap: guard yours, and raid the enemy's.</p>
   <h3>Upgrades</h3><p>Tap a building, then its <b>⬆ Upgrades</b> tab. Every unit but the Goliath, plus Turrets, SAM Sites and the Radar, goes up to <b>Lv 3</b>: more damage and toughness for fighters, bigger and faster loads for Harvesters, and so on (hold a button for details). A level counts at once for <b>every</b> unit of that kind, on the field or still to be built, on top of its veteran stars. Research is paid up front and takes ${UPGRADES.baseS + UPGRADES.perLevelS}–${UPGRADES.baseS + 3 * UPGRADES.perLevelS} s where the unit is trained, and that building trains nothing meanwhile; defences are researched at the Tech Lab, which every Lv 3 needs too. Select the building to follow it or <b>✕</b> cancel it (full refund). <b>Construction Crews</b>, at the HQ, put up two and then three buildings at once.</p>
   <h3>Army</h3><p>Tap a unit to select it, drag-hold (long-press) to box-select, double-tap to grab all of that type on screen. With a mouse, Shift+click adds a unit to the selection or takes it out. Tap the ground to attack-move, tap an enemy to attack. <b>Move only</b> retreats without stopping to fight. <b>💤 Idle</b> grabs units with no orders.</p>
   <h3>Squads</h3><p>Hold a squad chip (<b>1</b>, <b>2</b>, <b>3</b>) to save the selected units into it. Tap it to select them again, double-tap to fly the camera there. It flashes red when a member is hit. Keys: 1–3 select, Ctrl+1–3 (or Shift+1–3) save.</p>

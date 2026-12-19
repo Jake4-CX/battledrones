@@ -21,7 +21,7 @@ const newFaction = (): FactionState => ({
   scrap: ECONOMY.startingScrap,
   crews: ECONOMY.crews,
   upgrades: {},
-  stats: { unitsBuilt: 0, unitsLost: 0, unitsKilled: 0, buildingsLost: 0, buildingsKilled: 0, scrapHarvested: 0, scrapSalvaged: 0 },
+  stats: { unitsBuilt: 0, unitsLost: 0, unitsKilled: 0, buildingsLost: 0, buildingsKilled: 0, scrapHarvested: 0, scrapSalvaged: 0, scrapRecycled: 0 },
   incomeMult: 1
 });
 
@@ -31,7 +31,7 @@ export function createWorld(width: number, height: number): World {
     width,
     height,
     terrain: new Uint8Array(width * height),
-    scrap: new Uint16Array(width * height),
+    scrap: new Float64Array(width * height),
     occupancy: new Int32Array(width * height),
     nextId: 1,
     units: new Map(),

@@ -864,13 +864,13 @@ Where the build differs from, or adds to, the text above:
 - **Buildings.** `build` puts a construction site down at once
   (CONSTRUCTION.md), paid up front: at `"at"`, or where the built-in
   commander would put it (production by the HQ, defences toward the enemy, a
-  depot by a field no drop-off serves), searched in the side's own frame. A
+  Recycler behind the HQ, a depot by a field no drop-off serves), searched in the side's own frame. A
   blocked spot is refused with the reason. Sites build one at a time in the
   order placed, can be attacked while they go up, and `{"cancel":
   "building"}` calls off the newest (or `"at": "#id"`, that one). The
   observation lists each site, its progress and whether it's waiting.
 - **Research.** `{"research": "stinger"}` upgrades a unit kind (or the
-  `turret`, `sam-site`, `radar` or `crews`) at a free building that
+  `turret`, `sam-site`, `radar`, `recycler` or `crews`) at a free building that
   researches it, one with an empty queue first, or the one in `"at"`
   (UPGRADES.md). The observation lists the side's levels (`UPGRADES`) and
   what is going on (`RESEARCH … 40%`); the news says what finished.

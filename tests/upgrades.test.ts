@@ -28,10 +28,10 @@ const give = (w: World, f: Faction, levels: Partial<Record<Track, number>>) => O
 
 describe("the track table", () => {
   it("has every unit kind but the Goliath, plus the building tracks, once each", () => {
-    expect(TRACKS.length).toBe(19);
-    expect(new Set(TRACKS).size).toBe(19);
+    expect(TRACKS.length).toBe(20);
+    expect(new Set(TRACKS).size).toBe(20);
     expect(TRACKS).not.toContain("goliath");
-    expect(TRACKS.slice(-4)).toEqual(["turret", "sam-site", "radar", "crews"]);
+    expect(TRACKS.slice(-5)).toEqual(["turret", "sam-site", "radar", "crews", "recycler"]);
     expect(trackOf("goliath")).toBeNull();
     expect(trackOf("hq")).toBeNull();
     expect(trackOf("fab-plant")).toBeNull();

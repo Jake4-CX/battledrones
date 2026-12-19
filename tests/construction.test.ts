@@ -89,6 +89,17 @@ describe("construction sites", () => {
     expect(builtFx).toBe(1);
   });
 
+  it("undamaged, it finishes at exactly full HP (a hair under, and it would show a health bar)", () => {
+    for (const kind of ["fab-plant", "turret", "depot"] as const) {
+      const w = createSkirmishWorld();
+      w.factions.blue.scrap = 5000;
+      if (kind !== "fab-plant") spawnBuilding(w, "fab-plant", "blue", spotFor(w, "fab-plant").tx, spotFor(w, "fab-plant").ty);
+      const b = place(w, kind);
+      run(w, siteTicks(kind) + 2);
+      expect([kind, isComplete(b), b.hp]).toEqual([kind, true, FULL(kind)]);
+    }
+  });
+
   it("damage taken while building stays taken", () => {
     const w = createSkirmishWorld();
     const b = place(w, "fab-plant");

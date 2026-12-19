@@ -1466,8 +1466,12 @@ describe("two phones in lockstep over PacketAir, an AI on each", () => {
         while (cuts.length && r.air.now() >= cuts[0]![0]) r.air.outage(3000, cuts.shift()![1]);
       }
     });
-    expect(firstDiff(r, FIVE_MINUTES)).toBe(-1);
-    expect([r.blue.w.tick, r.red.w.tick]).toEqual([FIVE_MINUTES, FIVE_MINUTES]);
+    // (the match may be won before five minutes are up: on both phones at once, and after the last dropout)
+    const end = r.blue.w.tick;
+    expect(end).toBeGreaterThan(2500);
+    expect([r.red.w.tick, r.red.w.winner]).toEqual([end, r.blue.w.winner]);
+    if (end < FIVE_MINUTES) expect(r.blue.w.winner).not.toBeNull();
+    expect(firstDiff(r, end)).toBe(-1);
     const stalls = [r.blue, r.red].map((p) => p.ls.status().stallMs);
     expect(Math.max(...stalls)).toBeGreaterThan(2500); // (the dropouts really stalled the match)
     for (const s of stalls) expect(s).toBeLessThanOrEqual(25_000);
