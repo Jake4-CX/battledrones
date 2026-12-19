@@ -4,6 +4,7 @@ import { buildingBlocker, canPlaceBuilding, inBaseRange } from "../src/sim/econo
 import { createSkirmishWorld } from "../src/sim/map";
 import { applyOpener } from "../src/sim/openers";
 import { tickFog, isVisible } from "../src/sim/fog";
+import { aaSources } from "../src/sim/ai/intel";
 import { applyMutators } from "../src/sim/rules";
 import { step } from "../src/sim/sim";
 import type { Building, BuildingKind, Faction, World } from "../src/sim/types";
@@ -333,6 +334,18 @@ describe("a site does nothing a finished building does", () => {
       return b.hp;
     };
     expect(hpAfter(true)).toBeCloseTo(hpAfter(false), 9);
+  });
+
+  it("the AI doesn't count an enemy turret site as anti-air until it sees it finished", () => {
+    const w = bare();
+    const t = spawnBuilding(w, "turret", "blue", 20, 20);
+    t.site = { built: 0, placed: -1 };
+    spawnUnit(w, "stinger", "red", 22.5, 20.5); // (red looks on)
+    tickFog(w);
+    expect(aaSources(w, "red")).toEqual([]);
+    delete t.site;
+    tickFog(w);
+    expect(aaSources(w, "red").length).toBe(1);
   });
 
   it("a site sees only round its own footprint", () => {

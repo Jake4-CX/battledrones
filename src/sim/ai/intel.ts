@@ -80,7 +80,7 @@ export function aaSources(w: World, faction: Faction, seen?: readonly Sighting[]
     if (weight > 0) out.push({ x: u.x, y: u.y, reach: range + 3, weight });
   }
   for (const kb of knownBuildings(w, faction)) {
-    if (kb.kind === "hq") continue;
+    if (kb.kind === "hq" || kb.site) continue; // (a site seen going up doesn't shoot yet)
     const st = BUILDINGS[kb.kind];
     const weight = aaWeight(st);
     if (weight > 0) out.push({ x: kb.tx + st.size / 2, y: kb.ty + st.size / 2, reach: st.range + 2, weight });

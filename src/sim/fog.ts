@@ -16,6 +16,8 @@ export interface KnownBuilding {
   faction: Faction;
   tx: number;
   ty: number;
+  /** Still a construction site when last seen (it doesn't fire yet; CONSTRUCTION.md). */
+  site?: true;
 }
 
 export interface FactionFog {
@@ -87,7 +89,7 @@ export function tickFog(w: World): void {
     // memory: record enemy buildings whose footprint we can see now (a Gantry: always)
     for (const b of w.buildings.values())
       if (b.faction !== f && (BUILDINGS[b.kind].alwaysVisible || footprintVisible(w, f, b)))
-        fog.known.set(b.id, { id: b.id, kind: b.kind, faction: b.faction, tx: b.tx, ty: b.ty });
+        fog.known.set(b.id, { id: b.id, kind: b.kind, faction: b.faction, tx: b.tx, ty: b.ty, ...(b.site ? { site: true as const } : {}) });
     // forget remembered buildings we can re-see are gone (a Gantry's fall is seen at once)
     for (const [id, kb] of fog.known)
       if (!w.buildings.has(id) && (BUILDINGS[kb.kind].alwaysVisible || footprintVisible(w, f, kb))) fog.known.delete(id);

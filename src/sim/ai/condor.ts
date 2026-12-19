@@ -48,6 +48,8 @@ export const CONDOR_AI = {
   rebuild: 90,
   /** Drop this far (tiles) short of the harvesters, on the side facing home. */
   standoff: 2.5,
+  /** …or, under Airborne, with every spot that close covered by anti-air, this far (tiles). */
+  farStandoff: 3.5,
   /** Squads at least this healthy (share of max HP) are sent. */
   minHp: 0.7,
   /** Squads farther than this (tiles) from the Condor, or from home, aren't called to board. */
@@ -105,6 +107,9 @@ interface Memo {
   /** Enemies a called-off drop ran into: where they were seen, remembered until `until` (fog hides them again on the way home). */
   threats: (Sighting & { until: number })[];
 }
+
+/** Airborne: every side starts with a Condor (and drops are the mutator's point). */
+const airborne = (w: World) => rulesOf(w).startUnits.includes("condor");
 
 const memos = new WeakMap<AiState, Memo>();
 function memo(s: AiState): Memo {
@@ -297,7 +302,7 @@ export function planCondor(w: World, faction: Faction, s: AiState, ctx: CondorCo
         break;
       }
       goHome();
-      const from = rulesOf(w).startUnits.includes("condor") ? CONDOR_AI.airborneFrom : CONDOR_AI.from;
+      const from = airborne(w) ? CONDOR_AI.airborneFrom : CONDOR_AI.from;
       if (ctx.threatened || w.tick < from * tps || w.tick - m.lastDrop < CONDOR_AI.every * tps) break;
       if (condor.order.type !== "idle") break;
       const picks = recruits(condor, ctx, cap);
@@ -612,20 +617,24 @@ function planDrop(
   }
   lines.sort((a, b) => dist(a.x, a.y, hqC.x, hqC.y) - dist(b.x, b.y, hqC.x, hqC.y));
   const ANGLES = [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1];
-  for (const t of lines.slice(0, 4)) {
-    // approach from our side of it
-    const d0 = Math.max(0.01, dist(c.x, c.y, t.x, t.y));
-    const ux = (c.x - t.x) / d0;
-    const uy = (c.y - t.y) / d0;
-    for (const a of ANGLES) {
-      const dx = ux * cos(a) - uy * sin(a);
-      const dy = ux * sin(a) + uy * cos(a);
-      const drop = inMap(w, { x: t.x + dx * CONDOR_AI.standoff, y: t.y + dy * CONDOR_AI.standoff });
-      if (covered(drop.x, drop.y) || guarded(enemies, value, drop)) continue;
-      const waypoint = route(w, c, drop, clear);
-      if (waypoint !== undefined) return { drop, waypoint, line: t, goal: null };
+  // close in first; under Airborne (drops are its point), every close spot covered, a ring
+  // farther out (the squads walk the rest; elsewhere the squads would rather stay home)
+  const standoffs = airborne(w) ? [CONDOR_AI.standoff, CONDOR_AI.farStandoff] : [CONDOR_AI.standoff];
+  for (const standoff of standoffs)
+    for (const t of lines.slice(0, 4)) {
+      // approach from our side of it
+      const d0 = Math.max(0.01, dist(c.x, c.y, t.x, t.y));
+      const ux = (c.x - t.x) / d0;
+      const uy = (c.y - t.y) / d0;
+      for (const a of ANGLES) {
+        const dx = ux * cos(a) - uy * sin(a);
+        const dy = ux * sin(a) + uy * cos(a);
+        const drop = inMap(w, { x: t.x + dx * standoff, y: t.y + dy * standoff });
+        if (covered(drop.x, drop.y) || guarded(enemies, value, drop)) continue;
+        const waypoint = route(w, c, drop, clear);
+        if (waypoint !== undefined) return { drop, waypoint, line: t, goal: null };
+      }
     }
-  }
   return null;
 }
 

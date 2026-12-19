@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createAiState, tickAi } from "../src/sim/ai/commander";
+import { DIFFICULTY, createAiState, tickAi } from "../src/sim/ai/commander";
 import { VETERAN_RETREAT, isWoundedVeteran, veteranRetreats } from "../src/sim/ai/veterans";
 import { TICK_RATE, UNITS } from "../src/sim/balance";
 import { createSkirmishWorld } from "../src/sim/map";
@@ -136,11 +136,17 @@ describe("AI veterans fall back when badly hurt", () => {
     const w = createMapWorld("frostbite", { seed: 7 });
     const red = createAiState("ironclad", "normal", 3);
     const blue = createAiState("rush", "normal", 4);
-    for (let i = 0; i < 6 * 60 * TICK_RATE && !w.winner; i++)
+    /** When each veteran was first seen wounded (the AI gets one decision pass, 2 s on Normal, to react). */
+    const hurtAt = new Map<number, number>();
+    for (let i = 0; i < 6 * 60 * TICK_RATE && !w.winner; i++) {
       step(w, [...tickAi(w, "red", red), ...tickAi(w, "blue", blue)]);
+      for (const u of w.units.values())
+        if (!isWoundedVeteran(u)) hurtAt.delete(u.id);
+        else if (!hurtAt.has(u.id)) hurtAt.set(u.id, w.tick);
+    }
     // no veteran sits wounded far from home without orders to retreat
     for (const u of w.units.values()) {
-      if (!isWoundedVeteran(u)) continue;
+      if (!isWoundedVeteran(u) || w.tick - hurtAt.get(u.id)! <= DIFFICULTY.normal.interval * TICK_RATE) continue;
       const home = buildingCenter(hqOf(w, u.faction)!);
       const far = dist(u.x, u.y, home.x, home.y) > 12;
       if (far) expect(u.order.type).toBe("move");
