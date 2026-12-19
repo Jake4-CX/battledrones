@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import { createAiState, tickAi, type Difficulty, type StrategyName } from "../src/sim/ai/commander";
 import { planResearch } from "../src/sim/ai/research";
 import { TICK_RATE, UNITS } from "../src/sim/balance";
+import { createSkirmishWorld } from "../src/sim/map";
 import { createMapWorld } from "../src/sim/maps";
 import { step } from "../src/sim/sim";
-import type { Command, Track, UnitKind } from "../src/sim/types";
-import { createWorld, spawnBuilding, spawnUnit } from "../src/sim/world";
+import type { Building, Command, Track, UnitKind, World } from "../src/sim/types";
+import { createWorld, hqOf, spawnBuilding, spawnUnit } from "../src/sim/world";
 
 describe("planResearch", () => {
   /** Blue's base (an HQ, a Fab Plant, an Airpad, a Tech Lab) at `secs`, with an army of `kinds`. */
@@ -22,7 +23,7 @@ describe("planResearch", () => {
     const army = Object.entries(kinds).flatMap(([k, n]) => Array.from({ length: n! }, (_, i) => spawnUnit(w, k as UnitKind, "blue", 20 + i, 30)));
     const s = createAiState(strategy, difficulty, 1);
     const plan = (over: Partial<Parameters<typeof planResearch>[3]> = {}) =>
-      planResearch(w, "blue", s, { threatened: false, airShort: false, spendable: 5000, army, harvesters: 2, ...over });
+      planResearch(w, "blue", s, { threatened: false, airShort: false, harvesterDue: false, spendable: 5000, army, harvesters: 2, ...over });
     const track = (over: Parameters<typeof plan>[0] = {}) => {
       const c = plan(over).cmds[0];
       return c?.type === "research" ? c.track : null;
@@ -86,6 +87,14 @@ describe("planResearch", () => {
     expect(track()).toBe("turret");
   });
 
+  it("nothing at the HQ while a Harvester is due there: its income comes first", () => {
+    const { track, up } = base(420, { stinger: 6 }, "normal", "balanced", 0);
+    expect(track({ harvesters: 3 })).toBe("crews");
+    expect(track({ harvesters: 3, harvesterDue: true })).toBe("stinger");
+    up.stinger = 2;
+    expect(track({ harvesters: 3, harvesterDue: true })).toBeNull();
+  });
+
   it("not while the base is under attack, short of anti-air or scrap, or early on Easy", () => {
     const { track } = base(300, { stinger: 6 });
     expect(track()).toBe("stinger");
@@ -112,9 +121,46 @@ describe("how much at once", () => {
       w.factions.blue.upgrades.crews = 1;
       const army = Array.from({ length: 6 }, (_, i) => spawnUnit(w, "stinger", "blue", 20 + i, 30));
       const s = createAiState("balanced", "normal", 1);
-      return planResearch(w, "blue", s, { threatened: false, airShort: false, spendable: 5000, army, harvesters: 2 }).cmds.length;
+      return planResearch(w, "blue", s, { threatened: false, airShort: false, harvesterDue: false, spendable: 5000, army, harvesters: 2 }).cmds.length;
     };
     expect([at(300, 0), at(300, 1), at(720, 1), at(720, 2)]).toEqual([1, 0, 1, 0]);
+  });
+});
+
+describe("the commander", () => {
+  /** Red's base at 6:00, rich, with a Fab Plant, an Airpad and a Tech Lab; one decision pass. */
+  function pass(setup: (w: World, fab: Building, pad: Building) => void) {
+    const w = createSkirmishWorld();
+    const hq = hqOf(w, "red")!;
+    const fab = spawnBuilding(w, "fab-plant", "red", hq.tx - 4, hq.ty);
+    const pad = spawnBuilding(w, "airpad", "red", hq.tx - 4, hq.ty + 4);
+    w.tick = 360 * TICK_RATE;
+    w.factions.red.scrap = 1500;
+    setup(w, fab, pad);
+    const s = createAiState("balanced", "normal", 1);
+    return { cmds: tickAi(w, "red", s), s, hq };
+  }
+
+  it("raided down to no harvesters, trains one and leaves the HQ free for it", () => {
+    const { cmds, hq } = pass((w) => {
+      for (const u of [...w.units.values()]) if (u.faction === "red" && u.kind === "harvester") w.units.delete(u.id);
+    });
+    expect(cmds).toContainEqual({ type: "produce", faction: "red", buildingId: hq.id, unit: "harvester" });
+    expect(cmds.filter((c) => c.type === "research" && c.buildingId === hq.id)).toEqual([]);
+  });
+
+  it("rich, counts a factory researching as a busy one, and adds another", () => {
+    const grown = (busy: boolean) =>
+      pass((w, fab, pad) => {
+        const hq = hqOf(w, "red")!;
+        // its build order done, so only more production is left to want
+        for (const [i, k] of (["turret", "tech-lab", "assembly-bay", "depot", "turret", "radar"] as const).entries())
+          spawnBuilding(w, k, "red", hq.tx - 8 - 3 * (i % 2), hq.ty + 3 * i);
+        pad.queue.push({ kind: "wasp", remaining: 50 }, { kind: "wasp", remaining: 80 });
+        if (busy) fab.research = { track: "stinger", level: 1, remaining: 200 };
+        else fab.queue.length = 0;
+      }).s.extraProduction;
+    expect([grown(false), grown(true)]).toEqual([0, 1]);
   });
 });
 

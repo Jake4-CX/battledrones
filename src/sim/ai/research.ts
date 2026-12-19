@@ -42,6 +42,8 @@ export interface ResearchContext {
   threatened: boolean;
   /** Enemy aircraft about and too little anti-air: its factories are wanted. */
   airShort: boolean;
+  /** A Harvester is wanted or queued at the HQ: no research there, its queue would wait. */
+  harvesterDue: boolean;
   /** Scrap left once the next building and the Goliath fund are set aside. */
   spendable: number;
   army: readonly Unit[];
@@ -64,7 +66,7 @@ export function planResearch(w: World, faction: Faction, s: AiState, ctx: Resear
     const price = trackCost(track, next);
     if (ctx.spendable < price + RESEARCH_AI.keep || researchBlocker(w, faction, track)) return null;
     const at = pickResearchSite(w, faction, track, null);
-    if (!at) return null;
+    if (!at || (at.kind === "hq" && ctx.harvesterDue)) return null;
     const only = ![...w.buildings.values()].some((b) => b !== at && b.faction === faction && b.kind === at.kind && !b.site);
     if (only && at.kind !== "hq" && at.kind !== "tech-lab" && ctx.spendable < price + RESEARCH_AI.keepOnly) return null;
     return { track, price, at: at.id };

@@ -413,7 +413,8 @@ export class CommandUi {
     const w = this.h.world;
     this.idle = this.idleWatch.update(this.simT);
     const tabCtr: Record<"build" | FactoryTab, boolean> = { build: false, ground: false, infantry: false, air: false };
-    for (const btn of this.h.root.querySelectorAll<HTMLElement>(".bb[data-key]")) {
+    // (not the upgrades' buttons, "r:…": the advice is what to build)
+    for (const btn of this.h.root.querySelectorAll<HTMLElement>('.bb[data-key]:not([data-key^="r:"])')) {
       const key = btn.dataset.key!;
       const kind = key.slice(2) as UnitKind | BuildingKind;
       const a = counterAdvice(w, PLAYER, this.intel, kind, this.simT);

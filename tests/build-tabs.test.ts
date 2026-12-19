@@ -4,7 +4,9 @@ import { IdleWatch, ADVISOR } from "../src/game/advisor";
 import { buildView, pickProducer } from "../src/game/controller";
 import { startResearch } from "../src/sim/upgrades";
 import { createSkirmishWorld } from "../src/sim/map";
-import { hqOf, spawnBuilding } from "../src/sim/world";
+import { tickFog } from "../src/sim/fog";
+import { hqOf, spawnBuilding, spawnUnit } from "../src/sim/world";
+import { CommandUi } from "../src/ui/command";
 
 // Selecting a building opens the build-bar tab of the units it trains.
 describe("tabForBuilding", () => {
@@ -92,5 +94,34 @@ describe("a factory researching", () => {
     expect(pickProducer(w, "stinger", new Set())!.id).toBe(fab2.id);
     fab2.site = { built: 0, placed: 0 };
     expect(pickProducer(w, "stinger", new Set())!.id).toBe(fab.id);
+  });
+});
+
+describe("the counter glow (src/ui/command.ts)", () => {
+  it("leaves the upgrade buttons alone: it's about what to build", () => {
+    const w = createSkirmishWorld();
+    const hq = hqOf(w, "blue")!;
+    spawnBuilding(w, "tech-lab", "blue", hq.tx + 5, hq.ty - 4);
+    for (let i = 0; i < 2; i++) {
+      spawnUnit(w, "trooper", "red", hq.tx + 4 + i, hq.ty - 1);
+      spawnUnit(w, "wasp", "red", hq.tx + 4 + i, hq.ty - 2);
+    }
+    tickFog(w);
+    /** The keys lit in a build bar showing `keys`. */
+    const lit = (keys: string[]) => {
+      const btns = keys.map((key) => {
+        const cls = new Set<string>();
+        return { dataset: { key }, cls, classList: { toggle: (c: string, on: boolean) => (on ? cls.add(c) : cls.delete(c)), contains: (c: string) => cls.has(c) } };
+      });
+      const not = (sel: string) => /:not\(\[data-key\^="(\w+:)"\]\)/.exec(sel)?.[1];
+      const root = { querySelectorAll: (sel: string) => btns.filter((b) => !not(sel) || !b.dataset.key.startsWith(not(sel)!)), querySelector: () => null };
+      const ui = new CommandUi({ root, world: w, ctrl: {}, spectator: true } as never) as unknown as { intel: { update(t: number): void }; badges(now: number): void };
+      ui.intel.update(0);
+      ui.badges(0);
+      return btns.filter((b) => b.cls.has("counter")).map((b) => b.dataset.key);
+    };
+    expect(lit(["b:turret", "b:sam-site"]).length).toBeGreaterThan(0);
+    expect(lit(["r:crews", "r:turret", "r:sam-site", "r:radar"])).toEqual([]);
+    expect(lit(["r:harvester", "r:stinger", "r:flak-crawler", "r:mortar"])).toEqual([]);
   });
 });

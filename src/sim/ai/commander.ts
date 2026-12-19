@@ -571,7 +571,8 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
 
   // --- research (ai/research.ts): paid before more units
   const study = planResearch(w, faction, s, {
-    threatened, airShort: ownAA < Math.ceil(s.seenAir * 0.6), spendable, army, harvesters: harvesters.length
+    threatened, airShort: ownAA < Math.ceil(s.seenAir * 0.6), spendable, army, harvesters: harvesters.length,
+    harvesterDue: !!yard && (yard.queue.length > 0 || (fieldsLeft && harvesters.length < wantHarvesters))
   });
   for (const c of study.cmds) {
     cmds.push(c);
@@ -719,7 +720,7 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
     wanted === null &&
     s.extraProduction < 3 &&
     producers.length > 0 &&
-    producers.every((b) => b.queue.length > 0)
+    producers.every((b) => b.queue.length > 0 || b.research)
   )
     s.extraProduction++;
 

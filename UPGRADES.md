@@ -19,7 +19,8 @@ Differences from the design below, decided while building it:
 - The AI holds back more than the design's outline: nothing before 5:00
   (Easy 8:00), Rush and Air Swarm no Crews or Harvesters before 8:00, a unit
   kind only with three times the price in the field, one research at a time
-  before 12:00 and then two, none while short of anti-air, and no Menders.
+  before 12:00 and then two, none while short of anti-air, none at the HQ
+  while a Harvester is due there, and no Menders.
   Boom has no lean of its own. The balance check below is why.
 
 ## Intent
@@ -206,11 +207,11 @@ AI vs AI, 420 matches each (`tools/pacing.ts run --seeds 2`):
 
 | | before | first try | as built |
 |---|---|---|---|
-| Decided match length, median | 11:51 | 11:49 | 11:40 |
-| Side ahead at 2:00 / 4:00 / 5:00 went on to win | 58 / 74 / 76% | 65 / 75 / 80% | 59 / 74 / 77% |
-| Lead changes (mean); winner was once 800+ behind | 2.5; 58% | 2.5; 51% | 2.6; 56% |
-| 25-minute draws | 2% | 3% | 2% |
-| Won by Boom / Air Swarm | 66 / 41% | 77 / 26% | 64 / 39% |
+| Decided match length, median | 11:51 | 11:49 | 11:37 |
+| Side ahead at 2:00 / 4:00 / 5:00 went on to win | 58 / 74 / 76% | 65 / 75 / 80% | 59 / 75 / 78% |
+| Lead changes (mean); winner was once 800+ behind | 2.5; 58% | 2.5; 51% | 2.5; 56% |
+| 25-minute draws | 2% | 3% | 1% |
+| Won by Boom / Air Swarm | 66 / 41% | 77 / 26% | 65 / 39% |
 | Research per AI per match | – | 5.6 | 2.2 |
 
 Every personality is within 3 points of where it was. In the first try the AI
