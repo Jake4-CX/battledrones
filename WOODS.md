@@ -75,6 +75,22 @@ rules.
   turn out too strong; if so, tune them, not the woods.
 - All 8 Ops can still be cleared, and Last Stand still ends.
 
+### What they showed
+
+420 matches each on the same seeds (`tools/pacing.ts run --seeds 2`):
+
+| | before | as built |
+|---|---|---|
+| Decided match length, median | 11:57 | 12:06 |
+| Side ahead at 4:00 went on to win | 82% | 80% |
+| 25-minute draws | 4% | 4% |
+| Won by Balanced / Rush / Skyforce | 60 / 25 / 41% | 63 / 27 / 43% |
+| Won by Boom / Ironclad / Air Swarm | 73 / 59 / 31% | 71 / 54 / 31% |
+
+All of it inside the limits, and squads needed no change. Every Op can still be
+cleared, and Last Stand lasts as long as it did (20.9 waves on average for the
+AI defender, 20.1 before).
+
 ## Not in this one
 
 Next: match options (a Ceasefire mutator, and a setting for how much scrap the
