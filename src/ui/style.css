@@ -5910,6 +5910,168 @@ button {
     right: max(8px, env(safe-area-inset-right));
   }
 }
+/* ============================================================ upgrades === */
+/* ⬆ (src/ui/hud.ts, UPGRADES.md): beside the tabs in portrait, a row under them
+   in the sidebar, and in the bottom grid its tenth cell, always free. */
+.upbtn {
+  position: relative;
+  flex: 0 0 38px;
+  min-height: 32px;
+  border-radius: 8px;
+  border: 1px solid rgba(201, 166, 255, 0.45);
+  background: rgba(201, 166, 255, 0.1);
+  color: #d9c2ff;
+  font-weight: 800;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  touch-action: manipulation;
+}
+.upbtn[hidden] {
+  display: none;
+}
+.upbtn::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+.upbtn .ul {
+  display: none;
+}
+.upbtn .tbadge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  line-height: 16px;
+  border-radius: 8px;
+  background: #8f5fe0;
+  color: #fff;
+  font-size: 10px;
+  text-align: center;
+}
+.upbtn .tbadge[hidden] {
+  display: none;
+}
+.upbtn.on {
+  background: #6b46ad;
+  border-color: #c9a6ff;
+  color: #fff;
+}
+.bb.up {
+  border-color: #4b3b70;
+  background: radial-gradient(circle at 50% 35%, #35295a 0%, #191530 70%);
+}
+.bb.up .lv {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  z-index: 2;
+  font-size: 10px;
+  font-weight: 800;
+  color: #e3d2ff;
+  text-shadow: 0 1px 2px #000, 0 0 3px #000;
+}
+.bb.up .cost {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bb.up .prog {
+  background: linear-gradient(0deg, rgba(201, 166, 255, 0.4), rgba(201, 166, 255, 0.14));
+  border-top-color: rgba(201, 166, 255, 0.8);
+}
+.bb.up.maxed .cost {
+  color: var(--green);
+}
+.selpanel .lvl {
+  color: #c9a6ff;
+}
+.selpanel .resrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+.selpanel .resrow img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+.selpanel .resrow .hint {
+  display: block;
+}
+.selpanel .sitebar > .rbar {
+  background: #c9a6ff;
+}
+.selpanel .rx {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--line-hi);
+  background: #2a1d2a;
+  color: #ff9d90;
+  font-weight: 800;
+}
+@media (orientation: portrait) and (max-width: 420px) {
+  .upbtn {
+    flex-basis: 32px;
+  }
+  .bb.up .lv {
+    font-size: 9px;
+    right: 1px;
+  }
+}
+@media (orientation: landscape) {
+  #hud:not(.bb-bottom) .tabs {
+    flex-wrap: wrap;
+  }
+  #hud:not(.bb-bottom) .upbtn {
+    flex: 1 0 100%;
+    min-height: 26px;
+  }
+  #hud:not(.bb-bottom) .upbtn .ul {
+    display: inline;
+  }
+  #hud.bb-bottom .buildbar {
+    position: relative;
+  }
+  #hud.bb-bottom .upbtn {
+    position: absolute;
+    right: 10px;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    width: 76px;
+    height: 74px;
+    flex-direction: column;
+    gap: 2px;
+    border-radius: 10px;
+  }
+  #hud.bb-bottom .upbtn::after {
+    inset: 0;
+  }
+  #hud.bb-bottom .upbtn .ti {
+    font-size: 24px;
+  }
+  #hud.bb-bottom .upbtn .ul {
+    display: inline;
+    font-size: 10px;
+  }
+  #hud.bb-bottom .upbtn .tbadge {
+    top: 3px;
+    right: 3px;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  #hud.bb-bottom .upbtn {
+    width: 60px;
+    height: 58px;
+  }
+}
+
 /* short landscape phones: smaller buttons, icon-only tabs */
 @media (orientation: landscape) and (max-height: 500px) {
   #hud.bb-bottom .buildbar {

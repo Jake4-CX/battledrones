@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { siteNote, tabForBuilding } from "../src/ui/hud";
+import { siteNote, tabForBuilding, trackName, upgradeButton } from "../src/ui/hud";
+import { IdleWatch, ADVISOR } from "../src/game/advisor";
+import { buildView, pickProducer } from "../src/game/controller";
+import { startResearch } from "../src/sim/upgrades";
 import { createSkirmishWorld } from "../src/sim/map";
 import { hqOf, spawnBuilding } from "../src/sim/world";
 
@@ -28,5 +31,66 @@ describe("siteNote", () => {
     expect(siteNote({ share: 0, inLine: 1 })).toBe("Waiting for a crew · next in line");
     expect(siteNote({ share: 0, inLine: 2 })).toBe("Waiting for a crew · 2nd in line");
     expect(siteNote({ share: 0, inLine: 3 })).toBe("Waiting for a crew · 3rd in line");
+  });
+});
+
+describe("upgradeButton", () => {
+  function lab() {
+    const w = createSkirmishWorld();
+    w.factions.blue.scrap = 5000;
+    const fab = spawnBuilding(w, "fab-plant", "blue", 20, 20);
+    const button = (t: Parameters<typeof upgradeButton>[2], orders: Parameters<typeof buildView>[2] = null) =>
+      upgradeButton(w, "blue", t, buildView(w, "blue", orders));
+    return { w, fab, button };
+  }
+
+  it("offers the next level and its price", () => {
+    const { w, button } = lab();
+    expect(button("stinger")).toEqual({ level: 0, next: 1, cost: 225, why: null, share: null });
+    w.factions.blue.upgrades.stinger = 1;
+    expect(button("stinger")).toEqual({ level: 1, next: 2, cost: 375, why: null, share: null });
+    w.factions.blue.upgrades.stinger = 3;
+    expect(button("stinger")).toEqual({ level: 3, next: null, cost: null, why: "Max level", share: null });
+  });
+
+  it("says what is missing, and how far a research has got", () => {
+    const { w, fab, button } = lab();
+    expect(button("wasp").why).toBe("Needs an Airpad");
+    startResearch(w, "blue", fab.id, "stinger");
+    fab.research!.remaining = 150;
+    expect(button("stinger")).toMatchObject({ next: 1, why: "Already researching", share: 0.5 });
+    // its one Fab Plant is taken
+    expect(button("lancer").why).toBe("Busy");
+    spawnBuilding(w, "fab-plant", "blue", 24, 20);
+    expect(button("lancer").why).toBeNull();
+  });
+
+  it("counts an order still on its way", () => {
+    const { fab, button } = lab();
+    const order = { type: "research" as const, faction: "blue" as const, buildingId: fab.id, track: "stinger" as const };
+    expect(button("stinger", [order]).why).toBe("Already researching");
+    expect(button("lancer", [order]).why).toBe("Busy");
+  });
+
+  it("names every track", () => {
+    expect([trackName("stinger"), trackName("sam-site"), trackName("crews")]).toEqual(["Stinger", "SAM Site", "Construction Crews"]);
+  });
+});
+
+describe("a factory researching", () => {
+  it("isn't idle, and new units go to another one first", () => {
+    const w = createSkirmishWorld();
+    w.factions.blue.scrap = 5000;
+    const fab = spawnBuilding(w, "fab-plant", "blue", 20, 20);
+    startResearch(w, "blue", fab.id, "stinger");
+    const idle = new IdleWatch(w, "blue");
+    idle.update(0);
+    expect(idle.update(ADVISOR.idleS + 1).ground).toBe(false);
+    const fab2 = spawnBuilding(w, "fab-plant", "blue", 24, 20);
+    expect(pickProducer(w, "stinger", new Set())!.id).toBe(fab2.id);
+    fab2.queue.push({ kind: "stinger", remaining: 70 });
+    expect(pickProducer(w, "stinger", new Set())!.id).toBe(fab2.id);
+    fab2.site = { built: 0, placed: 0 };
+    expect(pickProducer(w, "stinger", new Set())!.id).toBe(fab.id);
   });
 });

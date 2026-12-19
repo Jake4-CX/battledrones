@@ -230,8 +230,10 @@ function one(w: World, fr: Frame, side: Faction, verb: Verb, o: Record<string, u
           stop = `Not enough scrap (have ${Math.floor(f.scrap)}, need ${cost})`;
           break;
         }
+        // (A building researching trains nothing till it's done: the others first.)
+        const held = (p: Producer) => Number(!!w.buildings.get(p.id)?.research);
         // The producer with the shortest queue (ties: the one listed first in your frame).
-        const open = at.filter((p) => p.queue.length < cap).sort((a, b) => a.queue.length - b.queue.length || producerPos(w, fr, a) - producerPos(w, fr, b));
+        const open = at.filter((p) => p.queue.length < cap).sort((a, b) => held(a) - held(b) || a.queue.length - b.queue.length || producerPos(w, fr, a) - producerPos(w, fr, b));
         const b = open[0];
         if (!b) {
           stop = `Queue full (${cap} per producer)`;

@@ -38,7 +38,7 @@ import { CombatJuice } from "./render/juice-view";
 import { WreckRenderer } from "./render/wrecks";
 import { PowerRenderer } from "./render/powers";
 import { ObjectiveRenderer } from "./render/objectives";
-import { createHud, type DuelHud, type EndOpts, type Hud } from "../ui/hud";
+import { createHud, type DuelHud, type EndOpts, type Hud, trackName } from "../ui/hud";
 import { PlacementView } from "./placement-view";
 import { CommandUi } from "../ui/command";
 import { showOpenerPicker } from "../ui/openers";
@@ -54,7 +54,7 @@ import { Tweens } from "./three/tween";
 import { AIR_H, type P3, type View } from "./three/view";
 import { isMulti, sidesOf } from "../sim/sides";
 import { SIDE_NAME } from "./side-style";
-import { carryOf } from "../sim/upgrades";
+import { carryOf, researchShare } from "../sim/upgrades";
 
 /** "Rush", "Rush and Boom", "Rush, Boom and Skyforce". */
 const listNames = (xs: readonly string[]): string => (xs.length <= 1 ? xs[0] ?? "" : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
@@ -1222,6 +1222,17 @@ export class GameScene {
         }
         break;
       }
+      case "researched": {
+        if (ev.faction !== PLAYER || gameMode.spectator) return;
+        this.hud.notify(`Research complete: ${trackName(ev.track)} Lv ${ev.level}`, "good");
+        sfx.play("ready", 0.6);
+        const b = w.buildings.get(ev.buildingId);
+        if (b) {
+          const c = buildingCenter(b);
+          this.fx.pulse(c.x, c.y, 0xc9a6ff, BUILDINGS[b.kind].size);
+        }
+        break;
+      }
       case "sold":
         this.entities.markSold(ev.id);
         sfx.play("sell");
@@ -1468,8 +1479,13 @@ export class GameScene {
           ctx.globalAlpha = alpha;
         }
       }
+      // a research going at one of our buildings (its queue waits)
+      if (b.research && b.faction === PLAYER) {
+        const s = rig.project(p.x, b.ty + size, p.h - 0.4);
+        if (!s.behind) this.juice.meter(ctx, s.x - bw / 2, s.y - 8, bw, 4, researchShare(b.research), "#c9a6ff");
+      }
       // production progress under our factories (and under an enemy Gantry: its Goliath is public)
-      const head = b.queue[0];
+      const head = b.research ? undefined : b.queue[0];
       if (head && (b.faction === PLAYER || BUILDINGS[b.kind].alwaysVisible)) {
         const total = UNITS[head.kind].buildTime * TICK_RATE;
         const s = rig.project(p.x, b.ty + size, p.h - 0.4);

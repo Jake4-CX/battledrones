@@ -159,6 +159,22 @@ await ff(80);
 const sid = await world(() => [...window.__bd.world.units.values()].find((u) => u.faction === window.__bd.player && u.kind === "stinger")?.id);
 if (!sid) fail("no Stinger was produced");
 
+// 2b. ⬆ flips the tab to its upgrades: research Harvesters at the HQ (30 s)
+await page.locator(".upbtn").tap();
+if (await btn("Stinger").count() === 0) fail("the Vehicles tab shows no Stinger upgrade");
+await shot("upgrades");
+// (saving up for it, as a player would: scrap handed out here would drift the battle record checked below)
+const scrap = () => world(() => window.__bd.world.factions[window.__bd.player].scrap);
+for (let i = 0; i < 60 && (await scrap()) < 225; i++) await ff(20);
+await btn("Harvester").tap();
+await ff(3);
+const researching = await world(() => [...window.__bd.world.buildings.values()].find((b) => b.faction === window.__bd.player && b.research)?.research.track);
+if (researching !== "harvester") fail(`the Harvester upgrade did not start (researching=${researching})`);
+await ff(310);
+const lv = await world(() => window.__bd.world.factions[window.__bd.player].upgrades.harvester);
+if (lv !== 1) fail(`the Harvester upgrade did not finish (level=${lv})`);
+await page.locator(".upbtn").tap();
+
 // 3. select it by tapping it on the canvas, then order it somewhere
 if (sid) {
   await world((id) => {

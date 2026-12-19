@@ -197,7 +197,7 @@ export class IdleWatch {
       // (a factory still going up isn't idle: its clock starts when it's finished)
       if (b.faction !== this.faction || !tab || b.site) continue;
       alive.add(b.id);
-      if (b.queue.length > 0) {
+      if (b.queue.length > 0 || b.research) {
         this.since.delete(b.id);
         continue;
       }

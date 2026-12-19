@@ -74,8 +74,11 @@ export function pickProducer(w: World, kind: UnitKind, selected: ReadonlySet<num
   const len = (p: Producer) => p.queue.length + (view?.extra(p.id) ?? 0);
   const open = producersOf(w, PLAYER, kind).filter((p) => len(p) < producerCap(kind) && !view?.closed(p.id));
   const picked = open.filter((p) => p.goliath && selected.has(p.id));
+  // (a building researching trains nothing till it's done: the others first)
+  const held = (p: Producer) => (view ? view.busy(p.id) : !!w.buildings.get(p.id)?.research);
   let best: Producer | null = null;
-  for (const p of picked.length > 0 ? picked : open) if (!best || len(p) < len(best)) best = p;
+  for (const p of picked.length > 0 ? picked : open)
+    if (!best || (held(p) === held(best) ? len(p) < len(best) : !held(p))) best = p;
   return best;
 }
 

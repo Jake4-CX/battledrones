@@ -25,7 +25,7 @@ import type { BuildingKind, Faction, Track, Unit, UnitKind, World } from "../sim
 import { Terrain } from "../sim/types";
 import { hqOf, siteProgress, sitesOf } from "../sim/world";
 import { clock, enemyOf, frameOf, type Frame } from "./frame";
-import { TRACKS, carryOf, levelOf, researchTicks } from "../sim/upgrades";
+import { TRACKS, carryOf, levelOf, researchShare, researchTicks } from "../sim/upgrades";
 
 export interface OwnUnit {
   id: number;
@@ -242,7 +242,7 @@ export function observeState(w: World, side: Faction): Observation {
   const upgrades = TRACKS.map((track) => ({ track, level: levelOf(w, side, track) })).filter((t) => t.level > 0);
   const research = buildings.flatMap(({ id, kind }) => {
     const r = w.buildings.get(id)!.research;
-    return r ? [{ id, kind, track: r.track, level: r.level, pct: Math.floor(100 * (1 - r.remaining / researchTicks(r.level))) }] : [];
+    return r ? [{ id, kind, track: r.track, level: r.level, pct: Math.floor(100 * researchShare(r)) }] : [];
   });
   return {
     side,

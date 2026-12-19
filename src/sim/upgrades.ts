@@ -8,7 +8,7 @@
 import { BUILDINGS, ECONOMY, TICK_RATE, UNITS, UPGRADES } from "./balance";
 import { isStunned } from "./powers";
 import { bannedBy, rulesOf } from "./rules";
-import type { Building, BuildingKind, Faction, Track, UnitKind, World } from "./types";
+import type { Building, BuildingKind, Faction, Research, Track, UnitKind, World } from "./types";
 import { hasBuilding } from "./world";
 
 export type { Track } from "./types";
@@ -36,6 +36,9 @@ export function trackCost(t: Track, level: number): number {
 
 /** Ticks of work in researching a track to `level` (Rapid Fab works through them faster). */
 export const researchTicks = (level: number): number => (UPGRADES.baseS + UPGRADES.perLevelS * level) * TICK_RATE;
+
+/** How far a research has got, 0..1. */
+export const researchShare = (r: Research): number => 1 - r.remaining / researchTicks(r.level);
 
 /** The building that researches `t`: where the unit is trained; defences at the Tech Lab, Crews at the HQ. */
 export function researchedAt(t: Track): BuildingKind {

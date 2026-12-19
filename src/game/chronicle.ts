@@ -232,7 +232,7 @@ export class Chronicle {
       if (b.site) continue; // (still going up: not a factory yet)
       const fc = this.factories[b.faction];
       fc.total++;
-      if (b.queue.length === 0 && w.factions[b.faction].scrap >= 150) fc.idleRich++;
+      if (b.queue.length === 0 && !b.research && w.factions[b.faction].scrap >= 150) fc.idleRich++;
     }
     const s: Sample = {
       t: this.t,
