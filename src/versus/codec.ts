@@ -22,6 +22,8 @@
  *     produce, cancelProduce:        id(buildingId), unitKind 5
  *     build:                         buildingKind 4, tx, ty (ceil(log2(size)) bits each)
  *     cancelBuilding:                id(buildingId)
+ *     research:                      id(buildingId), track 5
+ *     cancelResearch:                id(buildingId)
  *     callWave:                      –
  *     sell:                          id(buildingId)
  *     rally:                         id(buildingId), x, y
@@ -48,10 +50,14 @@
  *  - the decoder also rejects an id ≥ 2^24, so whatever it accepts is
  *    canonical and could be sent again unchanged.
  */
-import type { BuildingKind, Command, Faction, PowerKind, UnitKind } from "../sim/types";
+import type { BuildingKind, Command, Faction, PowerKind, Track, UnitKind } from "../sim/types";
+import { TRACKS } from "../sim/upgrades";
 
-/** 2: place-first construction (CONSTRUCTION.md): "build" replaced startBuilding + placeBuilding; cancelBuilding names a site. */
-export const CODEC_VERSION = 2;
+/**
+ * 2: place-first construction (CONSTRUCTION.md): "build" replaced startBuilding + placeBuilding; cancelBuilding names a site.
+ * 3: upgrades (UPGRADES.md): research and cancelResearch.
+ */
+export const CODEC_VERSION = 3;
 
 /** A split piece is at most this many bits, so any command fits in an empty turn. */
 export const C_MAX = 96;
@@ -63,7 +69,8 @@ const UE_MAX = 2 ** (UE_ZEROS_MAX + 1) - 2;
 
 export const COMMAND_TYPES = [
   "move", "attackMove", "attack", "harvest", "stop", "produce", "cancelProduce", "build", "cancelBuilding",
-  "sell", "rally", "callWave", "calldown", "board", "unload", "anchor", "packUp", "lift", "resign"
+  "sell", "rally", "callWave", "calldown", "board", "unload", "anchor", "packUp", "lift", "resign",
+  "research", "cancelResearch"
 ] as const satisfies readonly Command["type"][];
 
 export const UNIT_KINDS = [
@@ -81,6 +88,8 @@ const TYPE_BITS = 5;
 const UNIT_BITS = 5;
 const BUILDING_BITS = 4;
 const POWER_BITS = 2;
+/** (Its table is the sim's own fixed-order TRACKS: upgrades.ts.) */
+const TRACK_BITS = 5;
 
 /**
  * True while every command type, unit, building and power the sim has is in
@@ -92,6 +101,7 @@ export const TABLES_COMPLETE: [
   | Exclude<UnitKind, (typeof UNIT_KINDS)[number]>
   | Exclude<BuildingKind, (typeof BUILDING_KINDS)[number]>
   | Exclude<PowerKind, (typeof POWER_KINDS)[number]>
+  | Exclude<Track, (typeof TRACKS)[number]>
 ] extends [never]
   ? true
   : never = true;
@@ -101,6 +111,7 @@ const TYPE_INDEX = indexOf(COMMAND_TYPES);
 const UNIT_INDEX = indexOf(UNIT_KINDS);
 const BUILDING_INDEX = indexOf(BUILDING_KINDS);
 const POWER_INDEX = indexOf(POWER_KINDS);
+const TRACK_INDEX = indexOf(TRACKS);
 
 /** A malformed frame or command: the whole frame is rejected. */
 export class CodecError extends Error {}
@@ -277,6 +288,11 @@ function canonical(c: Command, ctx: CanonContext): Command | null {
       const ty = tile(c.ty, H);
       return BUILDING_INDEX.has(c.building) && tx !== null && ty !== null ? { type: c.type, faction, building: c.building, tx, ty } : null;
     }
+    case "research": {
+      const buildingId = idOf(c.buildingId);
+      return buildingId !== null && TRACK_INDEX.has(c.track) ? { type: c.type, faction, buildingId, track: c.track } : null;
+    }
+    case "cancelResearch":
     case "cancelBuilding": {
       const buildingId = idOf(c.buildingId);
       return buildingId !== null ? { type: c.type, faction, buildingId } : null;
@@ -420,6 +436,11 @@ export function encodeCommand(wr: BitWriter, c: Command, map: MapSize, prev: rea
       wr.bits(c.tx, bitsFor(map.width));
       wr.bits(c.ty, bitsFor(map.height));
       return prev;
+    case "research":
+      writeId(wr, c.buildingId);
+      writeEnum(wr, TRACK_INDEX, c.track, TRACK_BITS);
+      return prev;
+    case "cancelResearch":
     case "cancelBuilding":
       writeId(wr, c.buildingId);
       return prev;
@@ -559,6 +580,11 @@ export function decodeCommand(
       const tx = readTile(rd, map.width);
       return { command: { type, faction, building, tx, ty: readTile(rd, map.height) }, units: prev };
     }
+    case "research": {
+      const buildingId = readId(rd);
+      return { command: { type, faction, buildingId, track: readEnum(rd, TRACKS, TRACK_BITS) }, units: prev };
+    }
+    case "cancelResearch":
     case "cancelBuilding":
       return { command: { type, faction, buildingId: readId(rd) }, units: prev };
     case "callWave":

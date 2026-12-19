@@ -10,6 +10,7 @@ import {
   BUILDING_KINDS, BitReader, BitWriter, CODEC_VERSION, COMMAND_TYPES, C_MAX, CodecError, ID_LIMIT, POWER_KINDS, TABLES_COMPLETE,
   UNIT_KINDS, bitsFor, canonicalize, commandBits, decode, decodeCommands, encode, encodeCommands, seBits, ueBits, type CanonContext
 } from "../src/versus/codec";
+import { TRACKS } from "../src/sim/upgrades";
 
 /** The bits a writer holds, as "0101…". */
 const str = (wr: BitWriter) => {
@@ -114,6 +115,8 @@ function handWritten(): Sample[] {
     for (const building of BUILDING_KINDS)
       for (const [tx, ty] of [[0, 0], [S - 1, S - 1], [7, S - 1]] as const) add({ type: "build", faction: f, building, tx, ty }, ctx);
     for (const type of ["callWave", "resign"] as const) add({ type, faction: f }, ctx);
+    for (const track of TRACKS) add({ type: "research", faction: f, buildingId: 12, track }, ctx);
+    add({ type: "cancelResearch", faction: f, buildingId: TOP }, ctx);
     add({ type: "cancelBuilding", faction: f, buildingId: 0 }, ctx);
     add({ type: "cancelBuilding", faction: f, buildingId: TOP }, ctx);
     add({ type: "sell", faction: f, buildingId: 0 }, ctx);
@@ -347,6 +350,9 @@ describe("the command codec", () => {
       { type: "build", faction: f, building: "turret", tx: 48, ty: 0 },
       { type: "build", faction: f, building: "turret", tx: 0, ty: -1 },
       { type: "build", faction: f, building: "turret", tx: 2.5, ty: 3 },
+      { type: "research", faction: f, buildingId: 3, track: "goliath" as never },
+      { type: "research", faction: f, buildingId: NaN, track: "stinger" },
+      { type: "cancelResearch", faction: f } as unknown as Command,
       { type: "cancelBuilding", faction: f, buildingId: NaN },
       { type: "cancelBuilding", faction: f } as unknown as Command,
       { type: "sell", faction: f, buildingId: 2 ** 30 },
@@ -440,9 +446,10 @@ describe("the command codec", () => {
 
   it("has complete, explicit tables", () => {
     expect(TABLES_COMPLETE).toBe(true);
-    expect(CODEC_VERSION).toBe(2);
+    expect(CODEC_VERSION).toBe(3);
     expect(new Set(COMMAND_TYPES).size).toBe(COMMAND_TYPES.length);
-    expect(COMMAND_TYPES.length).toBe(19);
+    expect(COMMAND_TYPES.length).toBe(21);
+    expect(TRACKS.length).toBe(19);
     expect(new Set(UNIT_KINDS)).toEqual(new Set(Object.keys(UNITS)));
     expect(UNIT_KINDS.length).toBe(Object.keys(UNITS).length);
     expect(new Set(BUILDING_KINDS)).toEqual(new Set(Object.keys(BUILDINGS)));

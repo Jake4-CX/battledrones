@@ -286,6 +286,13 @@ describe("four-player protocol", () => {
     expect(sanitizeCommand({ type: "build", building: "castle", tx: 1, ty: 1 }, "red")).toBeNull();
     expect(sanitizeCommand({ type: "build", building: "turret", tx: 1.5, ty: 1 }, "red")).toBeNull();
     expect(sanitizeCommand({ type: "cancelBuilding" }, "red")).toBeNull();
+    expect(sanitizeCommand({ type: "research", faction: "blue", buildingId: 7, track: "crews" }, "green")).toEqual({
+      type: "research", faction: "green", buildingId: 7, track: "crews"
+    });
+    expect(sanitizeCommand({ type: "research", buildingId: 7, track: "goliath" }, "red")).toBeNull();
+    expect(sanitizeCommand({ type: "research", track: "crews" }, "red")).toBeNull();
+    expect(sanitizeCommand({ type: "cancelResearch", buildingId: 7 }, "red")).toEqual({ type: "cancelResearch", faction: "red", buildingId: 7 });
+    expect(sanitizeCommand({ type: "cancelResearch" }, "red")).toBeNull();
     expect(sanitizeCommand({ type: "startBuilding", building: "turret" }, "red")).toBeNull();
     expect(sanitizeCommand({ type: "move", unitIds: [1], x: Infinity, y: 0 }, "red")).toBeNull();
     expect(readGuestMsg('{"t":"cmd","seq":0,"c":[{"type":"stop","unitIds":[4]}]}')).toEqual({ t: "cmd", seq: 0, c: [{ type: "stop", unitIds: [4] }] });

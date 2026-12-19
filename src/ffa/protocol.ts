@@ -24,7 +24,8 @@ import { MUTATOR_IDS, type MutatorId } from "../sim/rules";
 import { OPENER_IDS, type OpenerId } from "../sim/openers";
 import { STRATEGIES, DIFFICULTY, type Difficulty, type StrategyName } from "../sim/ai/commander";
 import { FACTIONS, isFaction } from "../sim/sides";
-import type { BuildingKind, Command, Faction, PowerKind, UnitKind } from "../sim/types";
+import type { BuildingKind, Command, Faction, PowerKind, Track, UnitKind } from "../sim/types";
+import { TRACKS } from "../sim/upgrades";
 import { isKnownMapId } from "../sim/maps";
 
 /** Bump when the messages or the turn log change meaning. */
@@ -137,13 +138,15 @@ export type GuestMsg =
 
 const COMMAND_TYPES = new Set<Command["type"]>([
   "move", "attackMove", "attack", "harvest", "stop", "produce", "cancelProduce", "build", "cancelBuilding",
-  "sell", "rally", "calldown", "board", "unload", "anchor", "packUp", "lift", "resign"
+  "sell", "rally", "calldown", "board", "unload", "anchor", "packUp", "lift", "resign",
+  "research", "cancelResearch"
 ]);
 const UNIT_KINDS = new Set<string>([
   "harvester", "scout", "stinger", "flak-crawler", "mortar", "mastodon", "lancer", "wasp", "raptor", "hornet", "mender",
   "trooper", "rocket-squad", "sniper", "condor", "goliath"
 ]);
 const BUILDING_KINDS = new Set<string>(["hq", "fab-plant", "airpad", "tech-lab", "depot", "turret", "sam-site", "radar", "assembly-bay", "gantry"]);
+const TRACK_SET = new Set<string>(TRACKS);
 const POWERS = new Set<string>(["barrage", "emp", "droppod", "hammer"]);
 
 const num = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && Math.abs(x) < 1e6;
@@ -180,6 +183,9 @@ export function sanitizeCommand(raw: unknown, side: Faction): Command | null {
       return BUILDING_KINDS.has(c.building as string) && int(c.tx) && int(c.ty)
         ? { type, ...base, building: c.building as BuildingKind, tx: c.tx, ty: c.ty }
         : null;
+    case "research":
+      return int(c.buildingId) && TRACK_SET.has(c.track as string) ? { type, ...base, buildingId: c.buildingId, track: c.track as Track } : null;
+    case "cancelResearch":
     case "cancelBuilding":
       return int(c.buildingId) ? { type, ...base, buildingId: c.buildingId } : null;
     case "resign":
