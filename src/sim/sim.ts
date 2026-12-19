@@ -7,7 +7,7 @@ import {
   tickProduction,
   tickTrickle
 } from "./economy";
-import { ECONOMY, FOG } from "./balance";
+import { FOG } from "./balance";
 import { tickFog } from "./fog";
 import { applyGoliathCommand, orderedToMove, tickGoliaths, tickLove } from "./goliath";
 import { applyLiftCommand, routeLiftCommand, tickLift, type HeldLiftOrders } from "./lift";
@@ -21,6 +21,7 @@ import { tickSalvage } from "./salvage";
 import { applyTransportCommand, tickTransport } from "./transport";
 import type { Command, World } from "./types";
 import { isResource, tileIndex } from "./world";
+import { carryOf } from "./upgrades";
 
 /** Advance the world exactly one tick, applying this tick's commands first. */
 export function step(w: World, commands: Command[]): void {
@@ -87,7 +88,7 @@ function applyCommand(w: World, c: Command, held?: HeldLiftOrders): void {
         const u = w.units.get(id);
         if (!u || u.faction !== c.faction || u.kind !== "harvester" || lifting.has(id)) continue;
         // a full hold goes home to unload first, not out to the field and back
-        const full = u.cargo >= ECONOMY.harvesterCapacity - 1e-6;
+        const full = u.cargo >= carryOf(w, u.faction) - 1e-6;
         u.order = { type: "harvest", fieldX: tx, fieldY: ty, phase: full ? "toBase" : "toField" };
         u.path = null;
       }

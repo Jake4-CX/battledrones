@@ -42,6 +42,7 @@ import {
 import { applySpawnRank, bannedBy, incomeOf, rulesOf } from "./rules";
 import { atan2, hypot } from "./fmath";
 import { QUARTER, sidesOf, turnTile, turnVec } from "./sides";
+import { carryOf, mineRateOf } from "./upgrades";
 
 // ---------------------------------------------------------- tech rules ----
 
@@ -609,12 +610,13 @@ export function tickHarvest(w: World): void {
         continue;
       }
       const value = w.terrain[i] === Terrain.Crystal ? ECONOMY.crystalValue : 1;
-      const room = (ECONOMY.harvesterCapacity - u.cargo) / value;
-      const mined = Math.min(perTick(ECONOMY.harvestRate), available, room);
+      const hold = carryOf(w, u.faction);
+      const room = (hold - u.cargo) / value;
+      const mined = Math.min(perTick(mineRateOf(w, u.faction)), available, room);
       u.cargo += mined * value;
       w.scrap[i] = Math.max(0, available - mined);
-      if (u.cargo >= ECONOMY.harvesterCapacity - 1e-6) {
-        u.cargo = ECONOMY.harvesterCapacity;
+      if (u.cargo >= hold - 1e-6) {
+        u.cargo = hold;
         o.phase = "toBase";
       }
     } else if (o.phase === "toBase") {

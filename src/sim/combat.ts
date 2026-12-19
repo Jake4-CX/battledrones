@@ -11,6 +11,7 @@ import { rulesOf } from "./rules";
 import { buildingCenter, canGetWithin, distToBuilding, domainOf, hqOf, moveClassOf, removeBuilding, terrainAt } from "./world";
 import { atan2, hypot } from "./fmath";
 import { isMulti, otherSide, sidesOf } from "./sides";
+import { damageBonus, repairMult, toughness } from "./upgrades";
 
 type Attacker = { unit: Unit } | { building: Building };
 
@@ -162,7 +163,7 @@ function applyDamage(
 ): void {
   const u = w.units.get(id);
   if (u) {
-    u.hp -= damage;
+    u.hp -= damage / toughness(w, u.faction, u.kind);
     u.damagedTick = w.tick;
     u.lastAttackerId = attackerId;
     incidents.push({ victimId: id, attackerId });
@@ -171,7 +172,7 @@ function applyDamage(
   }
   const b = w.buildings.get(id);
   if (b) {
-    b.hp -= damage;
+    b.hp -= damage / toughness(w, b.faction, b.kind);
     b.damagedTick = w.tick;
     b.lastAttackerId = attackerId;
     incidents.push({ victimId: id, attackerId });
@@ -272,7 +273,8 @@ function fire(w: World, attacker: Attacker, targetId: number, incidents: Inciden
   const rank = isUnit ? attacker.unit.rank : 0;
   // a squad hits as hard as the robots it still has standing (infantry.ts)
   const squad = isUnit ? squadFirepower(attacker.unit) : 1;
-  const damage = shotDamage(stats) * (1 + rank * COMBAT.rankDamage) * rulesOf(w).dmgMult * squad;
+  const damage =
+    shotDamage(stats) * (1 + rank * COMBAT.rankDamage) * damageBonus(w, holder.faction, holder.kind) * rulesOf(w).dmgMult * squad;
   const dmgType = stats.dmgType ?? "kinetic";
   const fromAir = isUnit && unitDomain(attacker.unit) === "air";
   const vsAir = t.domain === "air" ? stats.airMult ?? 1 : 1;
@@ -356,7 +358,7 @@ function tickHealer(w: World, u: Unit, engaged: Set<number>): void {
   }
   engaged.add(u.id);
   u.aim = atan2(best.x - u.x, -(best.y - u.y));
-  const amount = (stats.heal ?? 0) / TICK_RATE;
+  const amount = ((stats.heal ?? 0) * repairMult(w, u.faction)) / TICK_RATE;
   if (best.unit) {
     const o = w.units.get(best.id)!;
     o.hp = Math.min(UNITS[o.kind].hp, o.hp + amount);

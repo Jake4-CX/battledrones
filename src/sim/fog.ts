@@ -3,6 +3,7 @@ import type { Building, BuildingKind, Faction, World } from "./types";
 import { rulesOf } from "./rules";
 import { inBounds } from "./world";
 import { perSide, sidesOf } from "./sides";
+import { sightBonus } from "./upgrades";
 
 export const enum Vis {
   Unexplored = 0,
@@ -75,12 +76,12 @@ export function tickFog(w: World): void {
     for (let i = 0; i < fog.vis.length; i++)
       if (fog.vis[i] === Vis.Visible) fog.vis[i] = Vis.Explored;
     for (const u of w.units.values())
-      if (u.faction === f) stamp(w, fog.vis, u.x, u.y, UNITS[u.kind].sight);
+      if (u.faction === f) stamp(w, fog.vis, u.x, u.y, UNITS[u.kind].sight + sightBonus(w, f, u.kind));
     for (const b of w.buildings.values())
       if (b.faction === f) {
         const size = BUILDINGS[b.kind].size;
         // (a construction site sees only round its own footprint)
-        stamp(w, fog.vis, b.tx + size / 2, b.ty + size / 2, (b.site ? 1 : BUILDINGS[b.kind].sight) + size / 2);
+        stamp(w, fog.vis, b.tx + size / 2, b.ty + size / 2, (b.site ? 1 : BUILDINGS[b.kind].sight + sightBonus(w, f, b.kind)) + size / 2);
       }
     for (const l of w.objectives.uplinks)
       if (l.owner === f) stamp(w, fog.vis, l.x, l.y, OBJECTIVES.uplink.sight); // a held Uplink sees around it

@@ -5,6 +5,7 @@ import { Terrain, type Faction, type Unit, type World } from "./types";
 import { domainOf, frameTileOf, inBounds, moveClassOf, passable, regionAt, regionLabels, terrainMult, terrainSpeed, type LandClass, type MoveClass } from "./world";
 import { QUARTER, turnVec } from "./sides";
 import { atan2, cos, hypot, sin } from "./fmath";
+import { speedMult } from "./upgrades";
 
 const ARRIVE_DIST = 0.25;
 /** How long (ticks) a unit leaves alone a target it found it can't get in range of. */
@@ -196,7 +197,7 @@ export function findPath(
 
 /** Tiles per tick this unit moves at its current position. */
 export function unitStepSpeed(w: World, u: Unit): number {
-  return (UNITS[u.kind].speed / TICK_RATE) * terrainSpeed(w, u.x, u.y, moveClassOf(u.kind));
+  return (UNITS[u.kind].speed / TICK_RATE) * speedMult(w, u.faction, u.kind) * terrainSpeed(w, u.x, u.y, moveClassOf(u.kind));
 }
 
 /**

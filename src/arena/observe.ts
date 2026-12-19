@@ -25,6 +25,7 @@ import type { BuildingKind, Faction, Unit, UnitKind, World } from "../sim/types"
 import { Terrain } from "../sim/types";
 import { hqOf, siteProgress, sitesOf } from "../sim/world";
 import { clock, enemyOf, frameOf, type Frame } from "./frame";
+import { carryOf } from "../sim/upgrades";
 
 export interface OwnUnit {
   id: number;
@@ -567,7 +568,7 @@ export function briefing(w: World, side: Faction, opts: BriefingOptions): string
     `FOG OF WAR. You see only what your units and buildings see. Enemy units are listed only while in sight (a Sniper Team hiding in woods stays hidden until something gets within 3 tiles or it fires). Enemy buildings are remembered where you last saw them. You never see the enemy's scrap, queues or orders.`,
     ``,
     `RULES IN BRIEF`,
-    `- Economy: harvesters (${UNITS.harvester.cost}) mine scrap ($) and richer crystal (*) fields and haul it to your HQ, a depot, or an anchored Goliath (${ECONOMY.harvesterCapacity} per trip). ${hq ? `Your HQ also trickles ${rules.hqTrickle ?? ECONOMY.hqTrickle} scrap/s.` : "Without an HQ there is no HQ scrap trickle."} Fields run dry; build a depot near a distant field.`,
+    `- Economy: harvesters (${UNITS.harvester.cost}) mine scrap ($) and richer crystal (*) fields and haul it to your HQ, a depot, or an anchored Goliath (${carryOf(w, side)} per trip). ${hq ? `Your HQ also trickles ${rules.hqTrickle ?? ECONOMY.hqTrickle} scrap/s.` : "Without an HQ there is no HQ scrap trickle."} Fields run dry; build a depot near a distant field.`,
     `- Construction: a building goes up where you place it ("at" tile, or without one a sensible spot near your base); you pay its price on placing. Sites build ${w.factions[side].crews === 1 ? "one at a time" : `${w.factions[side].crews} at a time`}, in the order placed, each taking its build time; the others wait. A site can be attacked; it starts at ${ECONOMY.siteStartHp * 100}% HP and gains HP as it builds, and it does nothing (fire, train, unlock tech, extend build range) until it's finished. Cancelling a site refunds it in full before work starts, ${ECONOMY.siteCancelRefund * 100}% after. New buildings must be within ${ECONOMY.buildRadius} tiles of one of your non-outpost buildings, or within ${GOLIATH.buildRing} tiles of an anchored Goliath, on ground (.) or road (=). Buildings outside regular base range use a Goliath's ring and become outposts, which do not extend build range. Selling refunds ${ECONOMY.sellRefund * 100}% of the cost, scaled by health.`,
     `- Production: each building queues up to ${ECONOMY.maxQueue} units, paid when queued; new units roll out next to it, then go to its rally point if it has one (attack-moving there).`,
     `- Combat: units auto-fire at enemies in range. Damage depends on damage type vs armor (table below); woods give ground units cover. Units gain veterancy ranks (★1-★3, +${15}% damage each) from kills. Destroyed combat units leave wrecks worth 30% of their cost for the first ground unit (either side) that drives over them.`,

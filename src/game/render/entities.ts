@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { BUILDINGS, ECONOMY, TICK_RATE, UNITS } from "../../sim/balance";
+import { BUILDINGS, TICK_RATE, UNITS } from "../../sim/balance";
 import { isInfantry, squadAlive } from "../../sim/infantry";
 import { liftedBy } from "../../sim/lift";
 import type { Building, BuildingKind, Faction, FxEvent, Unit, UnitKind, WeaponFx, World } from "../../sim/types";
@@ -14,6 +14,7 @@ import { SiteView } from "./site";
 import { buildingMaxHp, siteProgress } from "../../sim/world";
 import type { GroundGfx } from "../three/ground-gfx";
 import { FlashClock, JUICE } from "../juice";
+import { carryOf } from "../../sim/upgrades";
 
 interface UnitView {
   kind: "unit";
@@ -858,7 +859,7 @@ export class EntityRenderer {
       v.m.turret.position.set(mount[0] + Math.sin(-rel) * kick, mount[1], mount[2] + Math.cos(-rel) * kick);
     }
     for (const r of v.m.rotors) r.obj.rotation[r.axis] += (r.speed * dtMs) / 1000;
-    if (v.m.cargo) v.m.cargo.visible = u.kind === "harvester" && u.cargo >= ECONOMY.harvesterCapacity / 2;
+    if (v.m.cargo) v.m.cargo.visible = u.kind === "harvester" && u.cargo >= carryOf(this.world, u.faction) / 2;
     if (v.condor) this.updateCondor(u, v, v.condor, gx, gy, dtMs);
 
     this.promote(u, v);
