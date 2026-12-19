@@ -263,7 +263,7 @@ export const BUILDINGS: Record<BuildingKind, BuildingStats> = {
   },
   recycler: {
     name: "Recycler", role: "Makes scrap for ever, no Harvesters needed. Three at most, and the enemy is paid for wrecking one.",
-    cost: 500, hp: 500, sight: 4, size: 2, buildTime: 15, requires: ["fab-plant", "airpad", "assembly-bay"],
+    cost: 500, hp: 500, sight: 4, size: 2, buildTime: 15, requires: ["tech-lab"],
     targets: "none", dps: 0, range: 0
   }
 };

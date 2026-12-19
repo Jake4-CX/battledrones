@@ -7,15 +7,17 @@ import { rulesOf } from "../src/sim/rules";
 import { step } from "../src/sim/sim";
 import type { Building, Command, Faction, World } from "../src/sim/types";
 import { researchedAt, startResearch, toughness, trackCost } from "../src/sim/upgrades";
-import { createWorld, hqOf, spawnBuilding, spawnUnit } from "../src/sim/world";
+import { createWorld, hqOf, removeBuilding, spawnBuilding, spawnUnit } from "../src/sim/world";
 
-/** Two HQs far apart, a Fab Plant each, and no fields. */
+/** Two HQs far apart, a Fab Plant and a Tech Lab each, and no fields. */
 function bare(): World {
   const w = createWorld(48, 48);
   spawnBuilding(w, "hq", "blue", 4, 40);
   spawnBuilding(w, "hq", "red", 41, 4);
   spawnBuilding(w, "fab-plant", "blue", 4, 35);
   spawnBuilding(w, "fab-plant", "red", 42, 10);
+  spawnBuilding(w, "tech-lab", "blue", 1, 35);
+  spawnBuilding(w, "tech-lab", "red", 45, 10);
   return w;
 }
 const recycler = (w: World, x = 12, y = 40, f: Faction = "blue") => spawnBuilding(w, "recycler", f, x, y);
@@ -34,9 +36,22 @@ describe("the Recycler", () => {
     expect(BUILDINGS.recycler).toMatchObject({ cost: 500, hp: 500, buildTime: 15, size: 2, sight: 4 });
     const w = createWorld(48, 48);
     spawnBuilding(w, "hq", "blue", 4, 40);
-    expect(buildingBlocker(w, "blue", "recycler")).toMatch(/^Needs Fab Plant or /);
-    spawnBuilding(w, "airpad", "blue", 8, 40);
+    for (const [i, k] of (["fab-plant", "airpad", "assembly-bay"] as const).entries()) spawnBuilding(w, k, "blue", 8 + 3 * i, 40);
+    expect(buildingBlocker(w, "blue", "recycler")).toBe("Needs Tech Lab");
+    spawnBuilding(w, "tech-lab", "blue", 8, 36);
     expect(buildingBlocker(w, "blue", "recycler")).toBeNull();
+  });
+
+  it("with the Tech Lab lost, a standing one pays on and a new one is refused, uncharged", () => {
+    const w = bare();
+    recycler(w);
+    const lab = [...w.buildings.values()].find((b) => b.kind === "tech-lab" && b.faction === "blue")!;
+    removeBuilding(w, lab);
+    expect(gained(w, 60)).toBeCloseTo(200, 6);
+    w.factions.blue.scrap = 3000;
+    step(w, [{ type: "build", faction: "blue", building: "recycler", tx: 8, ty: 40 }]);
+    expect([...w.buildings.values()].filter((b) => b.kind === "recycler")).toHaveLength(1);
+    expect(w.factions.blue.scrap).toBeGreaterThanOrEqual(3000);
   });
 
   it("makes 200 scrap a minute, more by level, for everyone of them", () => {
@@ -101,7 +116,7 @@ describe("the Recycler", () => {
 
   it("isn't offered where income is frozen", () => {
     const w = createMapWorld("riverlands", { mutators: ["goldrush"] });
-    spawnBuilding(w, "fab-plant", "blue", 4, 35);
+    spawnBuilding(w, "tech-lab", "blue", 4, 35);
     expect(buildingBlocker(w, "blue", "recycler")).toBeNull();
     w.rules!.sideIncome = { blue: 0 };
     expect(buildingBlocker(w, "blue", "recycler")).toBe("No income in this battle");
