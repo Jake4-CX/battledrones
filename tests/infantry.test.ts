@@ -123,7 +123,7 @@ describe("precision damage (Sniper Teams)", () => {
 });
 
 describe("infantry terrain", () => {
-  it("takes half damage in Woods (vehicles: TERRAIN cover)", () => {
+  it("takes half damage in Woods", () => {
     const hurt = (kind: Unit["kind"], t: Terrain) => {
       const w = createWorld(12, 12);
       setTerrain(w, 5, 5, t);
@@ -134,7 +134,6 @@ describe("infantry terrain", () => {
     expect(INFANTRY.woodsCover).toBe(0.5);
     expect(hurt("trooper", Terrain.Forest) / hurt("trooper", Terrain.Ground)).toBeCloseTo(0.5, 9);
     expect(hurt("sniper", Terrain.Forest) / hurt("sniper", Terrain.Ground)).toBeCloseTo(0.5, 9);
-    expect(hurt("stinger", Terrain.Forest) / hurt("stinger", Terrain.Ground)).toBeCloseTo(TERRAIN[Terrain.Forest].cover, 9);
   });
 
   it("walks at full speed through Woods and Rough, slower in Shallows, never on Water or Rock", () => {
@@ -153,9 +152,8 @@ describe("infantry terrain", () => {
     });
     expect(passable(w, 5, 0, "foot")).toBe(false);
     expect(passable(w, 6, 0, "foot")).toBe(false);
-    // a tank is slowed by the woods the squad strolls through
-    const tank = spawnUnit(w, "stinger", "blue", 1.5, 0.5);
-    expect(unitStepSpeed(w, tank)).toBeCloseTo((UNITS.stinger.speed / TICK_RATE) * TERRAIN[Terrain.Forest].speed, 9);
+    // a tank can't go into the woods the squad strolls through
+    expect(passable(w, 1, 0, "ground")).toBe(false);
   });
 
   it("paths around water it can't wade", () => {

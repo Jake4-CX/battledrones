@@ -1,4 +1,4 @@
-import { BUILDINGS, COMBAT, DAMAGE_VS, GOLIATH, INFANTRY, OBJECTIVES, TERRAIN, TICK_RATE, UNITS, shotDamage, type ArmedStats } from "./balance";
+import { BUILDINGS, COMBAT, DAMAGE_VS, GOLIATH, INFANTRY, OBJECTIVES, TICK_RATE, UNITS, shotDamage, type ArmedStats } from "./balance";
 import { GOLIATH_WEAPONS, canWalk, goliathReachAt, hasGoliath, repairUrgency, unplant, weaponReady } from "./goliath";
 import { payBounty } from "./economy";
 import { dropLifts } from "./lift";
@@ -132,8 +132,9 @@ function distTo(w: World, id: number, x: number, y: number): number {
 }
 
 /**
- * Armor + cover multiplier for a hit of `dmgType` on entity `id`. Woods give
- * ground units cover; robot infantry use it best (INFANTRY.woodsCover).
+ * Armor + cover multiplier for a hit of `dmgType` on entity `id`: robot
+ * infantry take cover in woods (INFANTRY.woodsCover), where nothing else on
+ * the ground can go.
  */
 function damageMult(w: World, id: number, dmgType: keyof typeof DAMAGE_VS): number {
   const u = w.units.get(id);
@@ -141,10 +142,7 @@ function damageMult(w: World, id: number, dmgType: keyof typeof DAMAGE_VS): numb
   let cover = 1;
   if (u) {
     armor = UNITS[u.kind].armor;
-    if (unitDomain(u) === "ground") {
-      const t = terrainAt(w, Math.floor(u.x), Math.floor(u.y));
-      cover = t === Terrain.Forest && isInfantry(u.kind) ? INFANTRY.woodsCover : TERRAIN[t].cover;
-    }
+    if (isInfantry(u.kind) && terrainAt(w, Math.floor(u.x), Math.floor(u.y)) === Terrain.Forest) cover = INFANTRY.woodsCover;
   }
   return DAMAGE_VS[dmgType][armor] * cover;
 }

@@ -2,12 +2,12 @@
 // drifts from the game, plus hand-written notes on what makes each one
 // special: the cards on the vehicles page (vehicles.html) and the 3D models
 // page (models.html).
-import { RECYCLER,
-  BUILDINGS, DAMAGE_VS, ECONOMY, GOLIATH, INFANTRY, OBJECTIVES, TERRAIN, UNITS, shotDamage,
+import {
+  BUILDINGS, DAMAGE_VS, ECONOMY, GOLIATH, INFANTRY, OBJECTIVES, RECYCLER, UNITS, shotDamage,
   type ArmedStats, type GoliathWeaponStats
 } from "./sim/balance";
 import { COUNTERS } from "./game/advisor";
-import { Terrain, type ArmorClass, type BuildingKind, type UnitKind } from "./sim/types";
+import type { ArmorClass, BuildingKind, UnitKind } from "./sim/types";
 
 export const FEATURES: Record<UnitKind, string[]> = {
   harvester: [
@@ -69,7 +69,7 @@ export const FEATURES: Record<UnitKind, string[]> = {
   trooper: [
     `Five rifle bots fighting as one squad: one HP pool, and a robot falls each time it loses a fifth of it — the squad's firepower falls with them.`,
     "The cheapest unit that can shoot aircraft, at half effect. Every side starts the match with one squad.",
-    `Walks through woods and rough ground at full speed, and takes only ${Math.round(INFANTRY.woodsCover * 100)}% damage in woods (vehicles: ${Math.round(TERRAIN[Terrain.Forest].cover * 100)}%).`,
+    `Walks through woods and rough ground at full speed, and takes only ${Math.round(INFANTRY.woodsCover * 100)}% damage in woods, where no vehicle can follow.`,
     `Captures Uplinks ${INFANTRY.captureWeight}× as fast as a vehicle and picks up supply crates. Leaves no wreck.`
   ],
   "rocket-squad": [

@@ -293,22 +293,20 @@ export interface TerrainInfo {
   footSpeed: number;
   /** Buildings may be placed here. */
   buildable: boolean;
-  /** Damage multiplier for ground units standing here (cover). */
-  cover: number;
 }
 
 export const TERRAIN: Record<Terrain, TerrainInfo> = {
-  [Terrain.Ground]: { name: "Ground", ground: true, hover: true, speed: 1, hoverSpeed: 1, footSpeed: 1, buildable: true, cover: 1 },
-  [Terrain.Rock]: { name: "Rock", ground: false, hover: false, speed: 0, hoverSpeed: 0, footSpeed: 0, buildable: false, cover: 1 },
-  [Terrain.Scrap]: { name: "Scrap field", ground: true, hover: true, speed: 0.85, hoverSpeed: 1, footSpeed: 0.85, buildable: false, cover: 1 },
-  [Terrain.Water]: { name: "Water", ground: false, hover: true, speed: 0, hoverSpeed: 1, footSpeed: 0, buildable: false, cover: 1 },
-  [Terrain.Road]: { name: "Road", ground: true, hover: true, speed: 1.35, hoverSpeed: 1.15, footSpeed: 1.35, buildable: true, cover: 1 },
-  [Terrain.Rough]: { name: "Rough ground", ground: true, hover: true, speed: 0.6, hoverSpeed: 1, footSpeed: 1, buildable: false, cover: 1 },
-  [Terrain.Forest]: { name: "Woods", ground: true, hover: true, speed: 0.55, hoverSpeed: 0.6, footSpeed: 1, buildable: false, cover: 0.7 },
-  [Terrain.Crystal]: { name: "Crystal field", ground: true, hover: true, speed: 0.85, hoverSpeed: 1, footSpeed: 0.85, buildable: false, cover: 1 },
-  [Terrain.Bridge]: { name: "Bridge", ground: true, hover: true, speed: 1.35, hoverSpeed: 1.15, footSpeed: 1.35, buildable: false, cover: 1 },
-  [Terrain.Shallows]: { name: "Shallows", ground: true, hover: true, speed: 0.5, hoverSpeed: 1, footSpeed: 0.8, buildable: false, cover: 1 },
-  [Terrain.Deep]: { name: "Open sea", ground: false, hover: false, speed: 0, hoverSpeed: 0, footSpeed: 0, buildable: false, cover: 1 }
+  [Terrain.Ground]: { name: "Ground", ground: true, hover: true, speed: 1, hoverSpeed: 1, footSpeed: 1, buildable: true },
+  [Terrain.Rock]: { name: "Rock", ground: false, hover: false, speed: 0, hoverSpeed: 0, footSpeed: 0, buildable: false },
+  [Terrain.Scrap]: { name: "Scrap field", ground: true, hover: true, speed: 0.85, hoverSpeed: 1, footSpeed: 0.85, buildable: false },
+  [Terrain.Water]: { name: "Water", ground: false, hover: true, speed: 0, hoverSpeed: 1, footSpeed: 0, buildable: false },
+  [Terrain.Road]: { name: "Road", ground: true, hover: true, speed: 1.35, hoverSpeed: 1.15, footSpeed: 1.35, buildable: true },
+  [Terrain.Rough]: { name: "Rough ground", ground: true, hover: true, speed: 0.6, hoverSpeed: 1, footSpeed: 1, buildable: false },
+  [Terrain.Forest]: { name: "Woods", ground: false, hover: false, speed: 0, hoverSpeed: 0, footSpeed: 1, buildable: false },
+  [Terrain.Crystal]: { name: "Crystal field", ground: true, hover: true, speed: 0.85, hoverSpeed: 1, footSpeed: 0.85, buildable: false },
+  [Terrain.Bridge]: { name: "Bridge", ground: true, hover: true, speed: 1.35, hoverSpeed: 1.15, footSpeed: 1.35, buildable: false },
+  [Terrain.Shallows]: { name: "Shallows", ground: true, hover: true, speed: 0.5, hoverSpeed: 1, footSpeed: 0.8, buildable: false },
+  [Terrain.Deep]: { name: "Open sea", ground: false, hover: false, speed: 0, hoverSpeed: 0, footSpeed: 0, buildable: false }
 };
 
 /**
@@ -432,7 +430,7 @@ export const COMBAT = {
  * transport.ts). Squads are single sim units drawn as several robots.
  */
 export const INFANTRY = {
-  /** Damage multiplier for a squad standing in Woods (vehicles get TERRAIN cover 0.7). */
+  /** Damage multiplier for a squad standing in Woods (no vehicle gets in there). */
   woodsCover: 0.5,
   /** A Sniper Team in Woods is only seen by enemies this close (tiles)… */
   concealRadius: 3,
@@ -655,6 +653,8 @@ export const GOLIATH = {
     speedMult: 0.5,
     /** Dropped over land (a Condor shot down): this share of max HP in damage. Over water, sea, lava or rock: destroyed. */
     dropDamage: 0.25,
+    /** Dropped into a wood it crashes through to open ground this far off at most (tiles). */
+    woodsSlide: 40,
     /** Each Condor hooks on this far (tiles) to either side of the Goliath's centre. */
     span: 1.1,
     /** A Condor within this distance (tiles) of its hook point has hooked on. */

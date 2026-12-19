@@ -4,7 +4,7 @@ import { isTransport } from "./infantry";
 import { isStunned } from "./powers";
 import { applySpawnRank } from "./rules";
 import { wreckRestingSpot } from "./salvage";
-import type { Command, Unit, World } from "./types";
+import { Terrain, type Command, type Unit, type World } from "./types";
 import { buildingCenter, hqOf, inBounds, passable, removeBuilding, sideFrame, spawnUnit, terrainAt } from "./world";
 import { sidesOf } from "./sides";
 import { atan2, cos, hypot, sin } from "./fmath";
@@ -335,10 +335,12 @@ export function dropLifts(w: World): void {
     const fr = sideFrame(w, g.faction);
     const fp = fr.toFrame(g);
     const [tx, ty] = fr.tile(Math.floor(fp.x), Math.floor(fp.y), 1);
-    let lands = inBounds(w, tx, ty) && TERRAIN[terrainAt(w, tx, ty)].ground;
-    if (lands && w.occupancy[ty * w.width + tx] !== 0) {
-      // onto a building (or a dug-in Goliath): it slides off to the nearest open ground, if there is any close
-      const spot = wreckRestingSpot(w, g.x, g.y, g.faction);
+    const trees = inBounds(w, tx, ty) && terrainAt(w, tx, ty) === Terrain.Forest;
+    let lands = trees || (inBounds(w, tx, ty) && TERRAIN[terrainAt(w, tx, ty)].ground);
+    if (trees || (lands && w.occupancy[ty * w.width + tx] !== 0)) {
+      // onto a building (or a dug-in Goliath): it slides off to the nearest open ground, if there is any close;
+      // into a wood, however big: it crashes through to the edge
+      const spot = wreckRestingSpot(w, g.x, g.y, g.faction, trees ? GOLIATH.lift.woodsSlide : undefined);
       if (spot) {
         g.x = spot.x;
         g.y = spot.y;

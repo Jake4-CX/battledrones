@@ -2,7 +2,7 @@ import { BUILDINGS } from "./balance";
 import { setupObjectives, type UplinkDef } from "./objectives";
 import { applyOpener, spawnStartUnits, type OpenerId } from "./openers";
 import { Terrain, type Biome, type Faction, type UnitKind, type World } from "./types";
-import { createWorld, inBounds, setTerrain, spawnBuilding, spawnUnit, terrainAt } from "./world";
+import { createWorld, inBounds, regionLabels, setTerrain, spawnBuilding, spawnUnit, terrainAt } from "./world";
 import { setupSurvival, type SurvivalOptions } from "./modes/survival";
 import { applyMutators, applySpawnRank, bannedBy, makeRules, rulesOf, type MutatorId } from "./rules";
 import { setupOp } from "./ops";
@@ -606,6 +606,7 @@ export function createMapWorld(id: string, opts: MatchOptions = {}): World {
   else {
     def.paint(new Painter(w, def.seed, def.players === 4));
     clearBase(w, def);
+    closePockets(w);
   }
   const [hx, hy] = def.hq;
   const hs = BUILDINGS.hq.size;
@@ -723,6 +724,33 @@ function applyMapRules(w: World, def: MapDef): void {
   if (def.hqTrickle !== undefined) r.hqTrickle = def.hqTrickle;
   if (def.lifeline && !bannedBy(w, "condor")) r.lifeline = true;
   if (def.islands) r.islands = true;
+}
+
+/** A clearing this small (tiles) that only woods shut in fills with trees. */
+const POCKET = 6;
+
+/**
+ * Vehicles can't cross woods, so whatever was built, dropped or unloaded in a
+ * tiny clearing in there could never leave: those fill with trees. Only plain
+ * ground does (nobody loses a field), and only where it's the woods that shut
+ * it in: a nook in the rock stays. Whole clearings at a time, so a symmetric
+ * map stays symmetric.
+ */
+export function closePockets(w: World): void {
+  const labels = regionLabels(w, "ground");
+  const W = w.width;
+  const size = new Map<number, number>();
+  for (const l of labels) if (l) size.set(l, (size.get(l) ?? 0) + 1);
+  const wooded = new Set<number>();
+  const keep = new Set<number>();
+  for (let i = 0; i < labels.length; i++) {
+    const l = labels[i]!;
+    if (!l || size.get(l)! >= POCKET) continue;
+    if (w.terrain[i] !== Terrain.Ground && w.terrain[i] !== Terrain.Rough) keep.add(l);
+    const x = i % W;
+    for (const j of [i - W, i + W, x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1]) if (w.terrain[j] === Terrain.Forest) wooded.add(l);
+  }
+  for (let i = 0; i < labels.length; i++) if (wooded.has(labels[i]!) && !keep.has(labels[i]!)) setTerrain(w, i % W, Math.floor(i / W), Terrain.Forest);
 }
 
 /** Guarantee open, buildable ground around each HQ. */

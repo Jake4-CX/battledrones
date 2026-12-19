@@ -3,7 +3,7 @@ import { isInfantry } from "./infantry";
 import type { Building, Faction, Unit, World, Wreck } from "./types";
 import { incomeOf } from "./rules";
 import { worldRandom } from "./rand";
-import { buildingAtTile, buildingCenter, domainOf, groundPassable, sideFrame } from "./world";
+import { buildingAtTile, buildingCenter, domainOf, groundPassable, passable, sideFrame } from "./world";
 import { otherSide, perSide } from "./sides";
 import { cos, hypot, sin } from "./fmath";
 
@@ -39,9 +39,10 @@ export function wreckShareOf(w: World, faction: Faction): number {
  * Where a wreck dying at (x, y) comes to rest: the spot itself if a tank
  * could stand there, else the closest point of a passable tile within
  * `SALVAGE.shiftRadius` (aircraft over rock, a Lancer sinking near the bank,
- * a drone crashing onto a building), else null (lost in the lava).
+ * a drone crashing onto a building), else null (lost in the lava). `R`:
+ * another radius than that.
  */
-export function wreckRestingSpot(w: World, x: number, y: number, faction?: Faction): { x: number; y: number } | null {
+export function wreckRestingSpot(w: World, x: number, y: number, faction?: Faction, R: number = SALVAGE.shiftRadius): { x: number; y: number } | null {
   // (with a faction, scanned in its side's frame, so mirror-image falls rest as mirror images: a
   // Goliath dropped onto a building, lift.ts; without one, the world's frame as wrecks always were)
   const fr = sideFrame(w, faction);
@@ -50,7 +51,6 @@ export function wreckRestingSpot(w: World, x: number, y: number, faction?: Facti
   const tx = Math.floor(p.x);
   const ty = Math.floor(p.y);
   if (pass(tx, ty)) return { x, y };
-  const R = SALVAGE.shiftRadius;
   const span = Math.ceil(R);
   let best: { x: number; y: number } | null = null;
   let bestD = Infinity;
@@ -158,7 +158,8 @@ export function leaveWreck(w: World, u: Unit): Wreck | null {
   if (u.goliath) return scatterGoliath(w, u)[0] ?? null;
   const value = wreckValue(u.kind, wreckShareOf(w, u.faction));
   if (value <= 0) return null;
-  const spot = wreckRestingSpot(w, u.x, u.y);
+  // (deep in the woods it stays where it fell, for a squad to find)
+  const spot = wreckRestingSpot(w, u.x, u.y) ?? (passable(w, Math.floor(u.x), Math.floor(u.y), "foot") ? { x: u.x, y: u.y } : null);
   if (!spot) return null;
   makeRoom(w);
   const r: Wreck = {

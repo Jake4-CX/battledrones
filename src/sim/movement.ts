@@ -2,7 +2,7 @@ import { BUILDINGS, TERRAIN, TICK_RATE, UNITS } from "./balance";
 import { canWalk, goliathReachAt, isLifted } from "./goliath";
 import { crushes, isInfantry, tickCrush } from "./infantry";
 import { Terrain, type Faction, type Unit, type World } from "./types";
-import { domainOf, frameTileOf, inBounds, moveClassOf, passable, regionAt, regionLabels, terrainSpeed, type LandClass, type MoveClass } from "./world";
+import { domainOf, frameTileOf, inBounds, moveClassOf, passable, regionAt, regionLabels, terrainAt, terrainSpeed, type LandClass, type MoveClass } from "./world";
 import { NEIGHBOURS, QUARTER, turnVec } from "./sides";
 import { atan2, cos, hypot, sin } from "./fmath";
 import { speedMult } from "./upgrades";
@@ -83,9 +83,11 @@ export function findPath(
   // If the goal tile itself is blocked or cut off, walk to the nearest tile
   // we can reach around it (spiral search, small radius), preferring ones
   // nearer to us; nothing in reach gives up at once instead of flooding.
+  // (a vehicle sent into the middle of a wood looks farther: it drives to the trees' edge)
   if (!ok(gx, gy)) {
+    const reach = mc !== "foot" && terrainAt(w, gx, gy) === Terrain.Forest ? Math.max(w.width, w.height) : 6;
     let found: { x: number; y: number } | null = null;
-    for (let r = 1; r <= 6 && !found; r++) {
+    for (let r = 1; r <= reach && !found; r++) {
       let bestD = Infinity;
       for (let i = -r; i <= r; i++)
         for (let j = -r; j <= r; j++) {
