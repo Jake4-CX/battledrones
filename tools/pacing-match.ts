@@ -4,7 +4,7 @@ import { createAiState, tickAi, type Difficulty, type StrategyName } from "../sr
 import { BUILDINGS, OBJECTIVES, TICK_RATE, UNITS } from "../src/sim/balance";
 import { createMapWorld } from "../src/sim/maps";
 import { pickAiOpener } from "../src/sim/openers";
-import { rulesOf } from "../src/sim/rules";
+import { rulesOf, type MutatorId } from "../src/sim/rules";
 import { step } from "../src/sim/sim";
 import type { Faction, FxEvent, PerSide, UnitKind } from "../src/sim/types";
 import { buildingCenter, hqOf } from "../src/sim/world";
@@ -87,11 +87,13 @@ export interface PlayOptions {
   timing?: boolean;
   /** Ban the Goliath (and so its Gantry) for both sides: a match about something else, at the old pace. */
   noGoliath?: boolean;
+  /** Mutators both sides play with. */
+  mutators?: MutatorId[];
 }
 
 export function playMatch(map: string, blue: StrategyName, red: StrategyName, seed: number, aiSeed: number, opts: PlayOptions = {}): Match {
   const openers = { blue: pickAiOpener(blue, seed, "blue"), red: pickAiOpener(red, seed, "red") };
-  const w = createMapWorld(map, { seed, objectives: true, openers });
+  const w = createMapWorld(map, { seed, objectives: true, openers, ...(opts.mutators?.length ? { mutators: opts.mutators } : {}) });
   if (opts.noGoliath) {
     const r = rulesOf(w);
     w.rules = { ...r, bannedUnits: [...r.bannedUnits, "goliath"], bannedBuildings: [...r.bannedBuildings, "gantry"] };

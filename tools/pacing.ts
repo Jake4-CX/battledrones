@@ -12,6 +12,7 @@
 // overrides exported balance numbers (and AI personalities, and the Condor drop plan:
 // "CONDOR_AI.maxBuilt":0, the island airlift: "AIRLIFT.edge":1.5, and a map's own numbers:
 // "MAP.archipelago.hqTrickle":4, "MAP.archipelago.uplinks.0.income":6) for an A/B run.
+// `--mutators ceasefire,richfields` plays with those on (MATCH-OPTIONS.md).
 // `--mirror` plays each personality against itself instead (the side-fairness
 // check: red's share of decided games and of harvest at 4:00, by map).
 // `--with rush` keeps only the pairings that include that personality (a quick
@@ -33,6 +34,7 @@ import { RECYCLER_AI } from "../src/sim/ai/recycler";
 import { RESEARCH_AI } from "../src/sim/ai/research";
 import { MAPS } from "../src/sim/maps";
 import type { Faction } from "../src/sim/types";
+import { isMutatorId } from "../src/sim/rules";
 import { playMatch, type Match, type UnitGroup } from "./pacing-match";
 import type { Difficulty } from "../src/sim/ai/commander";
 
@@ -66,6 +68,7 @@ function run(): void {
   const maps = arg("--maps")?.split(",") ?? MAPS.map((x) => x.id);
   const names = Object.keys(STRATEGIES) as StrategyName[];
   const mirror = process.argv.includes("--mirror");
+  const mutators = (arg("--mutators")?.split(",") ?? []).filter(isMutatorId);
   const only = arg("--with");
   const difficulty = (arg("--difficulty") ?? "normal") as Difficulty;
   writeFileSync(out, "");
@@ -78,7 +81,7 @@ function run(): void {
           const job = idx++;
           if (only && b !== only && r !== only) continue;
           if (s < skip || job % shards !== shard) continue;
-          const m = playMatch(map, b, r, 7000 + job * 13 + s * 1000, 11 + job * 2, { difficulty, timing: true });
+          const m = playMatch(map, b, r, 7000 + job * 13 + s * 1000, 11 + job * 2, { difficulty, timing: true, mutators });
           appendFileSync(out, JSON.stringify(m) + "\n");
         }
 }
@@ -101,6 +104,8 @@ function summary(): void {
   const fcd = d.map((x) => x.firstCombatDeath).filter((x): x is number => x !== null);
   console.log(`first combat-unit death: median ${mmss(q(fcd, 0.5))}`);
   const fights = dec.map((x) => x.fights.length);
+  const biggest = dec.map((x) => Math.max(0, ...x.fights.map((f) => f.destroyed)));
+  console.log(`biggest fight of a decided match: median ${q(biggest, 0.5)} destroyed, p90 ${q(biggest, 0.9)}`);
   console.log(`big fights (>= 1000 destroyed) per decided match: median ${q(fights, 0.5)}, mean ${mean(fights).toFixed(1)}, >= 3 in ${pct(fights.filter((n) => n >= 3).length, fights.length)}`);
   console.log(
     "side ahead by > 200 value went on to win: " +
