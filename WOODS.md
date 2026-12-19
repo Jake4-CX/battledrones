@@ -1,6 +1,6 @@
 # Woods stop vehicles, and the Recycler needs a Tech Lab
 
-Status: design, waiting for the player's yes (2026-12-19). Not built yet.
+Status: agreed with the player on 2026-12-19. Not built yet.
 
 ## Intent
 
