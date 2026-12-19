@@ -72,6 +72,21 @@ export function turnVec(q: number, dx: number, dy: number): [number, number] {
 }
 
 /**
+ * The eight neighbours of a tile in each frame's scan order, flat (dx, dy, dx,
+ * dy…): what turnVec gives for rows then columns, for the searches that ask
+ * it thousands of times a tick.
+ */
+export const NEIGHBOURS: readonly Int8Array[] = [0, 1, 2, 3].map((q) => {
+  const out: number[] = [];
+  for (let i = -1; i <= 1; i++)
+    for (let j = -1; j <= 1; j++) {
+      const [dx, dy] = turnVec(q, j, i);
+      if (dx !== 0 || dy !== 0) out.push(dx, dy);
+    }
+  return Int8Array.from(out);
+});
+
+/**
  * A point (continuous tile coordinates) turned q quarter turns about the
  * centre of a w × h map. One turn takes (x, y) to (h − y, x), which needs a
  * square map; two is (w − x, h − y), red's mirror, on any map.

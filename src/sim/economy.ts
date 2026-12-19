@@ -41,7 +41,7 @@ import {
 } from "./world";
 import { applySpawnRank, bannedBy, incomeOf, rulesOf } from "./rules";
 import { atan2, hypot } from "./fmath";
-import { QUARTER, sidesOf, turnTile, turnVec } from "./sides";
+import { NEIGHBOURS, QUARTER, sidesOf, turnTile } from "./sides";
 import { cancelResearch, carryOf, mineRateOf, startResearch, trackCost } from "./upgrades";
 
 // ---------------------------------------------------------- tech rules ----
@@ -442,18 +442,23 @@ function applyRally(w: World, u: Unit, rally: { x: number; y: number } | null): 
 export function nearestScrapTile(w: World, x: number, y: number, faction?: Faction): { x: number; y: number } | null {
   const fr = sideFrame(w, faction);
   const p = fr.toFrame({ x, y });
+  // (few tiles hold anything: only those are worked out in the side's frame, where ties
+  // go to the first in its own reading order)
   let best: { x: number; y: number } | null = null;
   let bestD = Infinity;
-  for (let fy = 0; fy < w.height; fy++)
-    for (let fx = 0; fx < w.width; fx++) {
-      const [tx, ty] = fr.tile(fx, fy, 1);
-      if (!isResource(w, tileIndex(w, tx, ty))) continue;
-      const d = hypot(fx + 0.5 - p.x, fy + 0.5 - p.y);
-      if (d < bestD) {
-        bestD = d;
-        best = { x: tx, y: ty };
-      }
+  let bestAt = { x: 0, y: 0 };
+  for (let i = 0; i < w.scrap.length; i++) {
+    if (!isResource(w, i)) continue;
+    const tx = i % w.width;
+    const ty = (i - tx) / w.width;
+    const c = fr.toFrame({ x: tx + 0.5, y: ty + 0.5 });
+    const d = hypot(c.x - p.x, c.y - p.y);
+    if (d < bestD || (d === bestD && (c.y < bestAt.y || (c.y === bestAt.y && c.x < bestAt.x)))) {
+      bestD = d;
+      bestAt = c;
+      best = { x: tx, y: ty };
     }
+  }
   return best;
 }
 
@@ -473,7 +478,7 @@ export function nearestReachableResource(
 ): { x: number; y: number } | null {
   const W = w.width;
   // neighbour order in the side's own frame: red's BFS is blue's, turned 180° (green's and purple's a quarter turn)
-  const q = faction ? QUARTER[faction] : 0;
+  const steps = NEIGHBOURS[faction ? QUARTER[faction] : 0]!;
   const start = tileIndex(w, Math.floor(x), Math.floor(y));
   if (start < 0 || start >= W * w.height) return null;
   const seen = new Uint8Array(W * w.height);
@@ -487,20 +492,18 @@ export function nearestReachableResource(
     if (isResource(w, cur) && (!accept || accept(cur % W, Math.floor(cur / W)))) return { x: cur % W, y: Math.floor(cur / W) };
     const cx = cur % W;
     const cy = Math.floor(cur / W);
-    for (let i = -1; i <= 1; i++)
-      for (let j = -1; j <= 1; j++) {
-        const [dx, dy] = turnVec(q, j, i);
-        if (dx === 0 && dy === 0) continue;
-        const nx = cx + dx;
-        const ny = cy + dy;
-        if (!passable(w, nx, ny, "ground")) continue;
-        if (dx !== 0 && dy !== 0 && (!passable(w, cx + dx, cy, "ground") || !passable(w, cx, cy + dy, "ground")))
-          continue;
-        const ni = ny * W + nx;
-        if (seen[ni]) continue;
-        seen[ni] = 1;
-        queue[tail++] = ni;
-      }
+    for (let k = 0; k < 16; k += 2) {
+      const dx = steps[k]!;
+      const dy = steps[k + 1]!;
+      const nx = cx + dx;
+      const ny = cy + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= w.height) continue;
+      const ni = ny * W + nx;
+      if (seen[ni] || !passable(w, nx, ny, "ground")) continue;
+      if (dx !== 0 && dy !== 0 && (!passable(w, cx + dx, cy, "ground") || !passable(w, cx, cy + dy, "ground"))) continue;
+      seen[ni] = 1;
+      queue[tail++] = ni;
+    }
   }
   return null;
 }

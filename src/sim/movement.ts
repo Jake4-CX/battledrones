@@ -3,7 +3,7 @@ import { canWalk, goliathReachAt, isLifted } from "./goliath";
 import { crushes, isInfantry, tickCrush } from "./infantry";
 import { Terrain, type Faction, type Unit, type World } from "./types";
 import { domainOf, frameTileOf, inBounds, moveClassOf, passable, regionAt, regionLabels, terrainMult, terrainSpeed, type LandClass, type MoveClass } from "./world";
-import { QUARTER, turnVec } from "./sides";
+import { NEIGHBOURS, QUARTER, turnVec } from "./sides";
 import { atan2, cos, hypot, sin } from "./fmath";
 import { speedMult } from "./upgrades";
 
@@ -29,13 +29,22 @@ function arrivalRadius(w: World, u: Unit, gx: number, gy: number): number {
   return Math.min(2, ARRIVE_DIST + 0.4 * crowd);
 }
 
-/** Per-step cost multiplier of entering a tile (slow terrain costs more). */
-function stepCost(w: World, idx: number, mc: MoveClass): number {
-  return 1 / (terrainMult(TERRAIN[w.terrain[idx] as Terrain], mc) || 1);
-}
+/** Cost of entering a tile of each terrain (slow ground costs more), by movement class. */
+const STEP_COST = Object.fromEntries(
+  (["ground", "foot", "hover", "air"] as const).map((mc) => [
+    mc,
+    Float64Array.from({ length: Math.max(...Object.keys(TERRAIN).map(Number)) + 1 }, (_, t) => {
+      const info = TERRAIN[t as Terrain];
+      return info ? 1 / (terrainMult(info, mc) || 1) : 1;
+    })
+  ])
+) as Record<MoveClass, Float64Array>;
 
 /** A* working arrays, grown to the largest map seen and reused by every search. */
 let scratch: { g: Float32Array; from: Int32Array; seen: Uint32Array; shut: Uint32Array; gen: number } | null = null;
+/** Its open list: a binary heap of tiles by estimated cost, grown as needed. */
+let heapF = new Float64Array(4096);
+let heapI = new Int32Array(4096);
 
 /**
  * 8-directional A* over the tile grid, weighted by terrain speed (roads are
@@ -106,50 +115,61 @@ export function findPath(
     sc.gen = 1;
   }
   const gen = sc.gen;
-  const gOf = (i: number) => (sc.seen[i] === gen ? sc.g[i]! : Infinity);
   const startIdx = sy * W + sx;
   const goalIdx = gy * W + gx;
   sc.seen[startIdx] = gen;
   sc.g[startIdx] = 0;
-  // simple binary heap of [f, idx]
-  const heap: number[] = [];
+  // (the hot loop of the whole sim: no closures over the heap, no objects per step)
+  let size = 0;
   const push = (f: number, idx: number) => {
-    heap.push(f, idx);
-    let i = heap.length / 2 - 1;
+    if (size === heapF.length) {
+      const f2 = new Float64Array(size * 2);
+      f2.set(heapF);
+      heapF = f2;
+      const i2 = new Int32Array(size * 2);
+      i2.set(heapI);
+      heapI = i2;
+    }
+    let i = size++;
     while (i > 0) {
       const p = (i - 1) >> 1;
-      if (heap[p * 2]! <= heap[i * 2]!) break;
-      for (let k = 0; k < 2; k++) {
-        const t = heap[p * 2 + k]!;
-        heap[p * 2 + k] = heap[i * 2 + k]!;
-        heap[i * 2 + k] = t;
-      }
+      if (heapF[p]! <= f) break;
+      heapF[i] = heapF[p]!;
+      heapI[i] = heapI[p]!;
       i = p;
     }
+    heapF[i] = f;
+    heapI[i] = idx;
   };
   const pop = (): number => {
-    const idx = heap[1]!;
-    const last = heap.length - 2;
-    heap[0] = heap[last]!;
-    heap[1] = heap[last + 1]!;
-    heap.length = last;
+    const top = heapI[0]!;
+    size--;
+    const f = heapF[size]!;
+    const idx = heapI[size]!;
     let i = 0;
-    const size = heap.length / 2;
     for (;;) {
       const l = i * 2 + 1;
+      if (l >= size) break;
       const r = l + 1;
+      // (ties as ever: the one sinking stays put, then the left child)
       let m = i;
-      if (l < size && heap[l * 2]! < heap[m * 2]!) m = l;
-      if (r < size && heap[r * 2]! < heap[m * 2]!) m = r;
-      if (m === i) break;
-      for (let k = 0; k < 2; k++) {
-        const t = heap[m * 2 + k]!;
-        heap[m * 2 + k] = heap[i * 2 + k]!;
-        heap[i * 2 + k] = t;
+      let best = f;
+      if (heapF[l]! < best) {
+        m = l;
+        best = heapF[l]!;
       }
+      if (r < size && heapF[r]! < best) {
+        m = r;
+        best = heapF[r]!;
+      }
+      if (m === i) break;
+      heapF[i] = best;
+      heapI[i] = heapI[m]!;
       i = m;
     }
-    return idx;
+    heapF[i] = f;
+    heapI[i] = idx;
+    return top;
   };
   const h = (idx: number) => {
     const dx = Math.abs((idx % W) - gx);
@@ -158,39 +178,43 @@ export function findPath(
   };
   push(h(startIdx), startIdx);
 
-  while (heap.length > 0) {
+  const steps = NEIGHBOURS[q]!;
+  const costs = STEP_COST[mc];
+  const { g: gs, seen, shut, from } = sc;
+  while (size > 0) {
     const cur = pop();
     if (cur === goalIdx) {
       const path: { x: number; y: number }[] = [];
-      for (let idx = goalIdx; idx !== startIdx; idx = sc.from[idx]!)
+      for (let idx = goalIdx; idx !== startIdx; idx = from[idx]!)
         path.push({ x: (idx % W) + 0.5, y: Math.floor(idx / W) + 0.5 });
       path.reverse();
       return path;
     }
-    if (sc.shut[cur] === gen) continue;
-    sc.shut[cur] = gen;
+    if (shut[cur] === gen) continue;
+    shut[cur] = gen;
     const cx = cur % W;
-    const cy = Math.floor(cur / W);
-    for (let i = -1; i <= 1; i++)
-      for (let j = -1; j <= 1; j++) {
-        const [dx, dy] = turnVec(q, j, i);
-        if (dx === 0 && dy === 0) continue;
-        const nx = cx + dx;
-        const ny = cy + dy;
-        if (!pass(nx, ny)) continue;
-        // no diagonal corner-cutting past blocked orthogonals
-        if (dx !== 0 && dy !== 0 && (!pass(cx + dx, cy) || !pass(cx, cy + dy))) continue;
-        const nIdx = ny * W + nx;
-        if (sc.shut[nIdx] === gen) continue;
-        const cost = (dx !== 0 && dy !== 0 ? 1.4142 : 1) * stepCost(w, nIdx, mc);
-        const g = sc.g[cur]! + cost;
-        if (g < gOf(nIdx)) {
-          sc.seen[nIdx] = gen;
-          sc.g[nIdx] = g;
-          sc.from[nIdx] = cur;
-          push(g + h(nIdx), nIdx);
-        }
-      }
+    const cy = (cur - cx) / W;
+    const g0 = gs[cur]!;
+    for (let k = 0; k < 16; k += 2) {
+      const dx = steps[k]!;
+      const dy = steps[k + 1]!;
+      const nx = cx + dx;
+      const ny = cy + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const nIdx = ny * W + nx;
+      // (a closed tile is done with, whatever it costs: the cheapest test first)
+      if (shut[nIdx] === gen) continue;
+      const diagonal = dx !== 0 && dy !== 0;
+      const g = g0 + (diagonal ? 1.4142 : 1) * costs[w.terrain[nIdx]!]!;
+      if (seen[nIdx] === gen && g >= gs[nIdx]!) continue;
+      if (!passable(w, nx, ny, mc)) continue;
+      // no diagonal corner-cutting past blocked orthogonals
+      if (diagonal && (!passable(w, cx + dx, cy, mc) || !passable(w, cx, cy + dy, mc))) continue;
+      seen[nIdx] = gen;
+      gs[nIdx] = g;
+      from[nIdx] = cur;
+      push(g + h(nIdx), nIdx);
+    }
   }
   return null; // unreachable
 }
