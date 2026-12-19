@@ -83,11 +83,17 @@ export function beyondLine(w: World, f: Faction, x: number, y: number): number {
  * most (tiles). It's more than any point of a tile that is open lies past it,
  * so a flight between two open spots is never cut short.
  */
-const FLY_SLACK = 0.75;
+export const FLY_SLACK = 0.75;
 
-/** May `u` be at (x, y) now? */
-export const mayBeAt = (w: World, u: Unit, x: number, y: number): boolean =>
-  UNITS[u.kind].domain === "air" || isLifted(u) ? beyondLine(w, u.faction, x, y) <= FLY_SLACK : openTo(w, u.faction, x, y);
+/**
+ * May `u` go to (x, y) now? (A Condor that hung over the line beside its
+ * Goliath may always come back, if not go any farther.)
+ */
+export function mayBeAt(w: World, u: Unit, x: number, y: number): boolean {
+  if (UNITS[u.kind].domain !== "air" && !isLifted(u)) return openTo(w, u.faction, x, y);
+  const over = beyondLine(w, u.faction, x, y);
+  return over <= FLY_SLACK || over < beyondLine(w, u.faction, u.x, u.y);
+}
 
 /** Says when it's over, once (sim.ts). */
 export function tickCeasefire(w: World): void {

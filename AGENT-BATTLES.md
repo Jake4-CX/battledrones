@@ -291,6 +291,11 @@ through filters (an enemy death shows only if it was in sight), and the
 
 The `armada` mutator starts each side with four airborne Goliaths and eight Condors, without HQs, harvesters, infantry, or opener cards. Round 0 only asks commanders to submit their plans. Landing and anchoring a Goliath enables its training queue, harvester drop-off, and building placement ring. Observations show each side's own Goliath mode, lift, available weapons, queue, and rally; enemy Goliaths show only their visible position, health, rank, and airborne status. A side loses when its HQ and all its Goliaths are gone.
 
+Under the `ceasefire` mutator (MATCH-OPTIONS.md) nothing does damage and no
+unit crosses the halfway line for the first five minutes. The briefing says so;
+calldowns are refused ("Locked: ceasefire"), and an attack order waits at the
+line until it ends.
+
 Unit lists also take shortcuts: `"idle army"`, `"all stinger"`, `"army near
 30,25"`. The same rules that grey out the HUD's buttons explain refusals
 (`buildingBlocker` and `unitBlocker` in `src/sim/economy.ts`,

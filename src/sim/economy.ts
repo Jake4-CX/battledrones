@@ -649,7 +649,8 @@ export function tickHarvest(w: World): void {
       if (moveUnitToward(w, u, o.fieldX + 0.5, o.fieldY + 0.5)) {
         // unreachable fields make moveUnitToward "arrive" instantly — only
         // start digging if we're really there
-        if (hypot(o.fieldX + 0.5 - u.x, o.fieldY + 0.5 - u.y) < 2.2) o.phase = "harvesting";
+        // (nor over the ceasefire line from our side of it)
+        if (hypot(o.fieldX + 0.5 - u.x, o.fieldY + 0.5 - u.y) < 2.2 && openTo(w, u.faction, o.fieldX, o.fieldY)) o.phase = "harvesting";
         else {
           // that field is cut off — settle for the nearest one we can reach
           const next = nearestReachableResource(w, u.x, u.y, u.faction);

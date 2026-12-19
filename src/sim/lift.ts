@@ -1,5 +1,5 @@
 import { GOLIATH, TERRAIN, TICK_RATE, UNITS } from "./balance";
-import { ceasefireLeft, mayBeAt, openTo } from "./ceasefire";
+import { FLY_SLACK, beyondLine, ceasefireLeft, openTo } from "./ceasefire";
 import { strikeDamage } from "./combat";
 import { isTransport } from "./infantry";
 import { isStunned } from "./powers";
@@ -286,7 +286,7 @@ export function tickLift(w: World): void {
       face(g, d.x, d.y);
       const from = { x: g.x, y: g.y };
       let there = flyToward(g, d.x, d.y, liftStep);
-      if (!mayBeAt(w, g, g.x, g.y)) {
+      if (beyondLine(w, g.faction, g.x, g.y) > FLY_SLACK) {
         // the ceasefire line: this is as far as it goes (the Condors either side may hang over it)
         g.x = from.x;
         g.y = from.y;

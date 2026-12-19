@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BUILDINGS, CEASEFIRE, TICK_RATE, UNITS } from "../src/sim/balance";
+import { CEASEFIRE, TICK_RATE, UNITS } from "../src/sim/balance";
 import { borderLines, ceasefireNews, ceasefirePill } from "../src/game/render/border";
 import { beyondLine, borderMask, borderSide, ceasefireLeft, openTo } from "../src/sim/ceasefire";
 import { createAiState, tickAi, type StrategyName } from "../src/sim/ai/commander";
@@ -7,14 +7,15 @@ import { InboundWatch } from "../src/game/awareness";
 import { worldHash } from "../src/sim/checksum";
 import { tickFog } from "../src/sim/fog";
 import { canPlaceBuilding } from "../src/sim/economy";
-import { MAPS, createMapWorld, mapById } from "../src/sim/maps";
+import { MAPS, createMapWorld } from "../src/sim/maps";
+import { OPS } from "../src/sim/ops";
 import { pickAiOpener } from "../src/sim/openers";
 import { placementBlocker } from "../src/sim/placement";
 import { powerBlocker } from "../src/sim/powers";
 import type { MutatorId } from "../src/sim/rules";
 import { step } from "../src/sim/sim";
 import { QUARTER, sidesOf, turnTile } from "../src/sim/sides";
-import type { Command, Faction, FxEvent, Unit, UnitKind, World } from "../src/sim/types";
+import { Terrain, type Command, type Faction, type FxEvent, type Unit, type UnitKind, type World } from "../src/sim/types";
 import { buildingCenter, groundPassable, hqOf, spawnBuilding, spawnUnit } from "../src/sim/world";
 
 const END = CEASEFIRE.secs * TICK_RATE;
@@ -140,6 +141,75 @@ describe("nobody crosses it", () => {
     run(w, 600, [{ type: "unload", faction: "blue", unitIds: cs.map((c) => c.id), ...foe(w) }]);
     expect(g.goliath!.lift).toBeNull();
     expect(openTo(w, "blue", g.x, g.y)).toBe(true);
+  });
+
+  it("both Condors fly home after setting a Goliath down on the line itself", () => {
+    for (const map of ["proving-grounds", "dune-sea", "ashlands"]) {
+      const w = world(map);
+      // a spot open to us though it lies past the line, as the far half of a line tile does
+      let spot: { x: number; y: number } | null = null;
+      for (let i = 0; i < w.terrain.length && !spot; i++) {
+        const p = { x: (i % w.width) + 0.9, y: Math.floor(i / w.width) + 0.1 };
+        if (groundPassable(w, Math.floor(p.x), Math.floor(p.y)) && openTo(w, "blue", p.x, p.y) && beyondLine(w, "blue", p.x, p.y) > 0.4) spot = p;
+      }
+      expect(spot, map).not.toBeNull();
+      // (flown in along the line, so its Condors hang either side of it)
+      const [x0, y0, x1, y1] = borderLines(w)[0]!;
+      const l = Math.hypot(x1 - x0, y1 - y0);
+      const s = Math.hypot(spot!.x - x0, spot!.y - y0) > l / 2 ? -5 / l : 5 / l;
+      const g = spawnUnit(w, "goliath", "blue", spot!.x + (x1 - x0) * s, spot!.y + (y1 - y0) * s);
+      const cs = [0, 1].map((i) => spawnUnit(w, "condor", "blue", g.x - 1 + 2 * i, g.y));
+      run(w, 100, [{ type: "lift", faction: "blue", unitIds: cs.map((c) => c.id), goliathId: g.id }]);
+      for (let i = 0; i < 300 && g.goliath!.lift; i++) step(w, i === 0 ? [{ type: "unload", faction: "blue", unitIds: cs.map((c) => c.id), ...spot! }] : []);
+      expect(g.goliath!.lift, map).toBeNull();
+      const home = buildingCenter(hqOf(w, "blue")!);
+      const from = cs.map((c) => Math.hypot(c.x - home.x, c.y - home.y));
+      for (let i = 0; i < 60; i++) step(w, i === 0 ? [{ type: "move", faction: "blue", unitIds: cs.map((c) => c.id), ...home }] : []);
+      cs.forEach((c, i) => expect(Math.hypot(c.x - home.x, c.y - home.y), map).toBeLessThan(from[i]! - 3));
+    }
+  });
+
+  it("an attack order on a squad in a wood over there waits too", () => {
+    const w = world("riverlands");
+    const at = nearLine(w, "blue", 4);
+    const us = (["stinger", "mortar", "lancer"] as const).map((k) => spawnUnit(w, k, "blue", at.x, at.y));
+    const i = [...w.terrain].findIndex((t, k) => t === Terrain.Forest && borderSide(w, k % w.width, Math.floor(k / w.width)) === "red");
+    const t = spawnUnit(w, "trooper", "red", (i % w.width) + 0.5, Math.floor(i / w.width) + 0.5);
+    run(w, 300, [{ type: "attack", faction: "blue", unitIds: us.map((u) => u.id), targetId: t.id }]);
+    expect(us.map((u) => u.order)).toEqual(us.map(() => ({ type: "attack", targetId: t.id })));
+  });
+
+  it("units waiting at the line don't search for a path every tick", () => {
+    const w = world();
+    const at = nearLine(w, "blue", 1);
+    const r = across(w, at);
+    const t = spawnUnit(w, "trooper", "red", r.x, r.y);
+    const u = spawnUnit(w, "stinger", "blue", at.x, at.y); // (within range of it)
+    run(w, 100, [{ type: "attack", faction: "blue", unitIds: [u.id], targetId: t.id }]);
+    for (let i = 0; i < 10; i++) {
+      run(w, 1);
+      expect(u.path).toEqual([]); // (arrived, as far as it goes: null would mean a new search)
+    }
+  });
+
+  it("a Harvester sent to a tile just over the line digs on its own side", () => {
+    for (const map of ["frostbite", "ashlands", "dune-sea", "riverlands"]) {
+      const w = world(map);
+      const red = () => [...w.scrap].reduce((s, v, k) => s + (borderSide(w, k % w.width, Math.floor(k / w.width)) === "red" ? v : 0), 0);
+      const tiles = [...w.scrap].flatMap((v, k) => (v > 0 && borderSide(w, k % w.width, Math.floor(k / w.width)) === "red" ? [{ x: (k % w.width) + 0.5, y: Math.floor(k / w.width) + 0.5 }] : []));
+      tiles.sort((a, b) => beyondLine(w, "blue", a.x, a.y) - beyondLine(w, "blue", b.x, b.y));
+      const there = tiles[0]!;
+      let best = { x: 0, y: 0 };
+      for (let k = 0; k < w.terrain.length; k++) {
+        const p = { x: (k % w.width) + 0.5, y: Math.floor(k / w.width) + 0.5 };
+        if (groundPassable(w, Math.floor(p.x), Math.floor(p.y)) && openTo(w, "blue", p.x, p.y) && Math.hypot(p.x - there.x, p.y - there.y) < Math.hypot(best.x - there.x, best.y - there.y)) best = p;
+      }
+      for (const u of [...w.units.values()]) if (u.faction === "red") w.units.delete(u.id);
+      const h = spawnUnit(w, "harvester", "blue", best.x, best.y);
+      const before = red();
+      run(w, 80, [{ type: "harvest", faction: "blue", unitIds: [h.id], ...there }]);
+      expect(red(), map).toBe(before);
+    }
   });
 
   it("a crowd can't push anyone over", () => {
@@ -368,8 +438,7 @@ describe("in step", () => {
   });
 
   it("is off in Last Stand and the Ops", () => {
-    expect(mapById("riverlands").id).toBe("riverlands");
-    expect(BUILDINGS.hq.size).toBe(3);
+    for (const op of OPS) expect(ceasefireLeft(createMapWorld(op.map, { op: op.id })), op.id).toBe(0);
     expect(ceasefireLeft(createMapWorld("riverlands", { survival: { defender: "blue", difficulty: "normal" } as never }))).toBe(0);
   });
 });

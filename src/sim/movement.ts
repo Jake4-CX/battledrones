@@ -355,7 +355,14 @@ export function tickMovement(w: World, pausedIds: Set<number>, spots: Map<number
         // artillery: back off out of minimum range instead of closing in
         const k = (minRange + 0.8) / Math.max(d, 0.01);
         moveUnitToward(w, u, p.x + (u.x - p.x) * k, p.y + (u.y - p.y) * k);
-      } else if (moveUnitToward(w, u, p.x, p.y) && d > reachFor(w, u, o.targetId)) {
+      } else if (!moveUnitToward(w, u, p.x, p.y)) {
+        continue; // (on its way)
+      } else if (!openTo(w, u.faction, p.x, p.y)) {
+        // waiting at the ceasefire line, whatever its target stands on: it has arrived (no new search
+        // every tick), and goes in when it's over
+        u.path = [];
+        u.pathGoal = { x: p.x, y: p.y };
+      } else if (d > reachFor(w, u, o.targetId)) {
         // (combat pauses it once in range.) Got as close as the ground allows and still out of
         // range of a target across the water: give it up, so the unit fights what it can reach
         const mc = moveClassOf(u.kind);
@@ -363,10 +370,6 @@ export function tickMovement(w: World, pausedIds: Set<number>, spots: Map<number
         if (here && regionAt(w, Math.floor(p.x), Math.floor(p.y), mc) !== here) {
           u.ignore = { id: o.targetId, until: w.tick + IGNORE_TICKS };
           u.order = { type: "idle" };
-        } else if (!openTo(w, u.faction, p.x, p.y)) {
-          // waiting at the ceasefire line: it has arrived (no new search every tick), and goes in when it's over
-          u.path = [];
-          u.pathGoal = { x: p.x, y: p.y };
         }
       }
     }

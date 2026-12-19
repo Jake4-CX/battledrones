@@ -1,6 +1,6 @@
 # Ceasefire, Rich Fields and Ludicrous Fields
 
-Status: agreed with the player on 2026-12-19. Not built yet.
+Status: built, on 2026-12-19.
 
 ## Intent
 
@@ -42,7 +42,8 @@ The first **5:00** of the match (`CEASEFIRE.secs`, one number in
   (a half each, a quarter each with four players). Tiles exactly between two
   are open to both.
 - **Nobody crosses it,** aircraft included. A unit sent over drives to the line
-  and stops. You can't build over it, and Harvesters only dig on their side.
+  and stops; an attack order waits there and goes in when it ends. You can't
+  build over it, and Harvesters only dig on their side.
 - **Uplinks and supply crates** on your side are yours to take. An Uplink right
   on the line can be contested as usual.
 - **On screen:** a countdown by the clock, and the line drawn on the ground and
@@ -88,6 +89,40 @@ grows to 16. Both players need the same version, as after every rules change.
   player before tuning.
 - **Phones:** armies will be bigger than the game has drawn so far. Measure the
   slowest tick and the frame rate in the biggest battle.
+
+### What they showed
+
+120 AI matches each on Riverlands, Dune Sea, Frostbite and Ashlands (Normal,
+the same seeds: `tools/pacing.ts run --seeds 1 --maps … --mutators …`):
+
+| | none | Ceasefire | with Rich Fields | with Ludicrous Fields |
+|---|---|---|---|---|
+| Most destroyed in 30 s (scrap), median match | 5,500 | 13,600 | 16,100 | 25,500 |
+| Match length, median | 11:51 | 6:06 | 5:42 | 5:42 |
+| …the longest tenth, from | 17:27 | 13:12 | 8:36 | 8:42 |
+| Side ahead at 5:00 won | 82% | 67% | 65% | 39% |
+| 25-minute draws | 0% | 0% | 0% | 0% |
+| Won by Rush / Ironclad | 12 / 62% | 0 / 82% | 2 / 85% | 20 / 90% |
+
+The battles are two and a half to nearly five times as big, and draws didn't
+rise: what was asked for. Two things to know. That one battle usually decides
+it: between AIs the median match ends within about a minute of the ceasefire.
+And it suits whoever builds heavy armour (Ironclad) over whoever lives by early
+raids (Rush), which have no raids to make.
+
+**Frame rate**, in the 20 s after the ceasefire ends on Dune Sea (the dev
+build in Chrome on the player's PC; the phone is that PC with its CPU slowed
+four times, not a real one):
+
+| | units | frames a second | slowest 5% of frames |
+|---|---|---|---|
+| 1280×720, no mutators | 44 | 131 | 9 ms |
+| 1280×720, Ceasefire and Ludicrous | 172 | 130 | 9 ms |
+| 390×844, no mutators | 33 | 131 | 10 ms |
+| 390×844, Ceasefire | 145 | 31 | 49 ms |
+| 390×844, Ceasefire and Ludicrous | 174 | 32 | 48 ms |
+
+Smooth on a PC; on a slow phone the biggest clash drops to about 30.
 
 ## Not in this one
 
