@@ -146,6 +146,7 @@ export function createSurvivalHud(
           <tr><td>Units lost</td><td>${st.unitsLost}</td></tr>
           <tr><td>Buildings lost</td><td>${st.buildingsLost}</td></tr>
           <tr><td>Scrap harvested</td><td>${Math.floor(st.scrapHarvested)}</td></tr>
+          ${st.scrapRecycled > 0 ? `<tr><td>Scrap recycled</td><td>${Math.floor(st.scrapRecycled)}</td></tr>` : ""}
           <tr><td>Wave bonuses</td><td>${Math.floor(s.bonusEarned)}</td></tr>
         </table>
         <button id="again" class="cta">${opts.spectator ? "▶ Your turn" : "↻ Try again"}</button>

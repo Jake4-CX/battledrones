@@ -630,7 +630,8 @@ function tooCramped(w: World, tx: number, ty: number, size: number): boolean {
 /**
  * Where to put a building nobody chose a spot for (world top-left), the way
  * the built-in commander picks: production by the HQ, defences and radar
- * toward the enemy, a depot by the nearest field no drop-off serves. Found
+ * toward the enemy, a Recycler behind the HQ, a depot by the nearest field no
+ * drop-off serves. Found
  * in the side's own frame, so mirror-image bases get mirror-image spots.
  * `near` (world point) overrides the anchor.
  */
@@ -658,6 +659,7 @@ export function suggestSpot(w: World, side: Faction, kind: BuildingKind, near?: 
   if (!near) {
     if (kind === "turret" || kind === "sam-site") anchor = toward(5);
     else if (kind === "radar") anchor = toward(4);
+    else if (kind === "recycler") anchor = toward(-3);
     else if (kind === "depot") {
       // the nearest field (own frame scan order) that no drop-off already serves
       let best: { x: number; y: number } | null = null;

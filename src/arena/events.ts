@@ -39,7 +39,7 @@ export class SideLog {
   private notes: string[] = [];
   private airSeen = new Set<number>();
   private salvage = 0;
-  private start: { harvested: number; uplinks: number; crates: number } | null = null;
+  private start: { harvested: number; recycled: number; uplinks: number; crates: number } | null = null;
   /** Urgent things since the last take(), for `wait`. */
   urgent = new Set<Urgent>();
 
@@ -176,7 +176,7 @@ export class SideLog {
   private income(w: World) {
     const f = w.factions[this.side];
     const o = w.objectives.stats[this.side];
-    return { harvested: f.stats.scrapHarvested, uplinks: o.uplinkScrap, crates: o.crateScrap };
+    return { harvested: f.stats.scrapHarvested, recycled: f.stats.scrapRecycled, uplinks: o.uplinkScrap, crates: o.crateScrap };
   }
 
   /** The digest since the last call, as lines, and start a new one. */
@@ -202,6 +202,7 @@ export class SideLog {
       const now = this.income(w);
       const parts = [
         [now.harvested - this.start.harvested, "harvested"],
+        [now.recycled - this.start.recycled, "from Recyclers"],
         [now.uplinks - this.start.uplinks, "from Uplinks"],
         [now.crates - this.start.crates, "from crates"],
         [this.salvage, "salvaged"]
