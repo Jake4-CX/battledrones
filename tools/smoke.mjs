@@ -101,12 +101,16 @@ if (!mining) fail("starting harvester is not harvesting");
 
 // 1. construct a Fab Plant from the build bar (real tap): place it, and it goes up where it stands (CONSTRUCTION.md)
 const btn = (name) => page.locator(".bb", { has: page.locator(".nm", { hasText: new RegExp(`^${name}$`) }) });
+const camAt = () => world(() => ({ x: window.__bd.cam.x, y: window.__bd.cam.y }));
+const cam0 = await camAt();
 await btn("Fab").tap();
 await ff(2);
 const placing = await world(() => window.__bd.ctrl.placing);
 if (placing !== "fab-plant") fail(`Fab tap did not enter placement (placing=${placing})`);
-// (entering placement may glide the camera to the suggested spot: let it land before centring on ours)
+// the opening shot already shows where the Fab goes: entering placement leaves the camera alone
 await page.waitForTimeout(900);
+const cam1 = await camAt();
+if (Math.hypot(cam1.x - cam0.x, cam1.y - cam0.y) > 0.5) fail(`entering placement moved the camera: ${JSON.stringify(cam0)} → ${JSON.stringify(cam1)}`);
 // tap a valid spot near the HQ, found via the sim's own rules
 const spot = await world(() => {
   const { world: w, cam, toScreen } = window.__bd;

@@ -16,6 +16,25 @@
  */
 import type { Rect } from "../game/awareness";
 
+/**
+ * The visible battlefield on a W×H screen (CSS px): the window minus the build
+ * bar. A bar standing in the right part of the screen is the landscape sidebar
+ * (the field stops at its left edge); anything else is docked along the bottom
+ * (the portrait bar, or the landscape bottom command grid; the field stops at
+ * its top). Same rule as hudInsets in src/game/framing.ts.
+ */
+export function playArea(
+  W: number,
+  H: number,
+  bar: { left: number; top: number; width: number; height: number } | null,
+): Rect {
+  const play: Rect = { x0: 0, y0: 0, x1: W, y1: H };
+  if (!bar || bar.width <= 0 || bar.height <= 0) return play;
+  if (bar.left > W * 0.4) play.x1 = Math.min(play.x1, bar.left);
+  else play.y1 = Math.min(play.y1, bar.top);
+  return play;
+}
+
 export interface ArrowSpec {
   key: string;
   kind: "defend" | "attack" | "inbound" | "fight";
@@ -197,13 +216,7 @@ export function mountAwareness(root: HTMLElement, h: AwarenessUiHooks): Awarenes
     if (cached && now - cachedAt < 300) return cached;
     const W = window.innerWidth;
     const H = window.innerHeight;
-    const play: Rect = { x0: 0, y0: 0, x1: W, y1: H };
-    const bar = root.querySelector(".buildbar");
-    const bb = bar?.getBoundingClientRect();
-    if (bb && bb.width > 0 && bb.height > 0) {
-      if (bb.width >= W - 1) play.y1 = Math.min(play.y1, bb.top);
-      else play.x1 = Math.min(play.x1, bb.left);
-    }
+    const play = playArea(W, H, root.querySelector(".buildbar")?.getBoundingClientRect() ?? null);
     // the band of fixed widgets along the top
     let top = 0;
     for (const sel of [".tl", ".topbar"]) {
