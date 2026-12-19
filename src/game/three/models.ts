@@ -4,6 +4,7 @@ import { ModelBuilder, type Section, type Vec3 } from "./builder";
 import { GANTRY_STAGES, GOLIATH_RIG, gantryStage, goliathStatic } from "./goliath";
 import { botStatic, botHeight, J, squadStatic, type BotKind } from "./infantry";
 import { modelMat } from "./materials";
+import { recyclerModel } from "./recycler";
 
 /**
  * Every vehicle, aircraft, building and map objective as a procedural
@@ -36,7 +37,7 @@ const GREEN = 0x5dff8a;
 const GLASS = 0xcf7f2a;
 const EXHAUST = 0xffa040;
 
-interface Team {
+export interface Team {
   main: number;
   dark: number;
   light: number;
@@ -84,6 +85,8 @@ export interface ModelDef {
    * that pivot. Parents come first.
    */
   parts?: Record<string, { geo: THREE.BufferGeometry; at: Vec3; parent?: string }>;
+  /** Where a working building's chimney lets its steam out (the Recycler), in hull space. */
+  stack?: Vec3;
   /** Model height, for labels and bars. */
   height: number;
 }
@@ -778,6 +781,8 @@ const BUILDING_MODELS: Record<BuildingKind, (t: Team) => ModelDef> = {
     b.box(0.32, 0.06, 0.02, [0, 0.33, 1.02], AMBER, { glow: 0.8 });
     return { hull: b.build(), mount: [0, 0, 0], muzzle: [0, 0.6, 0], rotors: [], height: 1.2 };
   },
+
+  recycler: recyclerModel,
 
   depot: (t) => {
     const b = siteB();

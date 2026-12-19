@@ -74,6 +74,7 @@ export class CombatJuice {
       if (ev.type === "hit") this.host.entities.hitFlash(ev.id);
       else if (ev.type === "death") this.death(ev);
       else if (ev.type === "deposit") this.deposit(ev);
+      else if (ev.type === "recycled") this.recycled(ev);
     }
   }
 
@@ -138,6 +139,15 @@ export class CombatJuice {
     this.popText(key, ev.x, ev.y, r.amount, r.merged);
     if (h.spectator) return;
     sfx.play("coin", this.v.rig.onScreen(ev.x, ev.y) ? 0.9 : 0.3, coinPitchIn(h.world.biome, r.streak));
+    this.pill("bump");
+  }
+
+  /** A Recycler's "+50" (quietly: they come round for ever), or the "+150" for wrecking an enemy's. */
+  private recycled(ev: Extract<FxEvent, { type: "recycled" }>): void {
+    if (ev.faction !== this.host.player) return;
+    this.popText(Math.round(ev.x * 2) * 4096 + Math.round(ev.y * 2) + (ev.bounty ? 0.5 : 0), ev.x, ev.y, ev.amount, false);
+    if (this.host.spectator) return;
+    if (ev.bounty) sfx.play("coin", 0.9);
     this.pill("bump");
   }
 

@@ -11,6 +11,7 @@ import { Ease } from "../three/tween";
 import type { Fx } from "./fx";
 import { CARRY_CLEAR, GantryView, GoliathView, type GoliathHost } from "./goliath";
 import { SiteView } from "./site";
+import { isStunned } from "../../sim/powers";
 import { buildingMaxHp, siteProgress } from "../../sim/world";
 import type { GroundGfx } from "../three/ground-gfx";
 import { FlashClock, JUICE } from "../juice";
@@ -88,6 +89,8 @@ interface BuildingView {
   recoil: number;
   lastFired: number;
   smokeT: number;
+  /** ms to the next puff of steam (a model with a chimney: ModelDef.stack). */
+  steamT: number;
   size: number;
   /** Footprint's top-left tile. */
   tx: number;
@@ -238,6 +241,9 @@ function topsOf(geo: THREE.BufferGeometry, ox: number, oy: number, oz: number): 
  * carry it. A Gantry shows its Goliath taking shape. The enemy always sees
  * both, so they are drawn clear of the fog and never left as remembered ghosts.
  */
+/** Is building `b`'s machinery running, as far as the player sees (`seen`)? Not while it's a site, nor under an EMP. */
+export const turnsRotors = (w: World, b: Building, seen: boolean): boolean => seen && !b.site && !isStunned(w, b.id);
+
 export class EntityRenderer {
   private views = new Map<number, View3>();
   private sold = new Set<number>();
@@ -1068,7 +1074,7 @@ export class EntityRenderer {
     this.group.add(m.root);
     const v: BuildingView = {
       kind: "building", m, bkind: b.kind, faction: b.faction, face: b.facing, recoil: 0, lastFired: b.firedTick,
-      smokeT: 0, size, tx: b.tx, ty: b.ty, cx, cy, base, visible: true, seen: true, hp: b.hp / buildingMaxHp(b),
+      smokeT: 0, steamT: 0, size, tx: b.tx, ty: b.ty, cx, cy, base, visible: true, seen: true, hp: b.hp / buildingMaxHp(b),
       variant: "normal", warmUntil: 0, top: m.def.height, roof: roofOf(b.kind, m.def, size), gantry: null,
       site: b.site ? new SiteView(m.root, size, m.def.height, base, cx, cy) : null
     };
@@ -1130,6 +1136,19 @@ export class EntityRenderer {
       const mount = v.m.def.mount;
       v.m.turret.rotation.y = -v.face;
       v.m.turret.position.set(mount[0] - Math.sin(v.face) * kick, mount[1], mount[2] + Math.cos(v.face) * kick);
+    }
+    // machinery running (the Recycler's rollers), and steam off its chimney
+    if (v.m.rotors.length > 0 && turnsRotors(this.world, b, v.seen)) {
+      for (const r of v.m.rotors) r.obj.rotation[r.axis] += (r.speed * dtMs) / 1000;
+      const s = v.m.def.stack;
+      v.steamT -= dtMs;
+      if (s && v.steamT <= 0) {
+        v.steamT = 300 + Math.random() * 120;
+        puffAt.x = v.cx + s[0];
+        puffAt.y = v.cy + s[2];
+        puffAt.h = v.base - 0.02 + s[1];
+        this.fx.chimney(puffAt);
+      }
     }
     // damage smoke and fire, rising off the roof (not while out of sight: the fog hides it)
     if (v.seen && ratio < 0.5) {

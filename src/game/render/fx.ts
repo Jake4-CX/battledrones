@@ -67,6 +67,11 @@ const BURN_SMOKE: EmitCfg = {
   ...SMOKE, life: [1800, 2800], up: [0.6, 1.0], size: [0.5, 0.65], grow: [2.8, 3.6], alpha: [0.82, 0],
   tints: [0x3a3633, 0x45403b, 0x4f4a44], end: 0x8a857e, wind: [0.4, 0.2]
 };
+/** White steam off a working chimney. */
+const CHIMNEY: EmitCfg = {
+  ...SMOKE, life: [1500, 2300], up: [0.55, 0.8], size: [0.3, 0.4], grow: [2.4, 3.2], alpha: [0.9, 0],
+  tints: [0xf2f6fa, 0xdfe6ee], end: 0xffffff, wind: [0.4, 0.2]
+};
 /** Pale gun smoke at a muzzle. */
 const GUNSMOKE: EmitCfg = {
   tex: TEX.puff, tex2: TEX.puff2, life: [450, 800], speed: [0.05, 0.2], up: [0.15, 0.35], size: [0.16, 0.22], grow: [2, 2.8],
@@ -691,6 +696,12 @@ export class Fx {
       pt.spawn({ x: p.x, y: p.h + 0.3, z: p.y, life: 280, tex: TEX.glow, size0: 1.2, size1: 1.4, alpha0: 0.45, alpha1: 0, r: tmpC.r, g: tmpC.g, b: tmpC.b }, true);
       if (Math.random() < 0.35) this.emit(EMBERS, p, 1);
     }
+  }
+
+  /** A puff of steam off a working building's chimney (the Recycler's). */
+  chimney(p: P3): void {
+    if (fogged(p.x, p.y)) return;
+    this.v.particles.emit(CHIMNEY, p.x, p.y, p.h, 1);
   }
 
   /** An expanding ring on the ground. */

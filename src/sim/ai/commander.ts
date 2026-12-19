@@ -475,6 +475,8 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   if (roomless) noteNoRoom(w, s); // (the base Goliath may move on to build more: ai/goliath.ts)
   // construction (CONSTRUCTION.md): a site goes down only while a crew is free, so no blueprints pile up
   const busy = sitesOf(w, faction).length >= f.crews;
+  /** What the site put down this pass costs: spent before anything below. */
+  let placed = 0;
   if (!busy) {
     // an outpost for a dug-in Goliath first (cheap, and few), else the base's next building
     const outpost = outpostWanted(w, faction, s, f.scrap);
@@ -491,8 +493,10 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
         const site = depotSite(w, faction, hqC);
         spot = site ? site.spot : findPlacementSpot(w, faction, kind, guardPoint);
       } else if (!spot) spot = findPlacementSpot(w, faction, kind, anchorFor(kind));
-      if (spot) cmds.push({ type: "build", faction, building: kind, tx: spot.tx, ty: spot.ty });
-      else {
+      if (spot) {
+        cmds.push({ type: "build", faction, building: kind, tx: spot.tx, ty: spot.ty });
+        placed = BUILDINGS[kind].cost;
+      } else {
         // nowhere to put it
         if (kind === "gantry") noteGantryFailed(w, s);
         if (!hq) noteNoRoom(w, s);
@@ -535,7 +539,7 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   // --- production: adaptive counters to the enemy composition -------------
   // reserve scrap while an important building is still wanted
   const reserve =
-    busy || wanted === null ? 0 : wanted === "turret" || wanted === "radar" ? 0 : Math.min(400, BUILDINGS[wanted].cost);
+    placed > 0 ? placed : busy || wanted === null ? 0 : wanted === "turret" || wanted === "radar" ? 0 : Math.min(400, BUILDINGS[wanted].cost);
   // the Goliath savings: a share of income set aside while the Gantry waits for one (ai/goliath.ts)
   const gantry = myBuildings.find((b) => b.kind === "gantry") ?? null;
   // (a Gantry site counts: the savings start as it goes up)

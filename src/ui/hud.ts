@@ -177,7 +177,7 @@ export function siteNote(s: { share: number; inLine: number }): string {
 
 /** What a track is called (the units' and defences' own names). */
 export const trackName = (t: Track): string =>
-  t === "crews" ? "Construction Crews" : t === "turret" || t === "sam-site" || t === "radar" ? BUILDINGS[t].name : UNITS[t].name;
+  t === "crews" ? "Construction Crews" : t in BUILDINGS ? BUILDINGS[t as BuildingKind].name : UNITS[t as UnitKind].name;
 
 /**
  * What an upgrade button shows for `f`'s `track`: its level, the next one

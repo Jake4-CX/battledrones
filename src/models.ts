@@ -417,6 +417,7 @@ function building(kind: BuildingKind, f: Faction, glows: Glows): Model {
   const anims = [
     ...(kind === "radar" ? ["Sweep"] : []),
     ...(kind === "gantry" ? ["Build Goliath"] : []),
+    ...(m.rotors.length > 0 ? ["Working"] : []),
     ...(armed && m.turret ? ["Aim"] : []),
     ...(armed ? ["Fire"] : []),
     "Idle",
@@ -476,6 +477,11 @@ function building(kind: BuildingKind, f: Faction, glows: Glows): Model {
             glows.smoke(v3.set((Math.random() - 0.5) * st.size, 0.1, (Math.random() - 0.5) * st.size), 0.45, 0x8a7453, 0.5, 1.1);
         }
       } else m.root.scale.setScalar(1);
+      // Working: the machinery turns, steam off the chimney
+      if (anim === "Working") {
+        for (const r of m.rotors) r.obj.rotation[r.axis] += r.speed * dt;
+        if (m.def.stack && puffs(t, 0.45)) glows.smoke(v3.set(...m.def.stack), 0.22, 0xe8edf2, 0.5, 1.6);
+      }
       // Damaged: smoke rising off the roof
       if (anim === "Damaged" && puffs(t, 0.22)) {
         const x = (Math.random() - 0.5) * st.size * 0.5;

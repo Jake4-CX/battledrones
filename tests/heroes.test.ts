@@ -329,11 +329,11 @@ describe("promotion titles", () => {
 
 describe("after-action report stats", () => {
   it("reads stats added by other features defensively", () => {
-    const core: FactionStats = { unitsBuilt: 1, unitsLost: 2, unitsKilled: 3, buildingsLost: 0, buildingsKilled: 1, scrapHarvested: 500, scrapSalvaged: 0 };
+    const core: FactionStats = { unitsBuilt: 1, unitsLost: 2, unitsKilled: 3, buildingsLost: 0, buildingsKilled: 1, scrapHarvested: 500, scrapSalvaged: 0, scrapRecycled: 0 };
     expect(extraStatRows(core, core)).toEqual([]);
     // (scrap salvaged is a core row now; extras are what later features add)
-    const blue = { ...core, scrapSalvaged: 240, uplinkSeconds: 40, weirdThing: 3, flag: true } as unknown as FactionStats;
-    const red = { ...core, scrapSalvaged: 80 } as unknown as FactionStats;
+    const blue = { ...core, scrapSalvaged: 240, scrapRecycled: 0, uplinkSeconds: 40, weirdThing: 3, flag: true } as unknown as FactionStats;
+    const red = { ...core, scrapSalvaged: 80, scrapRecycled: 0 } as unknown as FactionStats;
     const rows = extraStatRows(blue, red);
     expect(rows[0]).toEqual({ label: "Uplink time (s)", a: 40, b: 0 });
     expect(rows.some((r) => r.label === "Scrap salvaged")).toBe(false);

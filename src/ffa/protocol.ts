@@ -145,7 +145,7 @@ const UNIT_KINDS = new Set<string>([
   "harvester", "scout", "stinger", "flak-crawler", "mortar", "mastodon", "lancer", "wasp", "raptor", "hornet", "mender",
   "trooper", "rocket-squad", "sniper", "condor", "goliath"
 ]);
-const BUILDING_KINDS = new Set<string>(["hq", "fab-plant", "airpad", "tech-lab", "depot", "turret", "sam-site", "radar", "assembly-bay", "gantry"]);
+const BUILDING_KINDS = new Set<string>(["hq", "fab-plant", "airpad", "tech-lab", "depot", "turret", "sam-site", "radar", "assembly-bay", "gantry", "recycler"]);
 const TRACK_SET = new Set<string>(TRACKS);
 const POWERS = new Set<string>(["barrage", "emp", "droppod", "hammer"]);
 

@@ -260,6 +260,11 @@ export const BUILDINGS: Record<BuildingKind, BuildingStats> = {
     cost: 600, hp: 1200, sight: 5, size: 3, buildTime: 25,
     requiresAll: ["fab-plant", "airpad", "tech-lab", "assembly-bay"], unique: true, alwaysVisible: true,
     targets: "none", dps: 0, range: 0
+  },
+  recycler: {
+    name: "Recycler", role: "Makes scrap for ever, no Harvesters needed. Three at most, and the enemy is paid for wrecking one.",
+    cost: 500, hp: 500, sight: 4, size: 2, buildTime: 15, requires: ["fab-plant", "airpad", "assembly-bay"],
+    targets: "none", dps: 0, range: 0
   }
 };
 
@@ -328,10 +333,14 @@ export const ECONOMY = {
   harvestRate: 21,
   /** Scrap transferred per second while unloading at a drop-off. */
   unloadRate: 140,
-  /** Scrap in a fresh scrap-field tile. */
-  scrapPerTile: 1500,
-  /** Raw crystal in a fresh crystal tile… */
-  crystalPerTile: 1200,
+  /**
+   * Scrap in a fresh scrap-field tile. (It said 1500 while rounding lost 30% of
+   * it: matches were tuned on the 1050 it gave. At a true 1500 a lead stuck:
+   * the side ahead at 4:00 won 85%, not 75%; RECYCLER.md "Balance check".)
+   */
+  scrapPerTile: 1050,
+  /** Raw crystal in a fresh crystal tile… (1200 before, the same way) */
+  crystalPerTile: 840,
   /** …and each unit of it mined is worth this much scrap in the hold. */
   crystalValue: 1.6,
   /** New buildings must be placed within this range of a friendly building. */
@@ -348,6 +357,22 @@ export const ECONOMY = {
   siteStartHp: 0.1,
   /** Share of the cost a site refunds when cancelled once building has started (in full before). */
   siteCancelRefund: 0.5
+};
+
+/** The Recycler's takings (RECYCLER.md): scrap for ever, from a building worth raiding. */
+export const RECYCLER = {
+  /** Most a side has at once, sites counted. */
+  max: 3,
+  /** Scrap a minute from each… */
+  perMinute: 200,
+  /** …and this much more of it by level of its upgrade. */
+  perLevel: 0.25,
+  /** Share of its price paid to whoever destroys one. */
+  bounty: 0.3,
+  /** Its upgrade, by level. */
+  cost: [400, 600, 800],
+  /** A "+50" pops over it this often (s). */
+  popS: 15
 };
 
 /** Research upgrades (UPGRADES.md; the rules are in upgrades.ts). Every stat number is per level. */

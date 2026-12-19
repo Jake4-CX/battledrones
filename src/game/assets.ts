@@ -17,7 +17,7 @@ export const UNIT_KINDS: UnitKind[] = [
   "wasp", "raptor", "hornet", "mender", "trooper", "rocket-squad", "sniper", "condor", "goliath"
 ];
 export const BUILDING_KINDS: BuildingKind[] = [
-  "hq", "fab-plant", "airpad", "tech-lab", "depot", "turret", "sam-site", "radar", "assembly-bay", "gantry"
+  "hq", "fab-plant", "airpad", "tech-lab", "depot", "turret", "sam-site", "radar", "assembly-bay", "gantry", "recycler"
 ];
 
 /** Terrain chunk grid for a map (chunks per side). */

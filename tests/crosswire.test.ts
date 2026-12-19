@@ -169,7 +169,7 @@ describe("chronicle and report", () => {
     const c = calldownCounts(w);
     expect(c.blue).toEqual({ total: 3, by: [["Barrage", 2], ["Sky Hammer", 1]] });
     expect(c.red.total).toBe(0);
-    const core: FactionStats = { unitsBuilt: 1, unitsLost: 2, unitsKilled: 3, buildingsLost: 0, buildingsKilled: 1, scrapHarvested: 500, scrapSalvaged: 240 };
+    const core: FactionStats = { unitsBuilt: 1, unitsLost: 2, unitsKilled: 3, buildingsLost: 0, buildingsKilled: 1, scrapHarvested: 500, scrapSalvaged: 240, scrapRecycled: 0 };
     expect(extraStatRows(core, core)).toEqual([]);
   });
 });
@@ -337,7 +337,7 @@ describe("music and calldowns", () => {
 
 describe("battlefield medals", () => {
   const stats = (o: Partial<FactionStats> = {}): FactionStats => ({
-    unitsBuilt: 10, unitsLost: 10, unitsKilled: 10, buildingsLost: 1, buildingsKilled: 2, scrapHarvested: 4000, scrapSalvaged: 0, ...o
+    unitsBuilt: 10, unitsLost: 10, unitsKilled: 10, buildingsLost: 1, buildingsKilled: 2, scrapHarvested: 4000, scrapSalvaged: 0, scrapRecycled: 0, ...o
   });
   const recap = (o: Partial<MatchRecap> = {}): MatchRecap => ({
     pov: "blue", won: false, secs: 600, stats: { blue: stats(), red: stats() }, samples: [], deaths: [], bestUnitKills: 0, ...o

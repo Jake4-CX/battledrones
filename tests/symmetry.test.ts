@@ -122,7 +122,7 @@ describe("mirror symmetry under the 180° map turn", () => {
   // other — so these cases are ones that stay clear of such ties for their whole run.)
   const goliathCases: [string, StrategyName, "spawn" | "nomads"][] = [
     ["ashlands", "balanced", "spawn"],
-    ["frostbite", "ironclad", "spawn"],
+    ["frostbite", "rush", "spawn"],
     ["riverlands", "balanced", "nomads"]
   ];
   for (const [map, p, how] of goliathCases)

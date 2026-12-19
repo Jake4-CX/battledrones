@@ -3,7 +3,7 @@ import { BUILDINGS, ECONOMY, TICK_RATE, UNITS } from "../src/sim/balance";
 import { createSkirmishWorld } from "../src/sim/map";
 import { step } from "../src/sim/sim";
 import { Terrain } from "../src/sim/types";
-import { createWorld, hqOf, spawnBuilding, terrainAt } from "../src/sim/world";
+import { createWorld, hqOf, isResource, setTerrain, spawnBuilding, spawnUnit, terrainAt } from "../src/sim/world";
 
 describe("skirmish map", () => {
   it("has an HQ and a starting harvester per faction, and stocked scrap fields", () => {
@@ -115,5 +115,37 @@ describe("win condition", () => {
     redHq.hp = 0;
     step(w, []);
     expect(w.winner).toBe("blue");
+  });
+});
+
+describe("fields keep every scrap", () => {
+  /** One Harvester by the HQ and one tile of `t` beside it, mined until the Harvester has nothing left to do. */
+  function mineOut(t: Terrain, left?: number) {
+    const w = createWorld(24, 24);
+    spawnBuilding(w, "hq", "blue", 4, 10);
+    spawnBuilding(w, "hq", "red", 20, 20);
+    setTerrain(w, 9, 11, t);
+    const i = 11 * w.width + 9;
+    if (left !== undefined) w.scrap[i] = left;
+    const h = spawnUnit(w, "harvester", "blue", 8.5, 11.5);
+    step(w, [{ type: "harvest", faction: "blue", unitIds: [h.id], x: 9.5, y: 11.5 }]);
+    for (let n = 0; n < 4000 && h.order.type !== "idle"; n++) step(w, []);
+    return { w, h, i, got: w.factions.blue.stats.scrapHarvested };
+  }
+
+  it("a tile yields all it holds", () => {
+    expect(mineOut(Terrain.Scrap).got).toBeGreaterThan(ECONOMY.scrapPerTile - 1);
+    expect(mineOut(Terrain.Scrap).got).toBeLessThanOrEqual(ECONOMY.scrapPerTile + 1e-6);
+    const crystal = ECONOMY.crystalPerTile * ECONOMY.crystalValue;
+    expect(mineOut(Terrain.Crystal).got).toBeGreaterThan(crystal - 1);
+    expect(mineOut(Terrain.Crystal).got).toBeLessThanOrEqual(crystal + 1e-6);
+  });
+
+  it("the last crumb counts as empty: the tile is done with, and nobody waits on it", () => {
+    const { w, h, i } = mineOut(Terrain.Scrap, 100.3);
+    expect(w.scrap[i]).toBe(0);
+    expect(isResource(w, i)).toBe(false);
+    expect(h.order.type).toBe("idle");
+    expect(h.cargo).toBe(0);
   });
 });
