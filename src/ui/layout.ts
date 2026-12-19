@@ -6,7 +6,8 @@
  * orientation. Instead of fixed offsets, this measures what the band really
  * occupies and places the two things that must sit below it:
  *
- * - the **ticker** (top-left toast stack): below every band widget in its
+ * - the **queue strip** (top left): below every band widget it would meet.
+ * - the **ticker** (top-left toast stack): below the strip and every band widget in its
  *   column. The battle meter's slot is always reserved, so the ticker doesn't
  *   jump whenever a fight starts or ends on screen.
  * - the **banner** (centred over the visible battlefield): below every band
@@ -119,6 +120,15 @@ export function mountHudLayout(root: HTMLElement): HudLayout {
     // ----------------------------------------------------- the ticker ---
     const left = tl.getBoundingClientRect().left;
     const tickW = Math.round(landscape ? Math.min(W * 0.3, 270) : Math.min(W * 0.62, 300));
+    // the queue strip (ui/hud.ts) goes first under the band at the left edge, the ticker under it
+    const strip = q("#qstrip");
+    // (portrait: under the minimap too, so it has the whole width)
+    const stripW = Math.round(landscape ? Math.min(W * 0.34, 420) : W - 2 * left);
+    const stripTop = Math.round(below(pieces, left, left + stripW, top0) + GAP.ticker);
+    if (shown(strip)) {
+      const r = strip.getBoundingClientRect();
+      pieces.push({ x0: left, x1: left + r.width, bottom: stripTop + r.height });
+    }
     const tick = Math.round(below(pieces, left, left + tickW, top0) + GAP.ticker);
 
     // ----------------------------------------------------- the banner ---
@@ -161,11 +171,14 @@ export function mountHudLayout(root: HTMLElement): HudLayout {
       const floor = row && shown(row) ? row.getBoundingClientRect().top - 8 : H - 8;
       const clear = bannerTop + BANNER_H + GAP.banner;
       // preferred top, pushed below the banner slot, but never into the chip row
-      const place = (want: number, h: number) => Math.round(Math.min(Math.max(want, clear), Math.max(floor - h, Math.min(want, clear))));
+      const place = (want: number, h: number, to = floor) => Math.round(Math.min(Math.max(want, clear), Math.max(to - h, Math.min(want, clear))));
       const powers = q(".powers");
       if (shown(powers)) pwTop = place(H / 2 - powers.offsetHeight / 2, powers.offsetHeight);
       const zoom = q(".zoombtns");
-      if (shown(zoom)) zoomTop = place(H * 0.38, zoom.offsetHeight);
+      // (the selection panel stands over the chip row at the zoom stack's edge: above that too)
+      const panel = q("#selpanel");
+      const zoomFloor = shown(panel) ? Math.min(floor, panel.getBoundingClientRect().top - 8) : floor;
+      if (shown(zoom)) zoomTop = place(H * 0.38, zoom.offsetHeight, zoomFloor);
       // the info card opens above the dock, not over half of its chip row; a dock grown
       // tall (a big mixed selection on a short phone) would push it up over the band, so
       // there it overlaps the dock instead, but no lower than its old fixed spot
@@ -182,9 +195,11 @@ export function mountHudLayout(root: HTMLElement): HudLayout {
       }
     }
 
-    const vars = `${tickNow}|${tickW}|${Math.round(bannerTop)}|${Math.round(cx)}|${under}|${pwTop}|${zoomTop}|${cardBottom}`;
+    const vars = `${stripTop}|${stripW}|${tickNow}|${tickW}|${Math.round(bannerTop)}|${Math.round(cx)}|${under}|${pwTop}|${zoomTop}|${cardBottom}`;
     if (vars === lastVars) return;
     lastVars = vars;
+    root.style.setProperty("--strip-top", `${stripTop}px`);
+    root.style.setProperty("--strip-w", `${stripW}px`);
     root.style.setProperty("--tick-top", `${tickNow}px`);
     root.style.setProperty("--tick-w", `${tickW}px`);
     root.style.setProperty("--banner-top", `${Math.round(bannerTop)}px`);

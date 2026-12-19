@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { siteNote, tabForBuilding, trackName, upgradeButton } from "../src/ui/hud";
+import { siteNote, trackName, upgradeButton } from "../src/ui/hud";
 import { IdleWatch, ADVISOR } from "../src/game/advisor";
 import { buildView, pickProducer } from "../src/game/controller";
 import { startResearch } from "../src/sim/upgrades";
@@ -7,25 +7,6 @@ import { createSkirmishWorld } from "../src/sim/map";
 import { tickFog } from "../src/sim/fog";
 import { hqOf, spawnBuilding, spawnUnit } from "../src/sim/world";
 import { CommandUi } from "../src/ui/command";
-
-// Selecting a building opens the build-bar tab of the units it trains.
-describe("tabForBuilding", () => {
-  it("opens Vehicles, Aircraft or Infantry for a finished Fab Plant, Airpad or Assembly Bay", () => {
-    const w = createSkirmishWorld();
-    expect(tabForBuilding(spawnBuilding(w, "fab-plant", "blue", 20, 20))).toBe("ground");
-    expect(tabForBuilding(spawnBuilding(w, "airpad", "blue", 24, 20))).toBe("air");
-    expect(tabForBuilding(spawnBuilding(w, "assembly-bay", "blue", 28, 20))).toBe("infantry");
-  });
-
-  it("leaves the tab alone for a site, the HQ and buildings that train nothing", () => {
-    const w = createSkirmishWorld();
-    const site = spawnBuilding(w, "fab-plant", "blue", 20, 20);
-    site.site = { built: 0, placed: 0 };
-    expect(tabForBuilding(site)).toBeNull();
-    expect(tabForBuilding(hqOf(w, "blue")!)).toBeNull();
-    expect(tabForBuilding(spawnBuilding(w, "turret", "blue", 24, 20))).toBeNull();
-  });
-});
 
 describe("siteNote", () => {
   it("says how far a worked site is, and where a waiting one stands in line", () => {
@@ -115,9 +96,11 @@ describe("the counter glow (src/ui/command.ts)", () => {
       });
       const not = (sel: string) => /:not\(\[data-key\^="(\w+:)"\]\)/.exec(sel)?.[1];
       const root = { querySelectorAll: (sel: string) => btns.filter((b) => !not(sel) || !b.dataset.key.startsWith(not(sel)!)), querySelector: () => null };
-      const ui = new CommandUi({ root, world: w, ctrl: {}, spectator: true } as never) as unknown as { intel: { update(t: number): void }; badges(now: number): void };
+      const ui = new CommandUi({ root, world: w, ctrl: {}, spectator: true } as never) as unknown as { intel: { update(t: number): void }; badges(now: number): void; advice: { counter: Set<string> } };
       ui.intel.update(0);
       ui.badges(0);
+      // (and the queue strip's ⚔: the HQ has the defences)
+      expect(ui.advice.counter.has("hq")).toBe(true);
       return btns.filter((b) => b.cls.has("counter")).map((b) => b.dataset.key);
     };
     expect(lit(["b:turret", "b:sam-site"]).length).toBeGreaterThan(0);

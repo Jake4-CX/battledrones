@@ -480,6 +480,7 @@ export class GameScene {
         difficulty: gameMode.difficulty
       },
       cardNote: (k) => this.command?.cardNote(k) ?? null,
+      advice: () => this.command?.advice ?? { idle: new Set(), counter: new Set() },
       busy: () => this.holdStart || !!this.finale,
       battleRecord: () => this.battleRecord(),
       uncharted,
@@ -1701,6 +1702,7 @@ export class GameScene {
           return;
         }
         const p = this.worldAt(sx, sy);
+        if (this.ctrl.selectedUnits.size === 0 && this.ctrl.rallyAt(p.x, p.y)) return; // (a factory selected: its rally point)
         let hit = this.pick(sx, sy);
         // right-click on our own Condor with squads selected (or a squad with Condors selected) loads it,
         // and on our own Goliath with two empty Condors selected lifts it

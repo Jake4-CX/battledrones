@@ -6,9 +6,8 @@
  *   dominant unit's icon, a count and a health bar, and flashes red while
  *   a member is being hit.
  * - Build advisor badges: an amber ⚔ on build buttons that counter enemies
- *   you've seen (and on their tab), and an "idle" tag on the Vehicles /
- *   Infantry / Aircraft tab when a factory sits idle while you can afford
- *   its units.
+ *   you've seen, and for the queue strip (ui/hud.ts) which buildings make
+ *   one and which factories sit idle while you can afford their units.
  * - One-time hints that teach the squad gesture, infantry, the Condor, the
  *   Goliath's anchor and the two-Condor lift.
  *
@@ -47,21 +46,9 @@ const BADGE_MS = 250;
 /** A squad chip's portrait, in our side's paint (red's art when we play red). */
 const icon = (kind: string) => iconUrl(kind, PLAYER);
 
-/**
- * Build-bar tab of each build option (for the tab's ⚔ dot): a unit sits on
- * its factory's tab, and the Goliath on Vehicles (the Gantry isn't one of
- * the factories the idle watch nags about, so it has no tab of its own).
- */
-const TAB_OF = (key: string): "build" | FactoryTab => {
-  if (key.startsWith("b:")) return "build";
-  const kind = key.slice(2) as UnitKind;
-  if (kind === "goliath") return "ground";
-  return FACTORY_TAB[UNITS[kind].builtAt] ?? "ground";
-};
-
-/** Build-bar tabs, as the HUD names them (src/ui/hud.ts). */
-const TABS: ("build" | FactoryTab)[] = ["build", "ground", "infantry", "air"];
-/** Defences with a counter entry: the Base tab's ⚔ while another tab is open. */
+/** The factory behind each of the idle watch's tabs. */
+const FACTORY_OF = Object.fromEntries(Object.entries(FACTORY_TAB).map(([b, t]) => [t, b])) as Record<FactoryTab, BuildingKind>;
+/** Defences with a counter entry (the HQ builds them). */
 const DEFENCES = (Object.keys(COUNTERS) as (UnitKind | BuildingKind)[]).filter((k): k is BuildingKind => k in BUILDINGS);
 
 /** One-time tips offered when the selection calls for them (CommandUi.update). */
@@ -93,7 +80,8 @@ export class CommandUi {
   private badgeAt = -Infinity;
   /** When each build option's counter badge lit (wall ms), for the fresh pulse. */
   private litAt = new Map<string, number>();
-  private tabNotes = new Map<string, { idle: HTMLElement; ctr: HTMLElement }>();
+  /** For the queue strip (ui/hud.ts): factories idle too long, and the buildings that make an answer to what we've seen. */
+  readonly advice = { idle: new Set<BuildingKind>(), counter: new Set<BuildingKind>() };
   private hints = new Set<string>();
 
   constructor(private h: CommandHooks) {
@@ -126,15 +114,6 @@ export class CommandUi {
     this.squadsEl = squads;
     for (let i = 0; i < SQUAD.slots; i++) this.chips.push(this.makeSquad(i, squads));
 
-    for (const t of TABS) {
-      const tab = this.h.root.querySelector<HTMLElement>(`.tab[data-tab="${t}"]`);
-      if (!tab) continue;
-      const notes = document.createElement("span");
-      notes.className = "tnotes";
-      notes.innerHTML = `<span class="tidle" hidden>idle</span><span class="tctr" hidden>⚔</span>`;
-      tab.appendChild(notes);
-      this.tabNotes.set(t, { idle: notes.firstElementChild as HTMLElement, ctr: notes.lastElementChild as HTMLElement });
-    }
   }
 
   private makeSquad(i: number, parent: HTMLElement): SquadEl {
@@ -408,11 +387,10 @@ export class CommandUi {
     }
   }
 
-  /** Counter glows on build buttons, and idle / ⚔ notes on the tabs. */
+  /** Counter glows on build buttons, and the idle / ⚔ marks for the queue strip. */
   private badges(now: number): void {
     const w = this.h.world;
     this.idle = this.idleWatch.update(this.simT);
-    const tabCtr: Record<"build" | FactoryTab, boolean> = { build: false, ground: false, infantry: false, air: false };
     // (not the upgrades' buttons, "r:…": the advice is what to build)
     for (const btn of this.h.root.querySelectorAll<HTMLElement>('.bb[data-key]:not([data-key^="r:"])')) {
       const key = btn.dataset.key!;
@@ -423,27 +401,16 @@ export class CommandUi {
       if (!lit) this.litAt.delete(key);
       btn.classList.toggle("counter", lit);
       btn.classList.toggle("fresh", lit && now - this.litAt.get(key)! < ADVISOR.freshMs);
-      if (lit && !btn.classList.contains("locked")) tabCtr[TAB_OF(key)] = true;
     }
-    // buttons on other tabs are detached from the DOM: judge their tabs from the rules directly
-    for (const kind of Object.keys(UNITS) as UnitKind[]) {
-      const tab = TAB_OF(`u:${kind}`);
-      if (tabCtr[tab] || this.h.root.querySelector(`.bb[data-key="u:${kind}"]`)) continue;
-      if (counterAdvice(w, PLAYER, this.intel, kind, this.simT).active && !unitBlocker(w, PLAYER, kind)) tabCtr[tab] = true;
-    }
-    if (
-      !this.h.root.querySelector('.bb[data-key^="b:"]') &&
-      DEFENCES.some((k) => counterAdvice(w, PLAYER, this.intel, k, this.simT).active && !buildingBlocker(w, PLAYER, k))
-    )
-      tabCtr.build = true;
-    for (const [t, n] of this.tabNotes) {
-      const tab = n.idle.closest<HTMLElement>(".tab");
-      const current = !!tab?.classList.contains("on");
-      const idle = !current && t !== "build" && this.idle[t as FactoryTab];
-      const ctr = !current && tabCtr[t as "build" | FactoryTab];
-      if (n.idle.hidden === idle) n.idle.hidden = !idle;
-      if (n.ctr.hidden === ctr) n.ctr.hidden = !ctr;
-    }
+    // the strip's marks come from the rules: the bar shows one building's buttons at most
+    const { idle, counter } = this.advice;
+    idle.clear();
+    counter.clear();
+    for (const t of Object.keys(this.idle) as FactoryTab[]) if (this.idle[t]) idle.add(FACTORY_OF[t]);
+    for (const kind of Object.keys(UNITS) as UnitKind[])
+      if (!counter.has(UNITS[kind].builtAt) && counterAdvice(w, PLAYER, this.intel, kind, this.simT).active && !unitBlocker(w, PLAYER, kind))
+        counter.add(UNITS[kind].builtAt);
+    if (DEFENCES.some((k) => counterAdvice(w, PLAYER, this.intel, k, this.simT).active && !buildingBlocker(w, PLAYER, k))) counter.add("hq");
   }
 
   destroy(): void {

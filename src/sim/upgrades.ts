@@ -144,13 +144,19 @@ export function cancelResearch(w: World, f: Faction, buildingId: number): void {
   delete b.research;
 }
 
+/** Why the research at `b` stands still (null: it doesn't, or there is none). */
+export function researchPaused(w: World, b: Building): string | null {
+  if (!b.research) return null;
+  if (isStunned(w, b.id)) return "Paused: EMP";
+  return b.research.level >= UPGRADES.techLevel && !hasBuilding(w, b.faction, "tech-lab") ? `Paused: ${needs("tech-lab").toLowerCase().replace("tech lab", "Tech Lab")}` : null;
+}
+
 /** Research goes on (not under an EMP, nor a tech level without its Tech Lab); a finished one lifts its side's level. */
 export function tickResearch(w: World): void {
   const speed = rulesOf(w).buildSpeed;
   for (const b of w.buildings.values()) {
     const r = b.research;
-    if (!r || b.hp <= 0 || isStunned(w, b.id)) continue;
-    if (r.level >= UPGRADES.techLevel && !hasBuilding(w, b.faction, "tech-lab")) continue;
+    if (!r || b.hp <= 0 || researchPaused(w, b)) continue;
     if ((r.remaining -= speed) > 0) continue;
     delete b.research;
     const f = w.factions[b.faction];

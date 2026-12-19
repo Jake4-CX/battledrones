@@ -2316,72 +2316,12 @@ button {
   margin-bottom: 4px;
 }
 
-/* tab notes: "idle" factory, ⚔ counters on another tab */
-.tab .tnotes {
-  position: absolute;
-  /* straddles the tab's top edge, clear of its label */
-  top: -10px;
-  left: 3px;
-  display: flex;
-  gap: 2px;
-  pointer-events: none;
-}
-.tab .tidle {
-  height: 16px;
-  padding: 0 5px;
-  border-radius: 8px;
-  background: #ffb84a;
-  color: #1a1205;
-  font-size: 9.5px;
-  font-weight: 900;
-  line-height: 16px;
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
-  box-shadow: 0 0 6px rgba(255, 184, 74, 0.6);
-  animation: tabIdle 1.1s ease-in-out infinite alternate;
-}
 @keyframes tabIdle {
   to { box-shadow: 0 0 12px rgba(255, 184, 74, 0.95); }
 }
-.tab .tctr {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #ffb84a;
-  color: #1a1205;
-  font-size: 11px;
-  font-weight: 900;
-  line-height: 16px;
-  text-align: center;
-}
-/* landscape tabs are icon-only and narrow: ⚔ on the top-left corner, "idle" under the tab */
-@media (orientation: landscape) {
-  .tab .tnotes {
-    inset: 0;
-  }
-  .tab .tidle {
-    position: absolute;
-    left: 50%;
-    bottom: -7px;
-    transform: translateX(-50%);
-    height: 13px;
-    padding: 0 4px;
-    font-size: 8px;
-    line-height: 13px;
-  }
-  .tab .tctr {
-    position: absolute;
-    left: -4px;
-    top: -5px;
-    width: 15px;
-    height: 15px;
-    font-size: 10px;
-    line-height: 15px;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .bb.counter.fresh,
-  .tab .tidle,
+  .qs .qidle,
   .sq.hurt {
     animation-duration: 1ms;
     animation-iteration-count: 1;
@@ -5911,55 +5851,159 @@ button {
   }
 }
 /* ============================================================ upgrades === */
-/* ⬆ (src/ui/hud.ts, UPGRADES.md): beside the tabs in portrait, a row under them
-   in the sidebar, and in the bottom grid its tenth cell, always free. */
-.upbtn {
-  position: relative;
-  flex: 0 0 38px;
-  min-height: 32px;
-  border-radius: 8px;
-  border: 1px solid rgba(201, 166, 255, 0.45);
-  background: rgba(201, 166, 255, 0.1);
-  color: #d9c2ff;
-  font-weight: 800;
-  font-size: 13px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  touch-action: manipulation;
+/* the Upgrades page of a building's menu (src/ui/hud.ts, UPGRADES.md) */
+.tab[data-page="upgrade"] {
+  color: #c9a6ff;
 }
-.upbtn[hidden] {
-  display: none;
-}
-.upbtn::after {
-  content: "";
-  position: absolute;
-  inset: -6px 0;
-}
-.upbtn .ul {
-  display: none;
-}
-.upbtn .tbadge {
-  position: absolute;
-  top: -4px;
-  right: -4px;
-  min-width: 16px;
-  height: 16px;
-  line-height: 16px;
-  border-radius: 8px;
-  background: #8f5fe0;
-  color: #fff;
-  font-size: 10px;
-  text-align: center;
-}
-.upbtn .tbadge[hidden] {
-  display: none;
-}
-.upbtn.on {
-  background: #6b46ad;
+.tab[data-page="upgrade"].on {
+  background: #4f3585;
   border-color: #c9a6ff;
   color: #fff;
+}
+.buildbar[hidden] {
+  display: none;
+}
+/* portrait: more than seven buttons stand in two rows of five, a thumb wide */
+@media (orientation: portrait) {
+  .grid.two {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    overflow: visible;
+  }
+  .grid.two .bb {
+    max-width: none;
+    height: 66px;
+  }
+}
+/* the queue at the top left: what's being trained, researched and built, and the way to each building */
+.qstrip {
+  position: absolute;
+  top: var(--strip-top, 52px);
+  left: max(8px, env(safe-area-inset-left));
+  max-width: var(--strip-w, 260px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  pointer-events: none;
+}
+.qstrip[hidden] {
+  display: none;
+}
+.qs {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 9px;
+  border: 1px solid #2c3a55;
+  background: rgba(14, 20, 32, 0.86);
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+.qs img {
+  position: absolute;
+  inset: 2px 3px 5px;
+  width: calc(100% - 6px);
+  height: calc(100% - 7px);
+  object-fit: contain;
+}
+.qs.at {
+  background: rgba(14, 20, 32, 0.6);
+  border-style: dashed;
+}
+.qs.at img {
+  opacity: 0.8;
+}
+.qs.research {
+  border-color: #7a5bb8;
+  background: rgba(38, 28, 64, 0.88);
+}
+.qs.site {
+  border-color: #3f6b4d;
+}
+.qs.open {
+  border: 1px solid #7ef29b;
+  box-shadow: 0 0 6px rgba(126, 242, 155, 0.5);
+}
+.qs .qbar {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 2px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+.qs.at .qbar {
+  display: none;
+}
+.qs .qbar i {
+  display: block;
+  height: 100%;
+  background: #6eb0ff;
+}
+.qs.research .qbar i {
+  background: #c9a6ff;
+}
+.qs.site .qbar i {
+  background: #7ef29b;
+}
+.qs .qn {
+  position: absolute;
+  top: 0;
+  right: 3px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 1px 2px #000, 0 0 3px #000;
+}
+.qs .qidle {
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  transform: translateX(-50%);
+  padding: 0 4px;
+  border-radius: 7px;
+  background: #ffb84a;
+  color: #1a1205;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 13px;
+  text-transform: uppercase;
+  animation: tabIdle 1.1s ease-in-out infinite alternate;
+}
+.qs .qctr {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #ffb84a;
+  color: #1a1205;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 15px;
+  text-align: center;
+}
+.qs [hidden] {
+  display: none;
+}
+.selpanel .stall {
+  color: #ffb84a;
+}
+/* (phones: a 34 px item with the gap round it as part of the target) */
+@media (max-width: 420px), (max-height: 420px) {
+  .qs {
+    width: 34px;
+    height: 34px;
+  }
+  .qs::after {
+    content: "";
+    position: absolute;
+    inset: -3px;
+  }
 }
 .bb.up {
   border-color: #4b3b70;
@@ -6018,51 +6062,9 @@ button {
   font-weight: 800;
 }
 @media (orientation: portrait) and (max-width: 420px) {
-  .upbtn {
-    flex-basis: 32px;
-  }
   .bb.up .lv {
     font-size: 9px;
     right: 1px;
-  }
-}
-@media (orientation: landscape) {
-  #hud:not(.bb-bottom) .tabs {
-    flex-wrap: wrap;
-  }
-  #hud:not(.bb-bottom) .upbtn {
-    flex: 1 0 100%;
-    min-height: 26px;
-  }
-  #hud:not(.bb-bottom) .upbtn .ul {
-    display: inline;
-  }
-  #hud.bb-bottom .buildbar {
-    position: relative;
-  }
-  #hud.bb-bottom .upbtn {
-    position: absolute;
-    right: 10px;
-    bottom: max(8px, env(safe-area-inset-bottom));
-    width: 76px;
-    height: 74px;
-    flex-direction: column;
-    gap: 2px;
-    border-radius: 10px;
-  }
-  #hud.bb-bottom .upbtn::after {
-    inset: 0;
-  }
-  #hud.bb-bottom .upbtn .ti {
-    font-size: 24px;
-  }
-  #hud.bb-bottom .upbtn .ul {
-    display: inline;
-    font-size: 10px;
-  }
-  #hud.bb-bottom .upbtn .tbadge {
-    top: 3px;
-    right: 3px;
   }
 }
 /* short landscape screens: the waiting queue beside the research, so the panel stays off the calldowns */
@@ -6087,13 +6089,6 @@ button {
     height: 28px;
   }
 }
-@media (orientation: landscape) and (max-height: 500px) {
-  #hud.bb-bottom .upbtn {
-    width: 60px;
-    height: 58px;
-  }
-}
-
 /* short landscape phones: smaller buttons, icon-only tabs */
 @media (orientation: landscape) and (max-height: 500px) {
   #hud.bb-bottom .buildbar {

@@ -108,12 +108,14 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
   down, and a construction site appears there at once: a blue blueprint
   while it waits, then the building filling in from the ground up behind a
   scaffold, with a progress bar under it. Plot several; they build one at a
-  time in the order placed. Select a factory and the build bar turns to the
-  units it trains. A
-  site can be attacked while it goes up (its HP grows as it builds), and
+  time in the order placed. A site can be attacked while it goes up (its HP grows as it builds), and
   cancelling one refunds it in full before work starts, half after.
-- **Upgrades** (UPGRADES.md): tap ⬆ and the build bar offers research
-  instead. Every unit kind has its own three levels (tougher, harder-hitting
+- **Tap a building to use it**, Age of Empires style: the HQ builds, each
+  factory trains, and with nothing selected the whole screen is battlefield.
+  A queue at the top left shows everything being trained, researched and
+  built, and opens any of it with a tap, wherever you are on the map.
+- **Upgrades** (UPGRADES.md): each building's ⬆ tab researches its own
+  kinds. Every unit kind has its own three levels (tougher, harder-hitting
   fighters; Harvesters that dig faster and carry more), as do Turrets, SAM
   Sites and the Radar, and Construction Crews put up two and then three
   buildings at once. A level counts for everything of its kind, already out
@@ -261,8 +263,8 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
 - **Thumb-friendly command.** Three squad chips: hold to save a group, tap
   to select it, double-tap to fly there; each shows its unit, count and
   health and flashes red when hit (keys 1–3). Build buttons glow with ⚔
-  when they counter enemies you've seen ("Counters Wasps (seen ×4)"), tabs
-  flag an idle factory, and building placement on a phone puts the ghost
+  when they counter enemies you've seen ("Counters Wasps (seen ×4)"), the
+  queue flags an idle factory, and building placement on a phone puts the ghost
   on a good spot for you: tap or drag to move it, tap it to build, and a
   bad spot tells you why.
 

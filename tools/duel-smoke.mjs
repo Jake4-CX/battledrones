@@ -273,6 +273,8 @@ class Air {
 const exe = ["/opt/pw-browsers/chromium-1194/chrome-linux/chrome"].find((p) => existsSync(p));
 const browser = await chromium.launch({
   executablePath: exe,
+  // (no bundled Chromium here, e.g. on a Windows or Mac dev machine: PW_CHANNEL=chrome uses the installed one)
+  ...(!exe && process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}),
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"]
 });
 /** Each phone's menu: the host offers its map and mutators; the guest's own picks must not matter. */
@@ -582,6 +584,13 @@ const orders = (p) =>
     .catch((e) => String(e));
 const fabsBefore = await fabs(phones.host);
 for (const p of [phones.host, phones.guest]) {
+  // (the HQ's menu has the structures: the build bar opens on what's selected)
+  await p.page.evaluate(() => {
+    const { world: w, ctrl, player: me } = window.__bd;
+    ctrl.selectBuilding([...w.buildings.values()].find((b) => b.faction === me && b.kind === "hq").id);
+  });
+  // (the menu follows on the page's next frame: these pages only get the ones we step)
+  check(await run(10000, async () => (await btn(p, "Fab").count()) > 0), `the ${p.name}'s HQ didn't open its menu`);
   await btn(p, "Fab").dispatchEvent("click");
   // the tap enters placement; put the site down by the HQ through the Controller (as a tap on the ghost would)
   const placed = await p.page.evaluate(() => {

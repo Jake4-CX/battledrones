@@ -1054,14 +1054,16 @@ widgets in `src/ui/command.ts` and `src/game/placement-view.ts`.
   least twice (one sighting of anything costing 800 or more counts once
   more per 800, `ADVISOR.heavyValue`, so a lone Goliath lights its
   counters by itself) gets an amber ⚔ corner (pulsing for
-  its first 6 s), and its tab a ⚔ dot, until your own force of that kind
+  its first 6 s), and the queue strip a ⚔ on the building that makes it,
+  until your own force of that kind
   (built + queued, squads riding in Condors included) is worth 75% of what
   it counters. The long-press card
   says "Counters Wasps (seen ×4)". It is advisory: the same fog-limited
   knowledge the AI adapts its production to.
 - **Idle factories:** a Fab Plant, Assembly Bay or Airpad with an empty
   queue for 6 s while you can afford its cheapest combat unit puts a
-  pulsing amber **IDLE** tag on the Vehicles, Infantry or Aircraft tab.
+  pulsing amber **IDLE** tag on its picture in the queue strip. (One that is
+  researching isn't idle.)
   The Gantry never does: it builds one Goliath at a time and sits idle
   between them by design (and the report's idle-factory tip leaves it out
   too).
@@ -2318,9 +2320,9 @@ accidental browser gestures:
 | Tap | Own Condor, infantry squads selected | Board it (as many as it has seats, nearest first) |
 | Tap | Own infantry squad, Condors selected | Board the nearest selected Condor with a seat |
 | Tap | Own walking Goliath, two empty Condors selected | Hook the two nearest on to lift it (the selection becomes the lift) |
-| Tap | Own building | Select it (production queue, sell, rally) |
+| Tap | Own building | Select it: its menu opens in the build bar (queue, sell, rally) |
 | Tap | Enemy / ground / scrap | With selection: attack / attack-move / harvest |
-| Tap | Ground, building selected | Set rally point |
+| Tap | Ground, building selected | Close its menu; with ⚑ Rally armed, set its rally point |
 | Tap | Ground, only an anchored Goliath selected | Set the rally point for the squads it trains (it stays dug in) |
 | Tap | Ground, a lift selected | Fly the Goliath there and hover |
 | Double-tap | Own unit | Select all on-screen units of that type |
@@ -2353,9 +2355,9 @@ its progress while it digs in or packs up ("⚓ 40%" on a narrow phone)
 (Stop shrinks to ■ on narrow screens to make room, and there an Unload or
 anchor chip takes Move only's place; a selection of only Condors, lifts
 or anchored Goliaths has no Move only, since it has no fights to skip);
-Sell (+refund) for buildings (producers
-show "Tap the map to set a rally point" in the selection panel instead of a
-chip); "Select army" and "💤 Idle N" when nothing is selected (both
+Sell for buildings (+what it pays back: its share, its queue and its
+research) and **⚑ Rally** for producers, which arms the next tap on the map
+(a mouse's right-click needs no arming); "Select army" and "💤 Idle N" when nothing is selected (both
 leave out harvesters and the unarmed Condor, which would outrun the army
 and park alone in the enemy base, and anchored Goliaths, which stay put);
 "✓ Place X" (or why not) + cancel while placing. Under 400 px wide the
@@ -2386,15 +2388,30 @@ hovers.
 
 DOM overlaid on the canvas, re-flowing by orientation:
 
-- **Portrait:** a bottom dock — selection panel and chips above a tabbed
-  build bar (Base / Vehicles / Infantry / Aircraft, and ⬆, which flips the
-  open tab to its upgrades: level, price, progress) with unit portraits,
+- **The build bar opens on what's selected** (`src/ui/menus.ts`), Age of
+  Empires style; with nothing selected there is none. The HQ builds (and
+  trains Harvesters), the Fab Plant trains vehicles, the Assembly Bay
+  infantry, the Airpad aircraft, the Gantry the Goliath; each has an
+  **⬆ Upgrades** tab for its own kinds, the Tech Lab only that (the
+  defences). Another building always opens on its first tab. An anchored
+  Goliath trains squads and builds outposts; with no HQ (Nomads, or lost)
+  any Goliath builds. Training goes to the shortest queue of all the
+  buildings of the kind, not only the one selected. The menu stays open
+  while placing, so structures can be put down one after another.
+- **The queue strip**, top left (Age of Empires II's global queue): the HQ,
+  then for each kind of factory what it trains (count, progress of the one
+  furthest along) and researches, and its own picture while one is free;
+  then the Tech Lab and the sites going up. A tap opens the item's building
+  from anywhere on the map, the next tap the next one, flying there. The
+  advisor's IDLE and ⚔ marks sit on it.
+- **Portrait:** a bottom dock — selection panel and chips above the build
+  bar (one row of buttons, two rows of five for the HQ) with unit portraits,
   costs, lock icons, queue badges and progress fills. Minimap top-right;
   scrap, income rate and clock top-left. The selection panel shows a
   squad's robots still standing ("110 / 190 · 3/5 robots") and a Condor's
   seats: a portrait per squad aboard with its robots, dashed empty seats.
-- **Goliath and Gantry:** the Gantry sits at the end of the Base tab and
-  the Goliath on Vehicles, its button showing today's price ("Gantry
+- **Goliath and Gantry:** the Gantry is the HQ's last structure and the
+  Goliath its one unit, the button showing today's price ("Gantry
   busy" while one is on the cradle). The Goliath's card has a table of its
   four weapon systems (range, "offline below 75%", "air too"), "+25% for
   each Goliath you have" and "Repair: Menders only"; the Gantry's ticks off
@@ -2407,8 +2424,8 @@ DOM overlaid on the canvas, re-flowing by orientation:
   and struck through in red when offline, and, ours anchored, its training
   queue (cancel buttons) or
   "Trains squads · tap the map to rally" ("Trains Harvesters and squads"
-  under Nomads). Selecting an anchored Goliath opens the Infantry tab,
-  whose buttons queue on it first (else on the shortest queue, Bays and
+  under Nomads). Selecting an anchored Goliath opens its menu, whose
+  Train buttons queue on it first (else on the shortest queue, Bays and
   Goliaths alike), and its queue badges count Goliaths' queues with the
   Bays'. A Condor on a lift shows the Goliath as its cargo ("Carrying a
   Goliath · Long-press the map to set it down"). An outpost's panel says

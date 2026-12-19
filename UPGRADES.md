@@ -6,11 +6,13 @@ in `src/sim/balance.ts` (`UPGRADES`), the AI's side in `src/sim/ai/research.ts`.
 
 Differences from the design below, decided while building it:
 
-- The ⬆ toggle sits beside the tabs in portrait, under them in the sidebar,
-  and in the last cell of the landscape bottom grid, which is always free.
-  It stays on from tab to tab; tapping the open tab again, or selecting a
-  factory on the map, goes back to training.
-- A factory that is researching doesn't count as idle (the tab's badge, the
+- There is no ⬆ toggle over the build bar's tabs: the player tried it and
+  asked for Age of Empires' way instead. The bar opens on the selected
+  building, with that building's upgrades on a tab of their own (DESIGN.md,
+  "HUD layout"), and another building always opens on building or training.
+- A research that has stopped says why in the panel ("Paused: EMP", "Paused:
+  needs a Tech Lab"), and the Sell chip counts the research it pays back.
+- A factory that is researching doesn't count as idle (its badge, the
   after-action tip), and new units go to one that isn't researching first.
 - "Research complete" is a toast, a sound and a pulse at the building, with
   no voice line: none of the recorded ones fits.

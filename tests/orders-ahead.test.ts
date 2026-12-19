@@ -128,6 +128,7 @@ describe("a duel's Controller reads its own orders on their way as landed", () =
     const c = duel(w);
     const pad = spawnBuilding(w, "airpad", "blue", 12, 4);
     c.tapWorld(pad.tx + 1, pad.ty + 1, { kind: "ownBuilding", id: pad.id });
+    c.rallying = true;
     c.tapWorld(20.5, 20.5, { kind: "ground" });
     c.drainCommands();
     expect(pad.rally).toBeNull();

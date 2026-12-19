@@ -160,15 +160,18 @@ export function inBaseRange(w: World, faction: Faction, cx: number, cy: number):
   return false;
 }
 
+/** What selling `b` pays back: a share of its price by its health, plus its queue and its research in full. */
+export function sellValue(b: Building): number {
+  const stats = BUILDINGS[b.kind];
+  const queued = b.queue.reduce((s, q) => s + paidFor(q), 0) + (b.research ? trackCost(b.research.track, b.research.level) : 0);
+  return Math.floor(stats.cost * ECONOMY.sellRefund * (b.hp / stats.hp) + queued);
+}
+
 export function sellBuilding(w: World, faction: Faction, buildingId: number): void {
   const b = w.buildings.get(buildingId);
   if (!b || b.faction !== faction || b.kind === "hq") return;
   if (b.site) return cancelSite(w, faction, buildingId); // (a site is called off, not sold)
-  const stats = BUILDINGS[b.kind];
-  // refund scales with remaining health, plus anything still in its queue and its research
-  const refund = stats.cost * ECONOMY.sellRefund * (b.hp / stats.hp);
-  const queued = b.queue.reduce((s, q) => s + paidFor(q), 0) + (b.research ? trackCost(b.research.track, b.research.level) : 0);
-  w.factions[faction].scrap += Math.floor(refund + queued);
+  w.factions[faction].scrap += sellValue(b);
   w.fx.push({ type: "sold", id: b.id });
   removeBuilding(w, b);
 }

@@ -689,6 +689,7 @@ describe("Condor: boarding and drops from taps", () => {
     const ab = spawnBuilding(w, "assembly-bay", "blue", 9, 4);
     c.tapWorld(9.5, 4.5, { kind: "ownBuilding", id: ab.id });
     expect(c.selectedBuilding).toBe(ab.id);
+    c.rallying = true; // (⚑ Rally)
     c.tapWorld(14.5, 8.5, { kind: "ground" });
     expect(c.drainCommands()).toEqual([{ type: "rally", faction: "blue", buildingId: ab.id, x: 14.5, y: 8.5 }]);
   });

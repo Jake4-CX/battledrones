@@ -21,9 +21,9 @@ Differences from the design below, decided while building it:
   selected); a site waiting for a crew shows it empty and faded. Selected,
   a site's panel has the same bar and says "Building 42%" or "Waiting for a
   crew · next in line" (2nd, 3rd...).
-- Selecting a finished Fab Plant, Airpad or Assembly Bay opens the
-  Vehicles, Aircraft or Infantry tab (as an anchored Goliath already
-  opened Infantry); a site or any other building leaves the tab alone.
+- The build bar opens on what's selected (DESIGN.md, "HUD layout"): the HQ's
+  menu has the structures, and stays open while they are placed. A site
+  selected has no menu, only its progress and ✕ Cancel.
 
 ### Balance check
 

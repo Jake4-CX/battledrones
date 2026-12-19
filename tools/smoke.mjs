@@ -103,6 +103,10 @@ if (!mining) fail("starting harvester is not harvesting");
 const btn = (name) => page.locator(".bb", { has: page.locator(".nm", { hasText: new RegExp(`^${name}$`) }) });
 const camAt = () => world(() => ({ x: window.__bd.cam.x, y: window.__bd.cam.y }));
 const cam0 = await camAt();
+// nothing selected, no build bar; the queue strip's HQ opens it
+const strip = (key) => page.locator(`.qs[data-key="${key}"]`);
+if (await page.locator(".buildbar").isVisible()) fail("the build bar shows with nothing selected");
+await strip("at:hq").tap();
 await btn("Fab").tap();
 await ff(2);
 const placing = await world(() => window.__bd.ctrl.placing);
@@ -149,20 +153,27 @@ const built = await world(() => [...window.__bd.world.buildings.values()].some((
 if (!built) fail("the Fab Plant site did not finish building");
 await shot("built");
 
-// 2. queue a Stinger from the Vehicles tab
-await page.locator(".tab[data-tab=ground]").tap();
+// 2. queue a Stinger at the Fab Plant
+await strip("at:fab-plant").tap();
 await btn("Stinger").tap();
 await ff(3);
 const queued = await world(() => [...window.__bd.world.buildings.values()].some((b) => b.kind === "fab-plant" && b.faction === window.__bd.player && b.queue.length > 0));
 if (!queued) fail("Stinger tap did not queue production");
+await strip("train:stinger").waitFor({ timeout: 5000 }).catch(() => fail("the queue strip doesn't show the Stinger in training"));
 await ff(80);
 const sid = await world(() => [...window.__bd.world.units.values()].find((u) => u.faction === window.__bd.player && u.kind === "stinger")?.id);
 if (!sid) fail("no Stinger was produced");
 
-// 2b. ⬆ flips the tab to its upgrades: research Harvesters at the HQ (30 s)
-await page.locator(".upbtn").tap();
-if (await btn("Stinger").count() === 0) fail("the Vehicles tab shows no Stinger upgrade");
+// 2b. each building's ⬆ page has its own upgrades, and another building opens on its first page: research Harvesters at the HQ (30 s)
+const upgrades = page.locator('.tab[data-page="upgrade"]');
+await upgrades.tap();
+// (the menu follows on the next frame, which a software renderer takes its time over)
+const shows = (key, why) => page.locator(`.bb[data-key="${key}"]`).waitFor({ timeout: 5000 }).catch(() => fail(why));
+await shows("r:stinger", "the Fab Plant shows no Stinger upgrade");
 await shot("upgrades");
+await strip("at:hq").tap();
+await shows("b:turret", "the HQ didn't open on its Build page");
+await upgrades.tap();
 // (saving up for it, as a player would: scrap handed out here would drift the battle record checked below)
 const scrap = () => world(() => window.__bd.world.factions[window.__bd.player].scrap);
 for (let i = 0; i < 60 && (await scrap()) < 225; i++) await ff(20);
@@ -173,7 +184,8 @@ if (researching !== "harvester") fail(`the Harvester upgrade did not start (rese
 await ff(310);
 const lv = await world(() => window.__bd.world.factions[window.__bd.player].upgrades.harvester);
 if (lv !== 1) fail(`the Harvester upgrade did not finish (level=${lv})`);
-await page.locator(".upbtn").tap();
+await page.locator('#chips .chip[data-id="clear"]').tap();
+await page.waitForFunction(() => document.querySelector(".buildbar").hidden, null, { timeout: 5000 }).catch(() => fail("✕ did not close the build bar"));
 
 // 3. select it by tapping it on the canvas, then order it somewhere
 if (sid) {
@@ -220,7 +232,8 @@ if (sid) {
 }
 
 // 4. long-press a build button: the info card opens
-await page.locator(".tab[data-tab=air]").tap();
+await page.locator('#chips .chip[data-id="clear"]').tap(); // (the Stinger)
+await strip("at:airpad").tap();
 const wasp = btn("Wasp");
 const box = await wasp.boundingBox();
 await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -251,10 +264,9 @@ await shot("late");
   const json = await world(() => JSON.stringify(window.__bd.scene.battleRecord()));
   const file = join(tmpdir(), `smoke-record-${process.pid}.json`);
   writeFileSync(file, json);
-  // (Windows runs npx through a shell: npx.cmd, its arguments quoted for the paths' spaces)
-  const win = process.platform === "win32";
-  const args = ["vite-node", join(dirname(fileURLToPath(import.meta.url)), "check-record.ts"), file].map((a) => (win ? `"${a}"` : a));
-  const r = spawnSync("npx", args, { encoding: "utf8", shell: win });
+  // (vite-node itself, not through npx, which may go to the network first)
+  const tools = dirname(fileURLToPath(import.meta.url));
+  const r = spawnSync(process.execPath, [join(tools, "../node_modules/vite-node/vite-node.mjs"), join(tools, "check-record.ts"), file], { encoding: "utf8" });
   const said = `${r.stdout}${r.stderr}`.trim().split("\n").filter((l) => /RECORD/.test(l)).join(" ");
   if (r.status !== 0 || !/RECORD OK/.test(said)) fail(`the battle record didn't replay: ${said || r.stderr}`);
   else console.log(said);

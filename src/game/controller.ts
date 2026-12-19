@@ -59,7 +59,7 @@ export function inReachFromHere(w: World, u: Unit, id: number): boolean {
 export const liftOf = (w: World, u: Unit): Unit | null => (u.goliath?.lift ? u : liftedBy(w, u));
 
 const PRODUCERS: ReadonlySet<BuildingKind> = new Set(Object.values(UNITS).map((u) => u.builtAt));
-/** Does this building turn out units (so a tap with it selected sets its rally point)? HQ, Fab Plant, Airpad, Assembly Bay, Gantry. */
+/** Does this building turn out units (so it has a rally point to set)? HQ, Fab Plant, Airpad, Assembly Bay, Gantry. */
 export const isProducer = (kind: BuildingKind): boolean => PRODUCERS.has(kind);
 
 /**
@@ -464,6 +464,8 @@ function sameOrder(a: Command, b: Command): boolean {
 export class Controller {
   selectedUnits = new Set<number>();
   selectedBuilding: number | null = null;
+  /** ⚑ Rally is armed: the next tap on the map sets the selected building's rally point. */
+  rallying = false;
   /** When set, taps place this building instead of commanding. */
   placing: BuildingKind | null = null;
   /** Next ground tap issues a plain move (retreat) instead of attack-move. */
@@ -631,6 +633,23 @@ export class Controller {
     this.selectedUnits.clear();
     this.selectedBuilding = null;
     this.forceMove = false;
+    this.rallying = false;
+  }
+
+  /** Select one of our buildings (the build bar opens on what it offers: ui/menus.ts). */
+  selectBuilding(id: number): void {
+    this.clearSelection();
+    this.selectedBuilding = id;
+  }
+
+  /** Set the selected building's rally point (⚑ Rally and a tap, or a right-click). False when it has none to set. */
+  rallyAt(x: number, y: number): boolean {
+    const b = this.selectedBuilding !== null ? this.world.buildings.get(this.selectedBuilding) : undefined;
+    if (!b || b.faction !== PLAYER || b.site || !isProducer(b.kind) || this.spectator) return false;
+    this.enqueue({ type: "rally", faction: PLAYER, buildingId: b.id, x, y });
+    this.lastFeedback = { kind: "rally", x, y };
+    this.rallying = false;
+    return true;
   }
 
   /** Shift+drag: add the boxed units to the selection (a building selected gives way; an armed Move only survives). */
@@ -758,8 +777,7 @@ export class Controller {
     if (hit.kind === "ownBuilding") {
       // with units selected, tapping our own building just moves them there
       if (this.selectedUnits.size === 0) {
-        this.selectedUnits.clear();
-        this.selectedBuilding = hit.id;
+        this.selectBuilding(hit.id);
         return;
       }
     }
@@ -848,13 +866,8 @@ export class Controller {
       this.forceMove = false;
       return;
     }
-    if (this.selectedBuilding !== null) {
-      const b = w.buildings.get(this.selectedBuilding);
-      if (b && isProducer(b.kind)) {
-        this.enqueue({ type: "rally", faction: PLAYER, buildingId: this.selectedBuilding, x: wx, y: wy });
-        this.lastFeedback = { kind: "rally", x: wx, y: wy };
-      } else this.clearSelection();
-    }
+    // a building selected: its rally point with ⚑ armed, else the tap closes its menu
+    if (this.selectedBuilding !== null && !(this.rallying && this.rallyAt(wx, wy))) this.clearSelection();
   }
 
   /** ■ Stop: the selection halts (a lift hovers; one still hooking on is called off). */
