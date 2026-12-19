@@ -1,11 +1,13 @@
 /**
  * World hashes: battle records pin one every 100 ticks (AGENT-BATTLES.md),
  * and sound duels fold one into a trail every tick to catch two phones
- * drifting apart (SOUND-DUEL.md). Never change what worldHash covers: saved
+ * drifting apart (SOUND-DUEL.md). Only new sim state may change what worldHash
+ * covers (construction sites, then upgrades, did): saved
  * records pin its values.
  */
 import type { World } from "./types";
 import { sidesOf } from "./sides";
+import { TRACKS } from "./upgrades";
 
 const buf = new DataView(new ArrayBuffer(8));
 
@@ -39,6 +41,8 @@ export function worldHash(w: World): string {
   for (const f of sidesOf(w)) {
     h.num(w.factions[f].scrap);
     h.num(w.powers.meter[f]);
+    h.num(w.factions[f].crews);
+    for (const t of TRACKS) h.num(w.factions[f].upgrades[t] ?? 0);
   }
   for (const id of [...w.units.keys()].sort((a, b) => a - b)) {
     const u = w.units.get(id)!;
@@ -57,6 +61,9 @@ export function worldHash(w: World): string {
     h.num(b.queue.length);
     h.num(b.queue[0]?.remaining ?? -1);
     h.num(b.site?.built ?? -1);
+    h.num(b.research ? TRACKS.indexOf(b.research.track) : -1);
+    h.num(b.research?.level ?? -1);
+    h.num(b.research?.remaining ?? -1);
   }
   h.num(w.projectiles.length);
   h.num(w.wrecks.length);

@@ -350,6 +350,35 @@ export const ECONOMY = {
   siteCancelRefund: 0.5
 };
 
+/** Research upgrades (UPGRADES.md; the rules are in upgrades.ts). Every stat number is per level. */
+export const UPGRADES = {
+  /** Damage dealt, every combat unit, Turret and SAM Site. */
+  dmg: 0.1,
+  /** Toughness: damage taken is divided by 1 + this × level (max HP never changes). */
+  tough: 0.1,
+  /** Harvester: hold and mining rate. */
+  carry: 0.25,
+  mine: 0.2,
+  /** Mender: repair rate. */
+  repair: 0.2,
+  /** Scout and Radar: tiles of sight. */
+  scoutSight: 1,
+  radarSight: 2,
+  /** Condor: speed. */
+  condorSpeed: 0.1,
+  /** Level n costs the kind's price × (n + costBase), to the nearest costStep… */
+  costBase: 0.5,
+  costStep: 25,
+  /** …but for these, by level. */
+  radarCost: [200, 350, 500],
+  crewsCost: [400, 700],
+  /** Level n takes baseS + perLevelS × n seconds. */
+  baseS: 20,
+  perLevelS: 10,
+  /** This level and up needs a finished Tech Lab. */
+  techLevel: 3
+};
+
 export const COMBAT = {
   /** Default seconds between shots; damage per shot = dps * this. */
   shotInterval: 0.5,

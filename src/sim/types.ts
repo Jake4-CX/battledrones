@@ -48,6 +48,16 @@ export type BuildingKind =
   /** Top of the tree: builds the Goliath (one per side, always visible to the enemy). */
   | "gantry";
 
+/** What a side can research (UPGRADES.md): every unit kind but the Goliath, three defences, and Construction Crews. */
+export type Track = Exclude<UnitKind, "goliath"> | "turret" | "sam-site" | "radar" | "crews";
+
+/** A building's research in progress: the track, the level it will reach, ticks of work left. */
+export interface Research {
+  track: Track;
+  level: number;
+  remaining: number;
+}
+
 /** Armor classes: weapons deal a damage-type-specific multiple vs each. */
 export type ArmorClass = "light" | "medium" | "heavy" | "structure" | "infantry";
 
@@ -263,6 +273,8 @@ export interface Building {
    * Absent once finished.
    */
   site?: ConstructionSite;
+  /** Researching an upgrade (UPGRADES.md): its queue waits meanwhile. */
+  research?: Research;
 }
 
 /** A building under construction where it stands (CONSTRUCTION.md). */
@@ -289,6 +301,8 @@ export interface FactionState {
   scrap: number;
   /** How many construction sites go up at once (the rest wait, in the order placed). */
   crews: number;
+  /** Researched levels by track (absent: 0); they count for everything of that kind at once (upgrades.ts). */
+  upgrades: Partial<Record<Track, number>>;
   stats: FactionStats;
   /** Multiplier on harvested scrap (AI difficulty handicap/bonus). */
   incomeMult: number;

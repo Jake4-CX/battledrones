@@ -20,6 +20,7 @@ import { QUARTER, perSide, turnPoint, turnTile, turnVec } from "./sides";
 const newFaction = (): FactionState => ({
   scrap: ECONOMY.startingScrap,
   crews: ECONOMY.crews,
+  upgrades: {},
   stats: { unitsBuilt: 0, unitsLost: 0, unitsKilled: 0, buildingsLost: 0, buildingsKilled: 0, scrapHarvested: 0, scrapSalvaged: 0 },
   incomeMult: 1
 });
