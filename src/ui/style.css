@@ -488,6 +488,24 @@ button {
   color: var(--green);
   font-variant-numeric: tabular-nums;
 }
+/* a construction site's progress (dimmed while it waits for a crew) */
+.selpanel .sitebar {
+  display: block;
+  width: 120px;
+  height: 5px;
+  margin: 2px 0;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+.selpanel .sitebar > span {
+  display: block;
+  height: 100%;
+  background: #6eb0ff;
+}
+.selpanel .sitebar.waiting {
+  opacity: 0.45;
+}
 .selpanel .hint {
   font-size: 11px;
   color: var(--dim);

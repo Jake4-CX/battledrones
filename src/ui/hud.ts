@@ -5,8 +5,8 @@ import { anchorBlocker, modeProgress, unitCost, weaponReady } from "../sim/golia
 import { isTransport, squadAlive, squadSize, unitSeenBy } from "../sim/infantry";
 import { liftedBy } from "../sim/lift";
 import { goliathBase } from "../sim/rules";
-import type { BuildingKind, Faction, GoliathWeapon, PerSide, QueueItem, Unit, UnitKind, World } from "../sim/types";
-import { hasBuilding, siteProgress, sitesOf } from "../sim/world";
+import type { Building, BuildingKind, Faction, GoliathWeapon, PerSide, QueueItem, Unit, UnitKind, World } from "../sim/types";
+import { hasBuilding, siteProgress, siteStatus, sitesOf } from "../sim/world";
 import { sfx } from "../game/audio";
 import { mapThumbUrl } from "../game/assets";
 import type { Controller } from "../game/controller";
@@ -130,7 +130,7 @@ export interface Hud {
   destroy(): void;
 }
 
-type Tab = "build" | "ground" | "infantry" | "air";
+export type Tab = "build" | "ground" | "infantry" | "air";
 /** The duel exit a pause menu is asking about. */
 type DuelAsk = "resign" | "resign-leave" | "leave";
 
@@ -173,6 +173,25 @@ const UNIT_TABS: { tab: Tab; kinds: UnitKind[] }[] = [
 const ALL_UNITS = UNIT_TABS.flatMap((t) => t.kinds);
 /** The build-bar tab a unit's button sits on. */
 const tabOf = (kind: UnitKind): Tab => UNIT_TABS.find((t) => t.kinds.includes(kind))?.tab ?? "ground";
+
+/** 2 → "2nd", 3 → "3rd", 11 → "11th". */
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
+
+/** A construction site's line in the selection panel (`s` from siteStatus). */
+export function siteNote(s: { share: number; inLine: number }): string {
+  if (s.inLine === 0) return `Building ${Math.floor(s.share * 100)}%`;
+  return `Waiting for a crew · ${s.inLine === 1 ? "next" : ordinal(s.inLine)} in line`;
+}
+
+/** The tab of the units each factory trains (the HQ's Harvesters stay on Vehicles without pulling you off Base). */
+const TRAINS: Partial<Record<BuildingKind, Tab>> = { "fab-plant": "ground", airpad: "air", "assembly-bay": "infantry" };
+/**
+ * The build-bar tab that selecting `b` opens: the units it trains, for a
+ * finished Fab Plant, Airpad or Assembly Bay; else null (leave the tab be).
+ */
+export function tabForBuilding(b: Building): Tab | null {
+  return b.site ? null : (TRAINS[b.kind] ?? null);
+}
 
 /** Counter hints for the info card, distilled from the duel matrix (tools/balance.ts). */
 const MATCHUPS: Partial<Record<UnitKind | BuildingKind, { strong: string; weak: string }>> = {
@@ -710,20 +729,21 @@ export function createHud(api: HudApi): Hud {
         // rebuilt only when the queue itself changes: HP and progress tick in
         // place below, so a tap on a queue button (cancel) isn't lost to a rebuild
         // (a construction site: rebuilt as its progress ticks over, it has no queue to tap)
-        const crew = b.site ? sitesOf(w, b.faction).indexOf(b) < w.factions[b.faction].crews : false;
-        const pct = b.site ? Math.floor(siteProgress(b) * 100) : -1;
-        key = `b${b.id}:${b.queue.map((x) => x.kind).join(",")}${b.site ? `:site${pct}:${crew}` : ""}`;
+        const site = siteStatus(w, b);
+        const pct = site ? Math.floor(site.share * 100) : -1;
+        key = `b${b.id}:${b.queue.map((x) => x.kind).join(",")}${site ? `:site${pct}:${site.inLine}` : ""}`;
         live = { hp: `${Math.ceil(b.hp)} / ${st.hp}`, head: headShare(b.queue) };
         // producers say how to set a rally point here (it used to be a chip; the row needs the room);
         // an outpost (built in a Goliath's ring) that it doesn't count as base
         const rally = isProducer(b.kind);
-        const note = b.site
-          ? crew ? `Building ${pct}%` : "Waiting for a crew"
+        const note = site
+          ? siteNote(site)
           : b.outpost
             ? "Outpost: doesn't extend build range"
             : rally && !ctrl.spectator ? "Tap the map to set a rally point" : st.role;
         html = `<img class="pi" src="${icon(b.kind, b.faction)}" alt=""/><div class="pt"><b>${st.name}${b.outpost ? ' <span class="outpost">· Outpost</span>' : ""}</b>
           <span class="hp">${Math.ceil(b.hp)} / ${st.hp}</span>
+          ${site ? `<span class="sitebar${site.inLine ? " waiting" : ""}"><span style="width:${pct}%"></span></span>` : ""}
           ${b.queue.length ? queueHtml(b.id, b.queue, b.faction) : `<span class="hint">${note}</span>`}</div>`;
       }
     } else if (ctrl.selectedUnits.size > 0) {
@@ -951,6 +971,8 @@ export function createHud(api: HudApi): Hud {
   const pings: { x: number; y: number; t: number; kind?: "hit" | "inbound" }[] = [];
   /** The anchored Goliaths selected last frame (ids), to open the Infantry tab when one turns up. */
   let lastTrainers = "";
+  /** The building selected last frame, to open its units' tab when the selection changes. */
+  let lastSelBuilding: number | null = null;
 
   // --------------------------------------------------------- top buttons ---
   const muteBtn = $<HTMLButtonElement>("#btn-mute");
@@ -1235,6 +1257,16 @@ export function createHud(api: HudApi): Hud {
         renderGrid();
       }
       lastTrainers = trainers;
+    }
+    // one of our factories selected: the units it trains (a site, or any other building: the tab stays)
+    if (ctrl.selectedBuilding !== lastSelBuilding) {
+      lastSelBuilding = ctrl.selectedBuilding;
+      const b = lastSelBuilding !== null ? w.buildings.get(lastSelBuilding) : undefined;
+      const t = b && b.faction === PLAYER && !ctrl.spectator ? tabForBuilding(b) : null;
+      if (t && t !== tab) {
+        tab = t;
+        renderGrid();
+      }
     }
 
     // building buttons: a count of the sites going up (or waiting), and the oldest one's progress

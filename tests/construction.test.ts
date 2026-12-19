@@ -17,6 +17,7 @@ import {
   hqOf,
   isComplete,
   siteProgress,
+  siteStatus,
   siteTicks,
   sitesOf,
   spawnBuilding
@@ -270,6 +271,34 @@ function siteAt(w: World, kind: BuildingKind, faction: Faction, tx: number, ty: 
   b.hp = BUILDINGS[kind].hp * ECONOMY.siteStartHp;
   return b;
 }
+
+describe("siteStatus (what the HUD shows for a site)", () => {
+  it("is null for a finished building", () => {
+    const w = createSkirmishWorld();
+    expect(siteStatus(w, hqOf(w, "blue")!)).toBeNull();
+  });
+
+  it("gives the share built, and each waiting site's place in line", () => {
+    const w = createSkirmishWorld();
+    w.factions.blue.scrap = 5000;
+    const first = place(w, "fab-plant");
+    const second = place(w, "turret");
+    const third = place(w, "turret");
+    run(w, 20);
+    expect(siteStatus(w, first)).toEqual({ share: siteProgress(first), inLine: 0 });
+    expect(siteStatus(w, first)!.share).toBeGreaterThan(0);
+    expect(siteStatus(w, second)).toEqual({ share: 0, inLine: 1 });
+    expect(siteStatus(w, third)).toEqual({ share: 0, inLine: 2 });
+  });
+
+  it("counts every crew: with two, the second site is worked too", () => {
+    const w = createSkirmishWorld();
+    w.factions.blue.crews = 2;
+    place(w, "fab-plant");
+    const second = place(w, "turret");
+    expect(siteStatus(w, second)!.inLine).toBe(0);
+  });
+});
 
 describe("a site does nothing a finished building does", () => {
   it("a turret site doesn't fire", () => {

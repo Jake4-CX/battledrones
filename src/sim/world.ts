@@ -479,6 +479,17 @@ export function sitesOf(w: World, faction: Faction): Building[] {
   return out.sort((a, b) => a.id - b.id);
 }
 
+/**
+ * What the HUD shows for a construction site: how far it has gone up (0..1)
+ * and its place in line, 0 when a crew is on it, else 1 for next up and so
+ * on. Null for a finished building.
+ */
+export function siteStatus(w: World, b: Building): { share: number; inLine: number } | null {
+  if (!b.site) return null;
+  const i = sitesOf(w, b.faction).indexOf(b);
+  return { share: siteProgress(b), inLine: Math.max(0, i - w.factions[b.faction].crews + 1) };
+}
+
 /** The most HP a building can have now: full when finished, else what its progress has raised. */
 export function buildingMaxHp(b: Building): number {
   const full = BUILDINGS[b.kind].hp;

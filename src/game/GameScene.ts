@@ -8,7 +8,7 @@ import { createMapWorld, mapById } from "../sim/maps";
 import { OPENERS, OPENER_IDS, allowedOpener, applyOpener, openerBlocked, pickAiOpener, type OpenerId } from "../sim/openers";
 import { step } from "../sim/sim";
 import type { Building, Command, Faction, FxEvent, PerSide, Unit, World } from "../sim/types";
-import { buildingCenter, domainOf, hqOf } from "../sim/world";
+import { buildingCenter, domainOf, hqOf, siteStatus } from "../sim/world";
 import { sfx } from "./audio";
 import { Controller, ENEMY, PLAYER, type TapHit } from "./controller";
 import { applyOpenersCanonical, composeTick } from "./local-side";
@@ -1454,6 +1454,17 @@ export class GameScene {
       if (ratio !== null && (ratio < 1 || this.ctrl.selectedBuilding === b.id)) {
         const s = rig.project(p.x, p.y, p.top + 0.1);
         if (!s.behind) this.juice.healthBar(ctx, b.id, s.x - bw / 2, s.y - 11, bw, ratio, b.faction === PLAYER, 5);
+      }
+      // build progress under our construction sites (an empty, faded bar while one waits for a crew)
+      const site = b.faction === PLAYER ? siteStatus(w, b) : null;
+      if (site) {
+        const s = rig.project(p.x, b.ty + size, p.h - 0.4);
+        if (!s.behind) {
+          const alpha = ctx.globalAlpha;
+          if (site.inLine) ctx.globalAlpha = alpha * 0.5;
+          this.juice.meter(ctx, s.x - bw / 2, s.y - 8, bw, 4, site.share, METER[b.faction]);
+          ctx.globalAlpha = alpha;
+        }
       }
       // production progress under our factories (and under an enemy Gantry: its Goliath is public)
       const head = b.queue[0];

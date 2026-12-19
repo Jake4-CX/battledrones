@@ -107,7 +107,9 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
 - **Place it, watch it go up** (CONSTRUCTION.md): tap a building, put it
   down, and a construction site appears there at once: a blue blueprint
   while it waits, then the building filling in from the ground up behind a
-  scaffold. Plot several; they build one at a time in the order placed. A
+  scaffold, with a progress bar under it. Plot several; they build one at a
+  time in the order placed. Select a factory and the build bar turns to the
+  units it trains. A
   site can be attacked while it goes up (its HP grows as it builds), and
   cancelling one refunds it in full before work starts, half after.
 - **Robot infantry**: every side starts with a Trooper Squad beside its HQ,

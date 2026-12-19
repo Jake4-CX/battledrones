@@ -16,6 +16,14 @@ Differences from the design below, decided while building it:
   pair with builds after it.
 - The site look is a clipping plane on the site's own copy of the model
   materials (`src/game/render/site.ts`).
+- The progress bar sits along the site's front edge, where a factory's
+  production bar goes (the health bar still shows above it when damaged or
+  selected); a site waiting for a crew shows it empty and faded. Selected,
+  a site's panel has the same bar and says "Building 42%" or "Waiting for a
+  crew · next in line" (2nd, 3rd...).
+- Selecting a finished Fab Plant, Airpad or Assembly Bay opens the
+  Vehicles, Aircraft or Infantry tab (as an anchored Goliath already
+  opened Infantry); a site or any other building leaves the tab alone.
 
 ## Intent
 
