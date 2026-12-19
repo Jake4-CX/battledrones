@@ -257,7 +257,7 @@ function patch(f: { bits: Uint8Array; nbits: number }, at: number, width: number
 }
 
 describe("the lobby frame", () => {
-  it("round-trips every field, within 157 bits", () => {
+  it("round-trips every field, within 161 bits", () => {
     const r = rng(99);
     let longest = 0;
     for (let i = 0; i < 5000; i++) {
@@ -292,7 +292,9 @@ describe("the lobby frame", () => {
     for (const code of [6, 7, 13, 14, 15]) bad(patch(ok, MAP_AT, 4, code));
     for (const code of [0, 5]) expect(readLobbyFrame(patch(ok, MAP_AT, 4, code).bits, ok.nbits).config!.mapId).toBe(DUEL_MAPS[code]!.id);
     // delay codes 6 and 7 are D = 9 and 10
-    const DELAY_AT = MAP_AT + 4 + 12;
+    const DELAY_AT = MAP_AT + 4 + 16;
+    // the sixteenth mutator bit names none
+    bad(patch(ok, DELAY_AT - 1, 1, 1));
     for (const code of [6, 7]) bad(patch(ok, DELAY_AT, 3, code));
     expect(readLobbyFrame(patch(ok, DELAY_AT, 3, 5).bits, ok.nbits).config!.delay).toBe(8);
     // a guest with a config, and GO without a pick
@@ -307,12 +309,14 @@ describe("the lobby frame", () => {
   });
 
   it("has room for every map and mutator, and its rules are the spec's", () => {
-    // (a ninth built-in map, a ninth biome or a thirteenth mutator needs a wider field, and a new LOBBY_PROTO)
+    // (a ninth built-in map, a ninth biome or a seventeenth mutator needs a wider field, and a new LOBBY_PROTO)
     expect(DUEL_MAPS.length).toBeLessThanOrEqual(8);
     // (a four-player map is no duel: no frame names it)
     for (const m of MAPS.filter((d) => d.players === 4)) expect(DUEL_MAPS).not.toContain(m);
     expect(BIOMES.length).toBeLessThanOrEqual(8);
-    expect(MUTATOR_IDS.length).toBeLessThanOrEqual(12);
+    expect(MUTATOR_IDS).toHaveLength(15);
+    expect(MUTATOR_IDS.length).toBeLessThanOrEqual(16);
+    expect([LOBBY_PROTO, LOBBY_FRAME_MAX]).toEqual([2, 161]);
     for (const m of DUEL_MAPS) expect(() => writeLobbyFrame({ ...randomFrame(rng(1)), role: "host", config: { mapId: m.id, mutators: [...MUTATOR_IDS], delay: 3, hostSide: "blue", fast: true } })).not.toThrow();
     // D = clamp(ceil((rtt / 2 + P + 50 ms) / 100 ms), 3, 8), P the starting mode's packet period on the plan
     expect([packetMs("high", "fast"), packetMs("high", "robust"), packetMs("low", "fast"), packetMs("low", "robust")]).toEqual([100, 200, 200, 400]);

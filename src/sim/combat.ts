@@ -1,5 +1,6 @@
 import { BUILDINGS, COMBAT, DAMAGE_VS, GOLIATH, INFANTRY, OBJECTIVES, TICK_RATE, UNITS, shotDamage, type ArmedStats } from "./balance";
 import { GOLIATH_WEAPONS, canWalk, goliathReachAt, hasGoliath, repairUrgency, unplant, weaponReady } from "./goliath";
+import { ceasefireLeft } from "./ceasefire";
 import { payBounty } from "./economy";
 import { dropLifts } from "./lift";
 import { concealedFrom, isInfantry, squadFirepower } from "./infantry";
@@ -160,6 +161,7 @@ function applyDamage(
   attackerId: number,
   incidents: Incident[]
 ): void {
+  if (ceasefireLeft(w) > 0) return; // (whatever it comes from: a Mastodon's tracks, say)
   const u = w.units.get(id);
   if (u) {
     u.hp -= damage / toughness(w, u.faction, u.kind);
@@ -376,6 +378,7 @@ function tickHealer(w: World, u: Unit, engaged: Set<number>): void {
 export function tickCombat(w: World): Set<number> {
   const engaged = new Set<number>();
   const incidents: Incident[] = [];
+  const peace = ceasefireLeft(w) > 0;
 
   // Menders on the field this tick (rarely more than a handful): auto-targeting switches to one in range
   const healers: Unit[] = [];
@@ -392,12 +395,17 @@ export function tickCombat(w: World): Set<number> {
     // (veterans patch themselves up; a Goliath only takes a Mender's repair)
     if (u.rank >= 3 && !u.goliath && u.hp < stats.hp && w.tick % TICK_RATE === 0)
       u.hp = Math.min(stats.hp, u.hp + stats.hp * COMBAT.eliteRegen);
-    if (u.goliath) {
-      if (goliathWeapons(w, u, healers, incidents)) engaged.add(u.id);
-      continue;
-    }
     if (stats.heal) {
       tickHealer(w, u, engaged);
+      continue;
+    }
+    // (a ceasefire: nobody takes aim. An attack order stands, and goes in when it's over)
+    if (peace) {
+      u.autoTargetId = null;
+      continue;
+    }
+    if (u.goliath) {
+      if (goliathWeapons(w, u, healers, incidents)) engaged.add(u.id);
       continue;
     }
     if (stats.targets === "none") continue;
@@ -452,7 +460,7 @@ export function tickCombat(w: World): Set<number> {
 
   for (const b of w.buildings.values()) {
     if (b.cooldown > 0) b.cooldown--;
-    if (isStunned(w, b.id) || b.site) continue; // EMP'd: guns offline (a site has none fitted yet)
+    if (peace || isStunned(w, b.id) || b.site) continue; // EMP'd: guns offline (a site has none fitted yet)
     const stats = BUILDINGS[b.kind];
     if (stats.targets === "none") continue;
     const c = buildingCenter(b);

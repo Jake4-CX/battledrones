@@ -37,6 +37,7 @@ import { Fx } from "./render/fx";
 import { CombatJuice } from "./render/juice-view";
 import { WreckRenderer } from "./render/wrecks";
 import { PowerRenderer } from "./render/powers";
+import { BorderView } from "./render/border";
 import { ObjectiveRenderer } from "./render/objectives";
 import { createHud, type DuelHud, type EndOpts, type Hud, trackName } from "../ui/hud";
 import { PlacementView } from "./placement-view";
@@ -198,6 +199,8 @@ export class GameScene {
   private powerUi?: PowerPanel;
   /** Map objectives: Uplinks and supply crates (world view + the top-bar pill). */
   private objFx!: ObjectiveRenderer;
+  /** The ceasefire line and its warnings. */
+  private border!: BorderView;
   private objPill: ObjectivePill | null = null;
   private gest!: GestureRecognizer;
   private boxRect: { x0: number; y0: number; x1: number; y1: number } | null = null;
@@ -394,6 +397,7 @@ export class GameScene {
       },
       ping: (x, y) => this.hud.ping(x, y)
     });
+    this.border = new BorderView(this.world);
     this.objFx = new ObjectiveRenderer(v, this.world, this.fx, {
       player: PLAYER,
       spectator: gameMode.spectator,
@@ -459,7 +463,10 @@ export class GameScene {
       targetChip: () => this.powerUi?.chip() ?? null,
       ghostHidden: () => !!this.ctrl.placing && !this.place.ghostShown,
       calldowns: () => this.powerFx.rings(),
-      minimapOverlay: (ctx, k) => this.objFx.minimap(ctx, k),
+      minimapOverlay: (ctx, k) => {
+        this.border.minimap(ctx, k);
+        this.objFx.minimap(ctx, k);
+      },
       strategies: interactive
         ? null
         : feed
@@ -877,6 +884,7 @@ export class GameScene {
     v.particles.update(delta * slow);
     this.juice.update(fxDt);
     this.place.update(delta);
+    this.border.draw(v.ground, fxDt);
     this.drawWorldMarks();
     if (render) {
       v.ground.flush();
@@ -1115,6 +1123,7 @@ export class GameScene {
       this.powerFx.onFx(ev);
       this.objFx.onFx(ev);
     }
+    this.border.tick();
     this.juice.events(this.world.fx);
     this.mood.events(this.world.fx, this.simSeconds);
     this.radio.events(this.world.fx, this.simSeconds);

@@ -39,10 +39,10 @@
  *   ping 8 (link clock at the start of the packet carrying it, 10 ms units, mod 256)
  *   echo 8 (the newest peer ping heard)  hold 7 (10 ms units from hearing it to this packet's start; 127: too old, or none)
  *   hasConfig 1 (host only), then: map 4 (0–5: MAPS index; 8–12: random map of BIOMES[map − 8], then seed 32)
- *     mutators 12 (MUTATOR_IDS order, first mutator first)  delay 3 (D − 3)  hostSide 1 (0: the host plays blue)  fast 1
+ *     mutators 16 (MUTATOR_IDS order, first mutator first)  delay 3 (D − 3)  hostSide 1 (0: the host plays blue)  fast 1
  *   confHash 16 (0: none yet)  pick 2 (OPENER_IDS index; 3: none)  picked 1  go 1, then theirs 2 (the peer's pick as held here)
  *
- * The longest frame (a random map and GO) is 157 bits.
+ * The longest frame (a random map and GO) is 161 bits.
  *
  * Where the spec is silent:
  *  - a nonce is drawn at construction, at reset() (the retry tap), and when
@@ -139,7 +139,7 @@
  *    ROBUST_WAIT_FRAMES now waits out);
  *
  * Deviation: `hold` is 7 bits (127: too old), not 5 (31), so the longest
- * frame is 157 bits rather than 155 (the low plan carries 186). The frame for
+ * frame was 157 bits rather than 155 (161 since the mutators take 16 bits, not 12; the low plan carries 186). The frame for
  * a packet is built at the slot before it, so the newest ping a phone holds
  * is from one own period plus up to one peer period before the start: 200–400
  * ms in the high plan's robust mode, 400–800 ms in the low plan's, plus a
@@ -163,9 +163,9 @@ import type { Faction, World } from "../sim/types";
 import { BitReader, BitWriter, CodecError } from "./codec";
 
 /** The lobby protocol's version: bumped with any change to the frame or the rules, so the lobby can say which phone is older. */
-export const LOBBY_PROTO = 1;
+export const LOBBY_PROTO = 2;
 /** The longest lobby frame (a random map, and GO). */
-export const LOBBY_FRAME_MAX = 157;
+export const LOBBY_FRAME_MAX = 161;
 /** Round trips kept; D comes from their median. */
 export const RTT_KEPT = 5;
 /** Round trips the host waits for before it offers a config. */
@@ -231,7 +231,7 @@ const PERIOD_GUESS_MS = 200;
 const SLOTS_KEPT = 6;
 /** Map codes 8… are random maps, BIOMES order. */
 const MAP_RANDOM = 8;
-const MUTATOR_BITS = 12;
+const MUTATOR_BITS = 16;
 /** type, role, proto and build: the part every protocol version shares. */
 const HEADER_BITS = 2 + 1 + 4 + 16;
 /**

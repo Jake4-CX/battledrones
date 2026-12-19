@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { ECONOMY } from "../../sim/balance";
 import { Vis } from "../../sim/fog";
+import { rulesOf } from "../../sim/rules";
 import { Terrain, type Biome, type Faction, type World } from "../../sim/types";
 import { Canopy } from "./canopy";
 import { canopyMat, fogged, fowUniforms, modelMat } from "./materials";
@@ -966,7 +967,7 @@ export class Terrain3D {
     const w = this.world;
     for (const p of this.piles) {
       const i = p.tile;
-      const full = p.crystal ? ECONOMY.crystalPerTile : ECONOMY.scrapPerTile;
+      const full = (p.crystal ? ECONOMY.crystalPerTile : ECONOMY.scrapPerTile) * rulesOf(w).fieldMult;
       const ratio = w.scrap[i]! / full;
       if (Math.abs(ratio - p.lastRatio) > 0.02 || (ratio === 0 && p.lastRatio !== 0)) {
         p.lastRatio = ratio;

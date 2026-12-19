@@ -1,5 +1,6 @@
 import { POWERS, TICK_RATE, UNITS } from "./balance";
 import { hasGoliath } from "./goliath";
+import { ceasefireLeft } from "./ceasefire";
 import { areaBlast, strikeDamage } from "./combat";
 import { isExplored, isVisible } from "./fog";
 import { worldRandom } from "./rand";
@@ -106,6 +107,7 @@ const clock = (t: number) => {
 export function powerBlocker(w: World, faction: Faction, power: PowerKind): string | null {
   if (w.winner) return "The battle is over";
   if (rulesOf(w).noCalldowns) return "No calldowns in this match";
+  if (ceasefireLeft(w) > 0) return "Locked: ceasefire";
   if (!hqOf(w, faction) && !hasGoliath(w, faction)) return "Calldowns need an HQ or a Goliath";
   if (power === "droppod" && podCrew(w, faction).length === 0) return "Drop Pod is disabled in this match";
   const st = powerStatus(w, faction, power);

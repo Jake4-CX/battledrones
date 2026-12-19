@@ -1,3 +1,4 @@
+import { openTo } from "./ceasefire";
 import { INFANTRY, TICK_RATE, UNITS } from "./balance";
 import { isInfantry, isTransport } from "./infantry";
 import { moveUnitToward } from "./movement";
@@ -74,10 +75,10 @@ const standable = (w: World, tx: number, ty: number): boolean => passable(w, tx,
 /** Can a squad stand on tile (fx, fy) of a side's frame? (Off the map: no.) */
 type StandOk = (fx: number, fy: number) => boolean;
 
-function standOk(w: World, fr: SideFrame): StandOk {
+function standOk(w: World, fr: SideFrame, faction: Faction): StandOk {
   return (fx, fy) => {
     const [tx, ty] = fr.tile(fx, fy, 1);
-    return inBounds(w, tx, ty) && standable(w, tx, ty);
+    return inBounds(w, tx, ty) && standable(w, tx, ty) && openTo(w, faction, tx, ty); // (nor over the ceasefire line)
   };
 }
 
@@ -173,7 +174,7 @@ function nearestClear(ok: StandOk, p: { x: number; y: number }, span: number, ma
  */
 export function dropPoint(w: World, faction: Faction, x: number, y: number): { x: number; y: number } | null {
   const fr = sideFrame(w, faction);
-  const ok = standOk(w, fr);
+  const ok = standOk(w, fr, faction);
   const p = fr.toFrame({ x, y });
   if (isClear(ok, p.x, p.y)) return { x, y };
   const R = INFANTRY.dropSearch;
@@ -197,7 +198,7 @@ const SEAT_RINGS = [0.45, 0.9, 1.35];
 function seatSpots(w: World, faction: Faction, x: number, y: number, ps: readonly Unit[]): { x: number; y: number }[] {
   if (ps.length <= 1) return ps.map(() => ({ x, y }));
   const fr = sideFrame(w, faction);
-  const ok = standOk(w, fr);
+  const ok = standOk(w, fr, faction);
   const p = fr.toFrame({ x, y });
   const out: { x: number; y: number }[] = [];
   ps.forEach((u, i) => {
@@ -248,7 +249,7 @@ function disembarkAll(w: World, c: Unit, x: number, y: number, bailout: boolean)
 export function canBailOut(w: World, c: Unit): boolean {
   const fr = sideFrame(w, c.faction);
   const p = fr.toFrame(c);
-  return standOk(w, fr)(Math.floor(p.x), Math.floor(p.y));
+  return standOk(w, fr, c.faction)(Math.floor(p.x), Math.floor(p.y));
 }
 
 /**
@@ -259,7 +260,7 @@ export function canBailOut(w: World, c: Unit): boolean {
 export function bailOut(w: World, c: Unit): number[] {
   // (where it fell, nudged clear of the water's edge: in the side's frame, like a drop)
   const fr = sideFrame(w, c.faction);
-  const at = nearestClear(standOk(w, fr), fr.toFrame(c), 1, 1.5);
+  const at = nearestClear(standOk(w, fr, c.faction), fr.toFrame(c), 1, 1.5);
   const p = at ? fr.toWorld(at) : { x: c.x, y: c.y };
   return disembarkAll(w, c, p.x, p.y, true);
 }

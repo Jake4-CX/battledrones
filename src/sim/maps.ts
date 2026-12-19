@@ -12,7 +12,7 @@ import { nomadStart } from "./goliath";
 import { armadaStart } from "./lift";
 import { hypot } from "./fmath";
 import { isRandomMapId, randomMapDef } from "./mapgen";
-import { FACTIONS, QUARTER, turnPoint, turnTile } from "./sides";
+import { FACTIONS, QUARTER, perSide, turnPoint, turnTile } from "./sides";
 
 /**
  * Skirmish maps, in map-picker order (the classic Proving Grounds first, to
@@ -628,7 +628,9 @@ export function createMapWorld(id: string, opts: MatchOptions = {}): World {
   });
   const mutators = (opts.mutators ?? []).filter((m) => !mapBansMutator(def, m));
   if (mutators.length) applyMutators(w, mutators);
+  fillFields(w);
   const skirmish = !opts.survival && !opts.op;
+  if (rulesOf(w).ceasefire) w.rules!.homes = { blue: [hx + hs / 2, hy + hs / 2], red: [rx + hs / 2, ry + hs / 2] };
   if (skirmish) applyMapRules(w, def);
   if (rulesOf(w).islands) {
     // home land outlives the HQ (it falls, or Nomads never builds one): world.ts onHomeLand
@@ -697,6 +699,12 @@ function setupFourCorners(w: World, def: MapDef, opts: MatchOptions): World {
   });
   const mutators = (opts.mutators ?? []).filter((m) => !mapBansMutator(def, m));
   if (mutators.length) applyMutators(w, mutators);
+  fillFields(w);
+  if (rulesOf(w).ceasefire)
+    w.rules!.homes = perSide((f) => {
+      const p = turned(f, hx + hs / 2, hy + hs / 2);
+      return [p.x, p.y];
+    });
   applyMapRules(w, def);
   if (rulesOf(w).nomads) nomadStart(w);
   const armada = !!rulesOf(w).armada;
@@ -724,6 +732,12 @@ function applyMapRules(w: World, def: MapDef): void {
   if (def.hqTrickle !== undefined) r.hqTrickle = def.hqTrickle;
   if (def.lifeline && !bannedBy(w, "condor")) r.lifeline = true;
   if (def.islands) r.islands = true;
+}
+
+/** Rich and Ludicrous Fields: every tile that holds anything holds that many times as much. */
+function fillFields(w: World): void {
+  const k = rulesOf(w).fieldMult;
+  if (k !== 1) for (let i = 0; i < w.scrap.length; i++) w.scrap[i] = w.scrap[i]! * k;
 }
 
 /** A clearing this small (tiles) that only woods shut in fills with trees. */

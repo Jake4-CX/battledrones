@@ -1,4 +1,5 @@
 import { GOLIATH, TERRAIN, TICK_RATE, UNITS } from "./balance";
+import { FLY_SLACK, beyondLine, ceasefireLeft, openTo } from "./ceasefire";
 import { strikeDamage } from "./combat";
 import { isTransport } from "./infantry";
 import { isStunned } from "./powers";
@@ -99,14 +100,14 @@ function release(w: World, g: Unit): void {
  * Null when there is none.
  */
 export function setDownPoint(w: World, g: Unit, x: number, y: number): { x: number; y: number } | null {
-  const ok = (tx: number, ty: number) => passable(w, tx, ty, "ground");
+  const ok = (tx: number, ty: number) => passable(w, tx, ty, "ground") && openTo(w, g.faction, tx, ty);
   // (the tile under the point in the side's frame: on a tile edge, red's is blue's mirror)
   const fr = sideFrame(w, g.faction);
   const p = fr.toFrame({ x, y });
   const at = fr.tile(Math.floor(p.x), Math.floor(p.y), 1);
   if (ok(...at)) return { x, y };
   const trees = inBounds(w, at[0], at[1]) && terrainAt(w, at[0], at[1]) === Terrain.Forest;
-  const reach = trees ? GOLIATH.lift.woodsSlide : GOLIATH.lift.setDownSearch;
+  const reach = trees || ceasefireLeft(w) > 0 ? GOLIATH.lift.woodsSlide : GOLIATH.lift.setDownSearch;
   const R = Math.ceil(reach);
   let best: { x: number; y: number } | null = null;
   let bestD = Infinity;
@@ -283,9 +284,17 @@ export function tickLift(w: World): void {
     } else if (lift.dest) {
       const d = lift.dest;
       face(g, d.x, d.y);
-      if (flyToward(g, d.x, d.y, liftStep)) {
+      const from = { x: g.x, y: g.y };
+      let there = flyToward(g, d.x, d.y, liftStep);
+      if (beyondLine(w, g.faction, g.x, g.y) > FLY_SLACK) {
+        // the ceasefire line: this is as far as it goes (the Condors either side may hang over it)
+        g.x = from.x;
+        g.y = from.y;
+        there = true;
+      }
+      if (there) {
         if (lift.setDown) {
-          const at = setDownPoint(w, g, d.x, d.y);
+          const at = setDownPoint(w, g, g.x, g.y);
           if (at && hypot(at.x - g.x, at.y - g.y) > 1e-6) {
             lift.dest = at; // (over water or a building: drift to the nearest ground first)
           } else if (at) {

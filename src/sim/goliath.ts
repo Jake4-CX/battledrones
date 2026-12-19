@@ -1,6 +1,7 @@
 import { BUILDINGS, GOLIATH, TERRAIN, TICK_RATE, UNITS } from "./balance";
 import { blocksObjective } from "./objectives";
 import { isStunned } from "./powers";
+import { ceasefireLeft } from "./ceasefire";
 import { applySpawnRank, goliathBase, rulesOf } from "./rules";
 import type { Command, Faction, GoliathMode, GoliathWeapon, Unit, UnitKind, World } from "./types";
 import { buildingCenter, hqOf, inBounds, removeBuilding, sideFrame, spawnUnit, terrainAt } from "./world";
@@ -353,7 +354,7 @@ export function nomadStart(w: World): void {
  * presentation's canned meeting). A side beaten this same tick stays beaten.
  */
 export function tickLove(w: World): void {
-  if (!rulesOf(w).robotLove || w.winner) return;
+  if (!rulesOf(w).robotLove || w.winner || ceasefireLeft(w) > 0) return;
   let best: { a: Unit; b: Unit; d: number } | null = null;
   // (pairs in canonical side order: a duel's blue Goliath first, then red's)
   for (const a of w.units.values()) {

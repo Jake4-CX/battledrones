@@ -1,4 +1,5 @@
 import { BUILDINGS, TERRAIN, TICK_RATE, UNITS } from "./balance";
+import { borderMask, mayBeAt, openTo } from "./ceasefire";
 import { canWalk, goliathReachAt, isLifted } from "./goliath";
 import { crushes, isInfantry, tickCrush } from "./infantry";
 import { Terrain, type Faction, type Unit, type World } from "./types";
@@ -62,7 +63,10 @@ export function findPath(
   mc: MoveClass = "ground",
   faction?: Faction
 ): { x: number; y: number }[] | null {
-  const pass = (x: number, y: number) => passable(w, x, y, mc);
+  // (a ceasefire: only its own side of the line is open to it)
+  const border = faction ? borderMask(w) : null;
+  const bit = border ? border.bit[faction!] : 0;
+  const pass = (x: number, y: number) => passable(w, x, y, mc) && (!border || (border.mask[y * w.width + x]! & bit) !== 0);
   // scan orders run in the side's own frame (red's is blue's turned 180°, green's
   // and purple's a quarter turn), so equal-cost ties resolve as mirror images for
   // every side (see sideFrame)
@@ -83,9 +87,11 @@ export function findPath(
   // If the goal tile itself is blocked or cut off, walk to the nearest tile
   // we can reach around it (spiral search, small radius), preferring ones
   // nearer to us; nothing in reach gives up at once instead of flooding.
-  // (a vehicle sent into the middle of a wood looks farther: it drives to the trees' edge)
+  // (a vehicle sent into the middle of a wood looks farther: it drives to the trees' edge; so does
+  // anyone sent over the ceasefire line)
   if (!ok(gx, gy)) {
-    const reach = mc !== "foot" && terrainAt(w, gx, gy) === Terrain.Forest ? Math.max(w.width, w.height) : 6;
+    const over = border && !(border.mask[gy * w.width + gx]! & bit);
+    const reach = over || (mc !== "foot" && terrainAt(w, gx, gy) === Terrain.Forest) ? Math.max(w.width, w.height) : 6;
     let found: { x: number; y: number } | null = null;
     for (let r = 1; r <= reach && !found; r++) {
       let bestD = Infinity;
@@ -212,7 +218,7 @@ export function findPath(
       const diagonal = dx !== 0 && dy !== 0;
       const g = g0 + (diagonal ? 1.4142 : 1) * costs[w.terrain[nIdx]!]!;
       if (seen[nIdx] === gen && g >= gs[nIdx]!) continue;
-      if (!passable(w, nx, ny, mc)) continue;
+      if (!pass(nx, ny)) continue;
       // no diagonal corner-cutting past blocked orthogonals
       if (diagonal && (!passable(w, cx + dx, cy, mc) || !passable(w, cx, cy + dy, mc))) continue;
       seen[nIdx] = gen;
@@ -242,8 +248,11 @@ export function moveUnitToward(w: World, u: Unit, x: number, y: number): boolean
       return true;
     }
     u.facing = atan2(x - u.x, -(y - u.y));
-    u.x += ((x - u.x) / d) * speed;
-    u.y += ((y - u.y) / d) * speed;
+    const nx = u.x + ((x - u.x) / d) * speed;
+    const ny = u.y + ((y - u.y) / d) * speed;
+    if (!mayBeAt(w, u, nx, ny)) return true; // the ceasefire line: this far and no farther
+    u.x = nx;
+    u.y = ny;
     return false;
   }
 
@@ -346,7 +355,14 @@ export function tickMovement(w: World, pausedIds: Set<number>, spots: Map<number
         // artillery: back off out of minimum range instead of closing in
         const k = (minRange + 0.8) / Math.max(d, 0.01);
         moveUnitToward(w, u, p.x + (u.x - p.x) * k, p.y + (u.y - p.y) * k);
-      } else if (moveUnitToward(w, u, p.x, p.y) && d > reachFor(w, u, o.targetId)) {
+      } else if (!moveUnitToward(w, u, p.x, p.y)) {
+        continue; // (on its way)
+      } else if (!openTo(w, u.faction, p.x, p.y)) {
+        // waiting at the ceasefire line, whatever its target stands on: it has arrived (no new search
+        // every tick), and goes in when it's over
+        u.path = [];
+        u.pathGoal = { x: p.x, y: p.y };
+      } else if (d > reachFor(w, u, o.targetId)) {
         // (combat pauses it once in range.) Got as close as the ground allows and still out of
         // range of a target across the water: give it up, so the unit fights what it can reach
         const mc = moveClassOf(u.kind);
@@ -471,7 +487,7 @@ function nudge(w: World, u: Unit, dx: number, dy: number): void {
   const nx = Math.min(w.width - m, Math.max(m, u.x + dx));
   const ny = Math.min(w.height - m, Math.max(m, u.y + dy));
   const mc = moveClassOf(u.kind);
-  if (!passable(w, Math.floor(nx), Math.floor(ny), mc)) return;
+  if (!passable(w, Math.floor(nx), Math.floor(ny), mc) || !mayBeAt(w, u, nx, ny)) return;
   // never across a corner into another region (a one-tile pocket of water, an island): A* can't
   // take that step back, so the unit would be stranded
   if (mc !== "air") {

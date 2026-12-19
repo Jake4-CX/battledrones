@@ -1,3 +1,4 @@
+import { openTo } from "../ceasefire";
 import { OBJECTIVES, TICK_RATE, UNITS } from "../balance";
 import { isVisible } from "../fog";
 import { isInfantry } from "../infantry";
@@ -262,7 +263,7 @@ interface Island {
 export function planAirlift(w: World, faction: Faction, s: AiState, ctx: AirliftContext): Command[] {
   const cmds: Command[] = [];
   if (!airliftActive(w, faction, s)) return cmds;
-  const relays = islandRelays(w);
+  const relays = islandRelays(w).filter((l) => openTo(w, faction, l.x, l.y)); // (a ceasefire: those on our side of the line)
   const m = memo(s);
   const enemy: Faction = otherSide(faction); // (island maps are duels)
   const fr = sideFrame(w, faction);

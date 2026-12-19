@@ -1,4 +1,5 @@
-import { POWERS, TICK_RATE, UNITS } from "../sim/balance";
+import { CEASEFIRE, POWERS, TICK_RATE, UNITS } from "../sim/balance";
+import { ceasefireLeft } from "../sim/ceasefire";
 import { POWER_KINDS, POWER_NAMES, podCrew, targetBlocker } from "../sim/powers";
 import { rulesOf } from "../sim/rules";
 import type { PowerKind, UnitKind, World } from "../sim/types";
@@ -184,12 +185,17 @@ export function createPowerPanel(api: PowerPanelApi): PowerPanel {
     // (a sound duel: the calldowns on their way count as fired, Controller.powerStatus)
     const m = Math.floor(api.ctrl.powerMeter());
     if (meterEl.textContent !== String(m)) meterEl.textContent = String(m);
+    const peace = ceasefireLeft(w); // (all of them locked till it's over)
     for (const [p, v] of btns) {
       const st = api.ctrl.powerStatus(p);
       let k: number;
       let tag: string;
       let state: string;
-      if (st.locked > 0) {
+      if (peace > st.locked) {
+        k = 1 - peace / (CEASEFIRE.secs * TICK_RATE);
+        tag = clock(peace);
+        state = "locked";
+      } else if (st.locked > 0) {
         k = 1 - st.locked / (POWERS.hammer.unlock * TICK_RATE);
         tag = clock(st.locked);
         state = "locked";
@@ -210,7 +216,7 @@ export function createPowerPanel(api: PowerPanelApi): PowerPanel {
       for (const s of ["locked", "cool", "ready", "charging"]) v.b.classList.toggle(s, s === state);
     }
     // a power is ready: point at the buttons (once per device, when the hint queue gets to it)
-    const anyReady = () => POWER_KINDS.some((p) => p !== "hammer" && !btns.get(p)!.b.hidden && api.ctrl.powerStatus(p).ready);
+    const anyReady = () => ceasefireLeft(w) === 0 && POWER_KINDS.some((p) => p !== "hammer" && !btns.get(p)!.b.hidden && api.ctrl.powerStatus(p).ready);
     if (!hinted && anyReady())
       api.offerHint?.({
         id: "calldowns",
