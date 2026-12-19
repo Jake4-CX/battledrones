@@ -4,7 +4,7 @@ import { isTransport } from "./infantry";
 import { isStunned } from "./powers";
 import { applySpawnRank } from "./rules";
 import { wreckRestingSpot } from "./salvage";
-import type { Command, Unit, World } from "./types";
+import { Terrain, type Command, type Unit, type World } from "./types";
 import { buildingCenter, hqOf, inBounds, passable, removeBuilding, sideFrame, spawnUnit, terrainAt } from "./world";
 import { sidesOf } from "./sides";
 import { atan2, cos, hypot, sin } from "./fmath";
@@ -95,15 +95,19 @@ function release(w: World, g: Unit): void {
  * Where a Goliath set down near (x, y) by `g`'s side touches down: (x, y)
  * itself if a walker can stand there, else the centre of the nearest such
  * tile within GOLIATH.lift.setDownSearch (scanned in the side's own frame,
- * so red's choice mirrors blue's). Null when there is none.
+ * so red's choice mirrors blue's; from over a wood, as far as its edge).
+ * Null when there is none.
  */
 export function setDownPoint(w: World, g: Unit, x: number, y: number): { x: number; y: number } | null {
   const ok = (tx: number, ty: number) => passable(w, tx, ty, "ground");
   // (the tile under the point in the side's frame: on a tile edge, red's is blue's mirror)
   const fr = sideFrame(w, g.faction);
   const p = fr.toFrame({ x, y });
-  if (ok(...fr.tile(Math.floor(p.x), Math.floor(p.y), 1))) return { x, y };
-  const R = Math.ceil(GOLIATH.lift.setDownSearch);
+  const at = fr.tile(Math.floor(p.x), Math.floor(p.y), 1);
+  if (ok(...at)) return { x, y };
+  const trees = inBounds(w, at[0], at[1]) && terrainAt(w, at[0], at[1]) === Terrain.Forest;
+  const reach = trees ? GOLIATH.lift.woodsSlide : GOLIATH.lift.setDownSearch;
+  const R = Math.ceil(reach);
   let best: { x: number; y: number } | null = null;
   let bestD = Infinity;
   for (let dy = -R; dy <= R; dy++)
@@ -113,7 +117,7 @@ export function setDownPoint(w: World, g: Unit, x: number, y: number): { x: numb
       const [tx, ty] = fr.tile(fx, fy, 1);
       if (!ok(tx, ty)) continue;
       const d = hypot(fx + 0.5 - p.x, fy + 0.5 - p.y);
-      if (d > GOLIATH.lift.setDownSearch || d >= bestD - 1e-9) continue;
+      if (d > reach || d >= bestD - 1e-9) continue;
       bestD = d;
       best = fr.toWorld({ x: fx + 0.5, y: fy + 0.5 });
     }
@@ -335,10 +339,12 @@ export function dropLifts(w: World): void {
     const fr = sideFrame(w, g.faction);
     const fp = fr.toFrame(g);
     const [tx, ty] = fr.tile(Math.floor(fp.x), Math.floor(fp.y), 1);
-    let lands = inBounds(w, tx, ty) && TERRAIN[terrainAt(w, tx, ty)].ground;
-    if (lands && w.occupancy[ty * w.width + tx] !== 0) {
-      // onto a building (or a dug-in Goliath): it slides off to the nearest open ground, if there is any close
-      const spot = wreckRestingSpot(w, g.x, g.y, g.faction);
+    const trees = inBounds(w, tx, ty) && terrainAt(w, tx, ty) === Terrain.Forest;
+    let lands = trees || (inBounds(w, tx, ty) && TERRAIN[terrainAt(w, tx, ty)].ground);
+    if (trees || (lands && w.occupancy[ty * w.width + tx] !== 0)) {
+      // onto a building (or a dug-in Goliath): it slides off to the nearest open ground, if there is any close;
+      // into a wood, however big: it crashes through to the edge
+      const spot = wreckRestingSpot(w, g.x, g.y, g.faction, trees ? GOLIATH.lift.woodsSlide : undefined);
       if (spot) {
         g.x = spot.x;
         g.y = spot.y;

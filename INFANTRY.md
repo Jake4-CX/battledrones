@@ -169,8 +169,8 @@ Role: "Builds robot infantry."
 ## Infantry rules
 
 - **Terrain:** move at full speed through Woods and Rough. Shallows ×0.8.
-  Water and Rock are impassable. Woods cover is **0.5** for infantry,
-  against 0.7 for vehicles.
+  Water and Rock are impassable. Woods cover is **0.5**. (Vehicles could
+  once drive in there, slowly and with 0.7 cover; since WOODS.md they can't.)
 - **Sniper concealment:** a Sniper Team in Woods is only visible to enemies
   within 3 tiles, until 2 s after it fires.
 - **Crushing:** a Mastodon moving through a squad deals 30 HP/s to it.

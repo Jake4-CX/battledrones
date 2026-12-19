@@ -58,7 +58,7 @@ import { TRACKS } from "../sim/upgrades";
  * 3: upgrades (UPGRADES.md): research and cancelResearch.
  * 4: the Recycler (RECYCLER.md): a building and a track.
  */
-export const CODEC_VERSION = 4;
+export const CODEC_VERSION = 5;
 
 /** A split piece is at most this many bits, so any command fits in an empty turn. */
 export const C_MAX = 96;

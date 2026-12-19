@@ -197,8 +197,8 @@ export function canGetWithin(
 }
 
 /**
- * Is tile (tx, ty) on land joined to this side's HQ (by ground: bridges and
- * fords count, the sea doesn't)? Islands are not. Only an island map asks
+ * Is tile (tx, ty) on land joined to this side's HQ (bridges, fords and woods
+ * count, the sea doesn't: anywhere a squad could walk)? Islands are not. Only an island map asks
  * (Rules.islands); elsewhere, and for a side with no HQ, it is all home.
  */
 export function onHomeLand(w: World, faction: Faction, tx: number, ty: number): boolean {
@@ -208,8 +208,8 @@ export function onHomeLand(w: World, faction: Faction, tx: number, ty: number): 
   // (the HQ gone, the land it stood on still counts: Rules.homeTiles)
   const at = hq ? [hq.tx + (s >> 1), hq.ty + (s >> 1)] : w.rules.homeTiles?.[faction];
   if (!at) return true;
-  const home = regionAt(w, at[0]!, at[1]!, "ground");
-  return !home || regionAt(w, tx, ty, "ground") === home;
+  const home = regionAt(w, at[0]!, at[1]!, "foot");
+  return !home || regionAt(w, tx, ty, "foot") === home;
 }
 
 /** A terrain's speed multiplier for a (non-air) movement class. */

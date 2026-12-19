@@ -800,8 +800,12 @@ export class Controller {
         const others = [...this.selectedUnits].filter(
           (id) => !attackers.includes(id) && !drop.includes(id) && !lifting.has(id) && !this.rooted(id)
         );
-        if (others.length > 0)
-          this.enqueue({ type: "move", faction: PLAYER, unitIds: others, x: wx, y: wy });
+        // (as on a ground tap: they fight what they meet on the way, like tanks sent after a squad deep
+        // in the woods; harvesters just drive)
+        const drive = others.filter((id) => w.units.get(id)?.kind === "harvester");
+        const fight = others.filter((id) => !drive.includes(id));
+        if (drive.length > 0) this.enqueue({ type: "move", faction: PLAYER, unitIds: drive, x: wx, y: wy });
+        if (fight.length > 0) this.enqueue({ type: this.forceMove ? "move" : "attackMove", faction: PLAYER, unitIds: fight, x: wx, y: wy });
         this.lastFeedback = { kind: drop.length > 0 ? "drop" : "attack", x: wx, y: wy };
         return;
       }

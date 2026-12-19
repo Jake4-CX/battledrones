@@ -5,7 +5,7 @@ import { planResearch } from "../src/sim/ai/research";
 import { TICK_RATE } from "../src/sim/balance";
 import { createMapWorld } from "../src/sim/maps";
 import { step } from "../src/sim/sim";
-import { hqOf, isResource, spawnBuilding } from "../src/sim/world";
+import { hqOf, isResource, removeBuilding, spawnBuilding } from "../src/sim/world";
 
 describe("when the AI wants a Recycler", () => {
   /** Blue at home on Riverlands with a Fab Plant and `have` Recyclers. */
@@ -13,6 +13,7 @@ describe("when the AI wants a Recycler", () => {
     const w = createMapWorld("riverlands", { seed: 1 });
     const hq = hqOf(w, "blue")!;
     spawnBuilding(w, "fab-plant", "blue", hq.tx, hq.ty - 4);
+    const lab = spawnBuilding(w, "tech-lab", "blue", hq.tx - 3, hq.ty - 4);
     for (let i = 0; i < have; i++) spawnBuilding(w, "recycler", "blue", hq.tx + 4 + 3 * i, hq.ty - 4);
     const s = createAiState(strategy, difficulty, 1);
     wantRecycler(w, "blue", s, false); // (its first look at its field)
@@ -20,7 +21,7 @@ describe("when the AI wants a Recycler", () => {
       w.tick = secs * TICK_RATE;
       return wantRecycler(w, "blue", s, threatened);
     };
-    return { w, hq, s, at };
+    return { w, hq, s, at, lab };
   }
 
   it("one from 6:00, two from 8:00, three from 10:00, and never a fourth", () => {
@@ -43,6 +44,12 @@ describe("when the AI wants a Recycler", () => {
       return at(60);
     };
     expect([drain(0, 0.6), drain(0, 0.4), drain(1, 0.4)]).toEqual([false, true, false]);
+  });
+
+  it("not without a Tech Lab, however late it is", () => {
+    const { w, at, lab } = base();
+    removeBuilding(w, lab);
+    expect(at(1200)).toBe(false);
   });
 
   it("not while its base is under attack", () => {

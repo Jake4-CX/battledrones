@@ -99,7 +99,7 @@ Terrain matters (numbers in `TERRAIN` in `src/sim/balance.ts`):
 | Ground | ✓ | ✓ | ✓ | ✓ | Buildable |
 | Road / Bridge | ✓ fast (1.35×) | ✓ | ✓ fast (1.35×) | ✓ | Roads are buildable, bridges not |
 | Rough (mud, scree, slush, cinders) | ✓ slow (0.6×) | ✓ full speed | ✓ full speed | ✓ | |
-| Woods | ✓ slow (0.55×) | ✓ slow | ✓ full speed | ✓ | Ground units inside take 30% less damage (infantry 50%) |
+| Woods | ✗ | ✗ | ✓ full speed | ✓ | Infantry ground (WOODS.md): squads inside take half damage, Snipers hide |
 | Shallows (fords) | ✓ slow (0.5×) | ✓ | ✓ (0.8×) | ✓ | |
 | Water / lava | ✗ | ✓ | ✗ | ✓ | The Lancer's party trick |
 | Open sea (Archipelago) | ✗ | ✗ | ✗ | ✓ | Too deep and rough even for hover |
@@ -369,7 +369,7 @@ re-run with it in (see *Infantry pass* under Balance & pacing).
 | **Assembly Bay** | Builds robot infantry: Trooper Squads, Rocket Squads, Sniper Teams. 2×2. | — |
 | **Tech Lab** | Unlocks Mortar, Mastodon, Lancer, Hornet and Sniper Team. 2×2. | Fab Plant, Airpad or Assembly Bay |
 | **Depot** | Forward scrap drop-off for distant fields. 2×2. | — |
-| **Recycler** | Makes 200 scrap a minute for ever (RECYCLER.md). Three per side, lightly built, and worth 150 scrap to whoever wrecks it. 2×2. | Fab Plant, Airpad or Assembly Bay |
+| **Recycler** | Makes 200 scrap a minute for ever (RECYCLER.md). Three per side, lightly built, and worth 150 scrap to whoever wrecks it. 2×2. | Tech Lab |
 | **Turret** | Autocannon, hits ground and air. 1×1. | — |
 | **SAM Site** | Long-range anti-air missiles. 1×1. | — |
 | **Radar** | Reveals a 13-tile radius through the fog. 1×1. | — |
@@ -456,7 +456,7 @@ Condor. EMP freezes Condors and boarding squads like anything else.
 **The Goliath** (`src/sim/goliath.ts`; spec in GOLIATH.md). A giant
 walking mech that is also a base on legs. The Gantry builds one at a time
 (`GOLIATH.queueMax`) and it walks off the cradle when it is done. It moves
-like a tank (the `ground` move class: slow in mud and woods, no water or
+like a tank (the `ground` move class: slow in mud, no woods, water or
 rock) and fights with four weapon systems at once, which it loses one by
 one as it is hurt.
 
@@ -660,8 +660,13 @@ losing the building loses it, an EMP pauses it.
   bombs are simulated projectiles aimed at where the target *was* — fast
   units can dodge.
   Splash falls off from 100% to 50% at the edge.
-- **Cover.** Ground units in woods take 30% less damage; robot infantry
-  take half (`INFANTRY.woodsCover` 0.5).
+- **Cover.** Robot infantry in woods take half damage
+  (`INFANTRY.woodsCover` 0.5). No vehicle can go in there (WOODS.md): one sent
+  in stops at the edge, a Goliath dropped on the trees slides off to open
+  ground, and a wreck deep in a wood waits for a squad. A clearing under 6
+  tiles that only woods shut in fills with trees (`closePockets`), and the
+  random map generator opens ways through (`clearWays`), so nothing a vehicle
+  needs is ever cut off.
 - **Crushing.** A Mastodon that actually drove this tick deals 30 HP/s to
   every enemy squad whose centre is within its radius + 0.15 tiles,
   credited to the Mastodon (kills, XP, retaliation); a Mastodon standing still

@@ -8,7 +8,7 @@ import { applyOpener, pickAiOpener } from "../src/sim/openers";
 import { step } from "../src/sim/sim";
 import { tickFog } from "../src/sim/fog";
 import type { Faction, World } from "../src/sim/types";
-import { hqOf, spawnUnit } from "../src/sim/world";
+import { hqOf, spawnBuilding, spawnUnit } from "../src/sim/world";
 import { frameOf } from "../src/arena/frame";
 import { Arena, parseSeat } from "../src/arena/match";
 import { look, observeState, renderObservation } from "../src/arena/observe";
@@ -284,7 +284,10 @@ describe("orders", () => {
   it("a Recycler: in the briefing, placed and upgraded like the rest, its scrap in the news", () => {
     const a = industry();
     a.w.factions.blue.scrap = 3000;
-    expect(a.briefing("blue")).toMatch(/- Recycler \(500\): makes 200 scrap a minute[^\n]*3 at most[^\n]*paid 150 scrap/);
+    const hq = hqOf(a.w, "blue")!;
+    spawnBuilding(a.w, "tech-lab", "blue", hq.tx + 5, hq.ty);
+    expect(a.briefing("blue")).toMatch(/vehicles can't enter woods/i);
+    expect(a.briefing("blue")).toMatch(/- Recycler \(500, needs a Tech Lab\): makes 200 scrap a minute[^\n]*3 at most[^\n]*paid 150 scrap/);
     expect(a.orders("blue", [{ build: "recycler" }])).toMatch(/ok: placed a recycler site at \d+,\d+/);
     a.resolve();
     const r = [...a.w.buildings.values()].find((b) => b.kind === "recycler")!;

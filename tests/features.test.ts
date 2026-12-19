@@ -61,14 +61,15 @@ describe("terrain", () => {
     expect(path.filter((p) => p.y === 7.5).length).toBeGreaterThan(8);
   });
 
-  it("woods give ground units cover", () => {
+  it("woods give robot squads cover", () => {
     const hitsTaken = (t: Terrain) => {
       const w = createWorld(16, 16);
       setTerrain(w, 8, 8, t);
-      const victim = spawnUnit(w, "mastodon", "red", 8.5, 8.5);
+      const victim = spawnUnit(w, "rocket-squad", "red", 8.5, 8.5);
+      victim.hp = 1e6;
       spawnUnit(w, "stinger", "blue", 5.5, 8.5);
       runTicks(w, 5 * TICK_RATE);
-      return UNITS.mastodon.hp - victim.hp;
+      return 1e6 - victim.hp;
     };
     expect(hitsTaken(Terrain.Forest)).toBeLessThan(hitsTaken(Terrain.Ground) * 0.8);
   });
