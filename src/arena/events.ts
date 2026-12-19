@@ -12,6 +12,7 @@ import { isVisible } from "../sim/fog";
 import { CRATE_NAMES } from "../sim/objectives";
 import { POWER_NAMES } from "../sim/powers";
 import { unitSeenBy } from "../sim/infantry";
+import { shownLevel } from "../sim/upgrades";
 import type { Faction, FxEvent, UnitKind, World } from "../sim/types";
 import { enemyOf, frameOf, type Frame } from "./frame";
 
@@ -87,7 +88,7 @@ export class SideLog {
         break;
       }
       case "researched":
-        if (ev.faction === side) this.researched.push(`${ev.track} Lv ${ev.level}`);
+        if (ev.faction === side) this.researched.push(`${ev.track} Lv ${shownLevel(ev.track, ev.level)}`);
         break;
       case "built": {
         if (ev.faction !== side) break;

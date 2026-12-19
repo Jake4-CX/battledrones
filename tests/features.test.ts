@@ -76,17 +76,22 @@ describe("terrain", () => {
 });
 
 describe("tech tree and buildings", () => {
-  it("the Tech Lab needs a Fab Plant or Airpad, and gates advanced units", () => {
+  it("the Tech Lab needs HQ Lv 2 and a Fab Plant or Airpad, and gates advanced units", () => {
     const w = createWorld(24, 24);
     const hq = spawnBuilding(w, "hq", "blue", 2, 2);
     void hq;
     w.factions.blue.scrap = 5000;
+    w.factions.blue.upgrades.hq = 1;
     const labAt = { building: "tech-lab" as const, tx: 6, ty: 6 };
     step(w, [{ type: "build", faction: "blue", ...labAt }]);
     expect([...w.buildings.values()].some((b) => b.kind === "tech-lab")).toBe(false);
     const fab = spawnBuilding(w, "fab-plant", "blue", 8, 2);
     step(w, [{ type: "produce", faction: "blue", buildingId: fab.id, unit: "mastodon" }]);
     expect(fab.queue).toHaveLength(0);
+    w.factions.blue.upgrades.hq = 0;
+    step(w, [{ type: "build", faction: "blue", ...labAt }]);
+    expect([...w.buildings.values()].some((b) => b.kind === "tech-lab")).toBe(false);
+    w.factions.blue.upgrades.hq = 1;
     step(w, [{ type: "build", faction: "blue", ...labAt }]);
     expect([...w.buildings.values()].find((b) => b.kind === "tech-lab")?.site).toBeDefined();
     spawnBuilding(w, "tech-lab", "blue", 12, 2);

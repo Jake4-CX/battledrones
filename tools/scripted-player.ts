@@ -4,13 +4,14 @@
 // base, never a calldown, an Uplink or a crate, and an all-in push once the
 // army is big enough (and late enough). Sees only what blue has seen.
 import { createAiState, tickAi, type Difficulty, type StrategyName } from "../src/sim/ai/commander";
-import { BUILDINGS, TICK_RATE, UNITS } from "../src/sim/balance";
+import { BUILDINGS, HQ_LEVELS, TICK_RATE, UNITS } from "../src/sim/balance";
 import { canPlaceBuilding, nearestReachableResource, unitBlocker } from "../src/sim/economy";
 import { isVisible, knownBuildings } from "../src/sim/fog";
 import { createMapWorld } from "../src/sim/maps";
 import { pickAiOpener, type OpenerId } from "../src/sim/openers";
 import { step } from "../src/sim/sim";
 import type { BuildingKind, Command, Unit, UnitKind, World } from "../src/sim/types";
+import { hqGate, levelOf, researchBlocker, trackCost } from "../src/sim/upgrades";
 import { buildingCenter, dist, hqOf, sitesOf } from "../src/sim/world";
 
 export interface PlayerProfile {
@@ -79,7 +80,14 @@ export function scriptedPlayer(p: PlayerProfile): (w: World) => Command[] {
       const next = BUILD[bi];
       if (next) {
         const req = BUILDINGS[next].requires;
-        if (scrap >= BUILDINGS[next].cost && (!req || req.some((r) => myB.some((b) => b.kind === r && !b.site)))) {
+        // (a Tech Lab waits for HQ Lv 2: HQ-LEVELS.md)
+        const gate = hqGate(w, "blue", HQ_LEVELS.needs[next] ?? 1);
+        if (gate) {
+          if (!researchBlocker(w, "blue", "hq", hq)) {
+            cmds.push({ type: "research", faction: "blue", buildingId: hq.id, track: "hq" });
+            scrap -= trackCost("hq", levelOf(w, "blue", "hq") + 1);
+          }
+        } else if (scrap >= BUILDINGS[next].cost && (!req || req.some((r) => myB.some((b) => b.kind === r && !b.site)))) {
           const at = place(next);
           if (at) {
             cmds.push({ type: "build", faction: "blue", building: next, ...at });

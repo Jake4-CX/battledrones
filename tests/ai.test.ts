@@ -597,11 +597,11 @@ describe("AI commander: construction sites", () => {
   it("places at most crews sites at a time and finishes them", () => {
     const w = createMapWorld("riverlands");
     const ai = { blue: createAiState("balanced", "normal", 1), red: createAiState("rush", "normal", 2) };
-    let most = 0;
+    let most = 0; // (one at a time until its HQ goes up a level)
     for (let i = 0; i < 180 * TICK_RATE && !w.winner; i++) {
       step(w, [...tickAi(w, "blue", ai.blue), ...tickAi(w, "red", ai.red)]);
       for (const f of ["blue", "red"] as const) {
-        most = Math.max(most, sitesOf(w, f).length);
+        if (w.factions[f].crews === 1) most = Math.max(most, sitesOf(w, f).length);
         expect(sitesOf(w, f).length, `${f} at tick ${w.tick}`).toBeLessThanOrEqual(w.factions[f].crews);
       }
     }

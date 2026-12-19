@@ -1,5 +1,5 @@
 import { ceasefirePill } from "../game/render/border";
-import { BUILDINGS, ECONOMY, GOLIATH, INFANTRY as INF, LIFELINE, OBJECTIVES, POWERS, RECYCLER, TICK_RATE, UNITS, UPGRADES } from "../sim/balance";
+import { BUILDINGS, ECONOMY, GOLIATH, HQ_LEVELS, INFANTRY as INF, LIFELINE, OBJECTIVES, POWERS, RECYCLER, TICK_RATE, UNITS, UPGRADES } from "../sim/balance";
 import { buildingBlocker, queuesOf, recyclerRate, sellValue, unitBlocker } from "../sim/economy";
 import { isStunned } from "../sim/powers";
 import { Vis } from "../sim/fog";
@@ -8,7 +8,7 @@ import { isTransport, squadAlive, squadSize, unitSeenBy } from "../sim/infantry"
 import { liftedBy } from "../sim/lift";
 import { goliathBase } from "../sim/rules";
 import type { BuildingKind, Faction, GoliathWeapon, PerSide, QueueItem, Track, Unit, UnitKind, World } from "../sim/types";
-import { TRACKS, levelOf, maxLevel, pickResearchSite, researchPaused, researchShare, researchedAt, researching, trackBlocker, trackCost, trackOf } from "../sim/upgrades";
+import { TRACKS, hqGate, levelOf, maxLevel, pickResearchSite, researchPaused, researchShare, researchedAt, researching, shownLevel, trackBlocker, trackCost, trackOf } from "../sim/upgrades";
 import { hasBuilding, siteProgress, siteStatus, sitesOf } from "../sim/world";
 import { sfx } from "../game/audio";
 import { mapThumbUrl } from "../game/assets";
@@ -179,7 +179,24 @@ export function siteNote(s: { share: number; inLine: number }): string {
 
 /** What a track is called (the units' and defences' own names). */
 export const trackName = (t: Track): string =>
-  t === "crews" ? "Construction Crews" : t in BUILDINGS ? BUILDINGS[t as BuildingKind].name : UNITS[t as UnitKind].name;
+  t in BUILDINGS ? BUILDINGS[t as BuildingKind].name : UNITS[t as UnitKind].name;
+
+/** What reaching HQ level `n` brings (HQ-LEVELS.md), in short phrases. */
+export function hqBrings(n: number): string[] {
+  const unlocked = BUILDABLE.filter((k) => HQ_LEVELS.needs[k] === n).map((k) => BUILDINGS[k].name);
+  return [
+    ...unlocked.map((name) => `the ${name}`),
+    `Lv ${n} upgrades`,
+    `${n} buildings going up at once`,
+    `every building ${Math.round(HQ_LEVELS.tough * (n - 1) * 100)}% tougher`
+  ];
+}
+
+/** "Stinger Lv 2 researched", or an HQ level and what it unlocked. */
+export function researchedNote(track: Track, level: number): string {
+  const n = shownLevel(track, level);
+  return track === "hq" ? `HQ Lv ${n}: ${hqBrings(n).slice(0, 2).join(" and ")} unlocked` : `Research complete: ${trackName(track)} Lv ${n}`;
+}
 
 /**
  * What an upgrade button shows for `f`'s `track`: its level, the next one
@@ -195,14 +212,17 @@ export function upgradeButton(
   let why = trackBlocker(w, f, track);
   if (!why && view.researching(track)) why = "Already researching";
   if (!why && !pickResearchSite(w, f, track, null, (id) => view.busy(id))) why = "Busy";
-  return { level, next, cost: next && trackCost(track, next), why, share: going ? researchShare(going) : null };
+  return {
+    level: shownLevel(track, level), next: next && shownLevel(track, next), cost: next && trackCost(track, next), why,
+    share: going ? researchShare(going) : null
+  };
 }
 
 /** What each level of `track` gives, for the info card. */
 function perk(t: Track): string {
   const pct = (x: number) => `+${Math.round(x * 100)}%`;
   const U = UPGRADES;
-  if (t === "crews") return "one more building goes up at a time";
+  if (t === "hq") return `one more building at a time, every building ${pct(HQ_LEVELS.tough)} toughness`;
   const tough = `${pct(U.tough)} toughness`;
   if (t === "harvester") return `${pct(U.carry)} load, ${pct(U.mine)} mining speed, ${tough}`;
   if (t === "mender") return `${pct(U.repair)} repair speed, ${tough}`;
@@ -536,9 +556,8 @@ export function createHud(api: HudApi): Hud {
 
   // upgrades: "Lv 1 → 2" over the icon, and the price (or why not) under it
   for (const track of TRACKS) {
-    const kind = track === "crews" ? "hq" : track;
-    const name = track === "crews" ? "Crews" : SHORT[track] ?? trackName(track);
-    const b = makeButton(`r:${track}`, kind, trackCost(track, 1), name, () => {
+    const name = SHORT[track] ?? trackName(track);
+    const b = makeButton(`r:${track}`, track, trackCost(track, 1), name, () => {
       const view = api.ctrl.view();
       const s = upgradeButton(w, PLAYER, track, view);
       if (s.why) return toast(s.why === "Busy" ? `Every ${BUILDINGS[researchedAt(track)].name} is busy researching` : s.why);
@@ -548,9 +567,9 @@ export function createHud(api: HudApi): Hud {
       }
       const at = pickResearchSite(w, PLAYER, track, api.ctrl.selectedBuilding, (id) => view.busy(id))!;
       api.ctrl.enqueue({ type: "research", faction: PLAYER, buildingId: at.id, track });
-      toast(`Researching ${trackName(track)} Lv ${s.next} at the ${BUILDINGS[at.kind].name}`);
+      toast(track === "hq" ? `Taking the HQ to Lv ${s.next}` : `Researching ${trackName(track)} Lv ${s.next} at the ${BUILDINGS[at.kind].name}`);
       sfx.play("click");
-    }, () => (track === "crews" ? showCrewsCard() : showCard(track)));
+    }, () => (track === "hq" ? showHqCard() : showCard(track)));
     b.classList.add("up");
     b.insertAdjacentHTML("beforeend", `<span class="lv"></span>`);
   }
@@ -618,9 +637,10 @@ export function createHud(api: HudApi): Hud {
       const b = BUILDINGS[kind as BuildingKind];
       // every prerequisite, ticked off as it stands (the Gantry needs all four)
       if (b.requiresAll)
-        rows.push(`<tr><td>Needs</td><td colspan="3" class="needs">${b.requiresAll
+        rows.push(`<tr><td>Needs</td><td colspan="3" class="needs">${hqNeed(kind as BuildingKind)}${b.requiresAll
           .map((k) => (hasBuilding(w, PLAYER, k) ? `<span class="have">✓ ${BUILDINGS[k].name}</span>` : `<span>${BUILDINGS[k].name}</span>`))
           .join(" ")}</td></tr>`);
+      else if (HQ_LEVELS.needs[kind as BuildingKind]) rows.push(`<tr><td>Needs</td><td colspan="3" class="needs">${hqNeed(kind as BuildingKind)}</td></tr>`);
       if (kind === "recycler") {
         rows.push(`<tr><td>Makes</td><td colspan="3">${Math.round(recyclerRate(w, PLAYER))} scrap a minute, for ever</td></tr>`);
         rows.push(`<tr><td>Limit</td><td colspan="3">${RECYCLER.max} per side · pays ${RECYCLER.bounty * b.cost} to whoever wrecks it</td></tr>`);
@@ -652,6 +672,12 @@ export function createHud(api: HudApi): Hud {
     });
   }
 
+  /** The HQ level a building waits for, ticked off once reached ("" for one without). */
+  function hqNeed(kind: BuildingKind): string {
+    const n = HQ_LEVELS.needs[kind];
+    return !n ? "" : hqGate(w, PLAYER, n) ? `<span>HQ Lv ${n}</span> ` : `<span class="have">✓ HQ Lv ${n}</span> `;
+  }
+
   /** The card's upgrade line: the level we have, and what each one gives. */
   function upgradeRow(track: Track): string {
     const s = upgradeButton(w, PLAYER, track, api.ctrl.view());
@@ -659,11 +685,15 @@ export function createHud(api: HudApi): Hud {
     return `<tr><td>Upgrade</td><td colspan="3">Lv ${s.level} · ${next}<br><small>Each level: ${perk(track)}</small></td></tr>`;
   }
 
-  function showCrewsCard(): void {
+  /** The HQ's own levels: what the next one brings, and the price. */
+  function showHqCard(): void {
+    const s = upgradeButton(w, PLAYER, "hq", api.ctrl.view());
+    const next = s.next === null ? "" : `
+      <table><tr><td>Lv ${s.next}</td><td colspan="3">Brings ${hqBrings(s.next).join(", ")}</td></tr>
+      <tr><td>Price</td><td colspan="3">${s.cost} scrap, ${HQ_LEVELS.secs[s.next - 2]} s${s.next >= UPGRADES.techLevel ? ", needs a Tech Lab" : ""}<br><small>No Harvesters are built meanwhile.</small></td></tr></table>`;
     cardEl.innerHTML = `
-      <div class="ch"><img src="${icon("hq")}" alt="" /><div><b>${trackName("crews")}</b><p>Your building sites go up ${w.factions[PLAYER].crews} at a time.</p></div>
-      <button class="x" id="card-x">✕</button></div>
-      <table>${upgradeRow("crews")}</table>`;
+      <div class="ch"><img src="${icon("hq")}" alt="" /><div><b>HQ · Lv ${s.level}</b><p>${s.next === null ? "As high as it goes." : "Level it up to unlock more."}</p></div>
+      <button class="x" id="card-x">✕</button></div>${next}`;
     cardEl.hidden = false;
     layout.refresh(true);
     cardEl.querySelector("#card-x")!.addEventListener("click", () => (cardEl.hidden = true));
@@ -845,7 +875,7 @@ export function createHud(api: HudApi): Hud {
   /** " · Lv 2" after the name of what `f` has upgraded, else nothing. */
   const lvTag = (f: Faction, kind: UnitKind | BuildingKind) => {
     const t = trackOf(kind);
-    const n = t ? levelOf(w, f, t) : 0;
+    const n = t ? shownLevel(t, levelOf(w, f, t)) : 0;
     return n ? ` <span class="lvl">· Lv ${n}</span>` : "";
   };
 
@@ -919,7 +949,7 @@ export function createHud(api: HudApi): Hud {
         live = { hp: `${Math.ceil(b.hp)} / ${st.hp}`, head: headShare(b.queue), research: r && `${Math.round(researchShare(r) * 100)}%` };
         // (researching: its queue, if any, waits below)
         const research = r
-          ? `<div class="resrow"><img src="${icon(r.track === "crews" ? "hq" : r.track, b.faction)}" alt=""/><div><span class="hint">${trackName(r.track)} Lv ${r.level}${paused ? ` <span class="stall">${paused}</span>` : ""}</span>
+          ? `<div class="resrow"><img src="${icon(r.track, b.faction)}" alt=""/><div><span class="hint">${trackName(r.track)} Lv ${shownLevel(r.track, r.level)}${paused ? ` <span class="stall">${paused}</span>` : ""}</span>
             <span class="sitebar"><span class="rbar" style="width:${live.research}"></span></span></div>${
               b.faction === PLAYER && !ctrl.spectator ? `<button class="rx" title="Cancel (full refund)">✕</button>` : ""}</div>`
           : "";
@@ -1149,7 +1179,9 @@ export function createHud(api: HudApi): Hud {
     } else if (stage === 3 && secs > 150) {
       // (one already stands: nothing left to teach)
       if (mine("tech-lab")) return advance(99);
-      msg = "Build a Tech Lab to unlock Mastodons, Lancers, Mortars, Hornets and Snipers.";
+      msg = hqGate(w, PLAYER, HQ_LEVELS.needs["tech-lab"]!)
+        ? "Tap your HQ, then ⬆ Upgrades: HQ Lv 2 unlocks the Tech Lab and tougher buildings."
+        : "Build a Tech Lab to unlock Mastodons, Lancers, Mortars, Hornets and Snipers.";
       still = () => !mine("tech-lab");
       next = 99;
     }
@@ -1517,7 +1549,7 @@ export function createHud(api: HudApi): Hud {
       if (lv.textContent !== lvText) lv.textContent = lvText;
       const under =
         s.share !== null ? (researchPaused(w, researching(w, PLAYER, track)!) ? "Paused" : `${Math.floor(s.share * 100)}%`) : s.why === null ? String(s.cost) : s.why === "Max level" ? "Max"
-        : s.why === "Already researching" ? "…" : s.why.replace(/^Needs an? /, "").replace(/^Disabled.*/, "—");
+        : s.why === "Already researching" ? "…" : s.why.replace(/^Needs (an? )?/, "").replace(/^Disabled.*/, "—");
       if (cost.textContent !== under) cost.textContent = under;
       const title = s.why ?? "";
       if (el.title !== title) el.title = title;
@@ -1525,7 +1557,7 @@ export function createHud(api: HudApi): Hud {
       el.classList.toggle("maxed", s.next === null);
       el.classList.toggle("poor", s.why === null && view.scrap < s.cost!);
       lock.hidden = !s.why?.startsWith("Needs") && !s.why?.startsWith("Disabled");
-      if (track !== "crews") markBanned(lock, w, track); // mutators: ⛔ instead of 🔒
+      markBanned(lock, w, track); // mutators: ⛔ instead of 🔒
       prog.hidden = s.share === null;
       if (s.share !== null) prog.style.height = `${s.share * 100}%`;
     }
@@ -1818,14 +1850,15 @@ export const HELP_HTML = `
   <h3>Career, Daily Op and mutators</h3><p>Wins, Last Stand waves and medals earn XP toward ten ranks; each map and difficulty has three stars (win, win under 8:00 — 12:00 on the Archipelago — and win without losing a building). The <b>Daily Op</b> is one seeded match a day, the same for everyone, and keeps a win streak. <b>Mutators</b> twist a skirmish's rules for both sides (no stars). Under a <b>Ceasefire</b> nothing does damage and nobody crosses the amber line until the countdown by the clock runs out: an attack order given meanwhile waits at the line. Tap your rank on the menu for medals and records.</p>
   <h3>Economy</h3><p>Harvesters mine scrap piles and glowing crystals (worth more) and haul them to your HQ, a Depot or an anchored Goliath. More harvesters, more scrap. Destroyed units leave glinting <b>wrecks</b> worth 30% of their cost (a Last Stand wave's only 5%) for a minute: roll any ground unit over one to salvage it.</p>
   <h3>Menus and the queue</h3><p>Tap a building to open what it offers: the <b>HQ</b> puts up buildings, with Harvesters on its <b>Units</b> tab, the <b>Fab Plant</b> trains vehicles, the <b>Assembly Bay</b> infantry, the <b>Airpad</b> aircraft, and each has an <b>⬆ Upgrades</b> tab for its own. A <b>Turret</b>, <b>SAM Site</b> or <b>Radar</b> opens its upgrade too. Training goes to whichever building of that kind has the shortest queue. Tapping a building opens it whatever you have selected (right-click, or <b>➜ Move only</b>, sends troops to it instead). Tap the map or <b>✕</b> to close it. The row at the <b>top left</b> shows everything being trained, researched and built, your HQ and any free factory (flashing when it has stood idle): tap an item to open its building from anywhere, again to fly there. <b>⚑ Rally</b> then a tap on the map (or a right-click) says where a factory's new units go.</p>
-  <h3>Building</h3><p>Tap your <b>HQ</b> and tap a structure: a ghost appears on a free spot near your base. Tap the map (or drag the ghost) to move it, then tap the ghost or <b>✓ Place</b>. With a mouse, just click the spot (Shift+click to place another). You pay at once, and it goes up where you put it: a blueprint while it waits its turn, then scaffolding as it's built, one at a time in the order you placed them. A building going up can be attacked and does nothing until it's finished; select it to <b>✕ Cancel</b> (full refund before work starts, half after). Build buttons marked ⚔ counter enemies you've seen, and so does a ⚔ in the queue at the top: that building has the answer.</p>
-  <h3>Recycler</h3><p>Fields run dry; a <b>Recycler</b> doesn't. With a Tech Lab, build it from the HQ (${RECYCLER.max} at most) and it makes ${RECYCLER.perMinute} scrap a minute for ever, with no Harvesters. Select it to upgrade them all (${Math.round(RECYCLER.perLevel * 100)}% more a level). It is lightly built, and wrecking one pays the attacker ${RECYCLER.bounty * BUILDINGS.recycler.cost} scrap: guard yours, and raid the enemy's.</p>
-  <h3>Upgrades</h3><p>Tap a building, then its <b>⬆ Upgrades</b> tab. Every unit but the Goliath, plus Turrets, SAM Sites and the Radar, goes up to <b>Lv 3</b>: more damage and toughness for fighters, bigger and faster loads for Harvesters, and so on (hold a button for details). A level counts at once for <b>every</b> unit of that kind, on the field or still to be built, on top of its veteran stars. Research is paid up front and takes ${UPGRADES.baseS + UPGRADES.perLevelS}–${UPGRADES.baseS + 3 * UPGRADES.perLevelS} s where the unit is trained, and that building trains nothing meanwhile; defences are researched at the Tech Lab, which every Lv 3 needs too. Select the building to follow it or <b>✕</b> cancel it (full refund). <b>Construction Crews</b>, at the HQ, put up two and then three buildings at once.</p>
+  <h3>Building</h3><p>Tap your <b>HQ</b> and tap a structure: a ghost appears on a free spot near your base. Tap the map (or drag the ghost) to move it, then tap the ghost or <b>✓ Place</b>. With a mouse, just click the spot (Shift+click to place another). You pay at once, and it goes up where you put it: a blueprint while it waits its turn, then scaffolding as it's built, one at a time in the order you placed them (more with a higher HQ). A building going up can be attacked and does nothing until it's finished; select it to <b>✕ Cancel</b> (full refund before work starts, half after). Build buttons marked ⚔ counter enemies you've seen, and so does a ⚔ in the queue at the top: that building has the answer.</p>
+  <h3>Recycler</h3><p>Fields run dry; a <b>Recycler</b> doesn't. With a Tech Lab (HQ Lv 2), build it from the HQ (${RECYCLER.max} at most) and it makes ${RECYCLER.perMinute} scrap a minute for ever, with no Harvesters. Select it to upgrade them all (${Math.round(RECYCLER.perLevel * 100)}% more a level). It is lightly built, and wrecking one pays the attacker ${RECYCLER.bounty * BUILDINGS.recycler.cost} scrap: guard yours, and raid the enemy's.</p>
+  <h3>Upgrades</h3><p>Tap a building, then its <b>⬆ Upgrades</b> tab. Every unit but the Goliath, plus Turrets, SAM Sites and the Radar, goes up to <b>Lv 3</b>: more damage and toughness for fighters, bigger and faster loads for Harvesters, and so on (hold a button for details). A level counts at once for <b>every</b> unit of that kind, on the field or still to be built, on top of its veteran stars. Research is paid up front and takes ${UPGRADES.baseS + UPGRADES.perLevelS}–${UPGRADES.baseS + 3 * UPGRADES.perLevelS} s where the unit is trained, and that building trains nothing meanwhile; defences are researched at the Tech Lab, which every Lv 3 needs too. No upgrade goes higher than your HQ. Select the building to follow it or <b>✕</b> cancel it (full refund).</p>
+  <h3>HQ levels</h3><p>Your HQ starts at <b>Lv 1</b>. Level it up from its own <b>⬆ Upgrades</b> tab. <b>Lv 2</b> (${HQ_LEVELS.cost[0]} scrap, ${HQ_LEVELS.secs[0]} s) brings ${hqBrings(2).join(", ")}. <b>Lv 3</b> (${HQ_LEVELS.cost[1]} scrap, ${HQ_LEVELS.secs[1]} s, needs a Tech Lab) brings ${hqBrings(3).join(", ")}. The HQ builds no Harvesters while it levels up.</p>
   <h3>Army</h3><p>Tap a unit to select it, drag-hold (long-press) to box-select, double-tap to grab all of that type on screen. With a mouse, Shift+click adds a unit to the selection or takes it out. Tap the ground to attack-move, tap an enemy to attack. <b>Move only</b> retreats without stopping to fight. <b>💤 Idle</b> grabs units with no orders.</p>
   <h3>Squads</h3><p>Hold a squad chip (<b>1</b>, <b>2</b>, <b>3</b>) to save the selected units into it. Tap it to select them again, double-tap to fly the camera there. It flashes red when a member is hit. Keys: 1–3 select, Ctrl+1–3 (or Shift+1–3) save.</p>
   <h3>Infantry</h3><p>You start every battle with a <b>Trooper Squad</b> by your HQ. The <b>Assembly Bay</b> trains more: <b>Troopers</b> (cheap rifles that hit air too), <b>Rocket Squads</b> (kill Mastodons and Hornets) and, with a Tech Lab, <b>Sniper Teams</b> (delete other infantry, and stay hidden in woods unless they fire or you come within ${INF.concealRadius} tiles). A squad is one unit of several robots: they fall as it takes damage, and it shoots weaker with each one lost. Squads walk through woods and rough ground at full speed, capture Uplinks twice as fast and take half damage in woods, where no vehicle can follow; in the open, Mastodons crush them.</p>
   <h3>Condor</h3><p>The Airpad's dropship carries two squads over water, rock and anything else. Select squads and tap the Condor (or select the Condor and tap a squad) to load them; then <b>long-press</b> the map to fly there and drop them, or tap <b>⇣ Unload</b> (key U) to drop them where it is. Shot down over land, its squads bail out hurt; over water or rock they go down with it.</p>
-  <h3>Gantry and Goliath</h3><p>With a Fab Plant, an Airpad, a Tech Lab and an Assembly Bay standing you can build the <b>Gantry</b> (one per side, and the enemy always sees it). It builds the <b>Goliath</b>: a giant walking mech and a base on legs. Each one costs ${Math.round(GOLIATH.costStep * 100)}% more for every Goliath you already have. Select it and tap <b>⚓ Anchor</b> (key G) to dig in where it stands (${GOLIATH.anchorTime} s): anchored, harvesters unload at it, select it to train squads (no Assembly Bay needed; tap the map to set their rally point) and you can build within ${GOLIATH.buildRing} tiles of it, even far from base. Those <b>outposts</b> keep working after it leaves, but never extend your build range. <b>⇡ Pack up</b> (G again, ${GOLIATH.packTime} s) before it can walk. It fires mortars, an eye laser, arm cannons and machine guns, and loses them as it is hurt: mortars below ${Math.round(GOLIATH.weapons.mortars.lostBelow * 100)}%, the laser below ${Math.round(GOLIATH.weapons.laser.lostBelow * 100)}%, the cannons below ${Math.round(GOLIATH.weapons.cannons.lostBelow * 100)}% (the machine guns never). Only <b>Menders</b> repair it, and brought back up its weapons reboot. The enemy can always see it.</p>
+  <h3>Gantry and Goliath</h3><p>With your HQ at Lv 3 and a Fab Plant, an Airpad, a Tech Lab and an Assembly Bay standing you can build the <b>Gantry</b> (one per side, and the enemy always sees it). It builds the <b>Goliath</b>: a giant walking mech and a base on legs. Each one costs ${Math.round(GOLIATH.costStep * 100)}% more for every Goliath you already have. Select it and tap <b>⚓ Anchor</b> (key G) to dig in where it stands (${GOLIATH.anchorTime} s): anchored, harvesters unload at it, select it to train squads (no Assembly Bay needed; tap the map to set their rally point) and you can build within ${GOLIATH.buildRing} tiles of it, even far from base. Those <b>outposts</b> keep working after it leaves, but never extend your build range. <b>⇡ Pack up</b> (G again, ${GOLIATH.packTime} s) before it can walk. It fires mortars, an eye laser, arm cannons and machine guns, and loses them as it is hurt: mortars below ${Math.round(GOLIATH.weapons.mortars.lostBelow * 100)}%, the laser below ${Math.round(GOLIATH.weapons.laser.lostBelow * 100)}%, the cannons below ${Math.round(GOLIATH.weapons.cannons.lostBelow * 100)}% (the machine guns never). Only <b>Menders</b> repair it, and brought back up its weapons reboot. The enemy can always see it.</p>
   <h3>Lift</h3><p>Two empty Condors can carry a walking Goliath: select both and tap it to hook on, then <b>long-press</b> where to set it down (a tap flies it there and hovers; <b>⇣ Set down</b> or U puts it down where it is). In the air it fires only its machine guns, and if either Condor is shot down it falls: hurt over land, lost over water, sea, lava or rock.</p>
   <h3>Counters</h3><p>Stingers beat Flak · Flak beats aircraft · Wasps beat tanks · Raptors hunt aircraft · Mastodons crush ground armies · Mortars and Hornets smash bases and squads · Rocket Squads beat Mastodons · Snipers beat infantry · Rocket Squads, Wasps, Lancers and Hornets bring down Goliaths. Long-press any build button for details.</p>
   <h3>Terrain</h3><p>Roads are fast and mud is slow. No vehicle gets through woods, Lancers and Goliaths included: they go round, while infantry walk straight in and take cover. Water blocks tanks — Lancers hover across, aircraft fly over everything; the open sea round the Archipelago's islands stops Lancers too. Infantry walk through woods and mud at full speed but can't cross water or rock.</p>

@@ -446,7 +446,7 @@ describe("the command codec", () => {
 
   it("has complete, explicit tables", () => {
     expect(TABLES_COMPLETE).toBe(true);
-    expect(CODEC_VERSION).toBe(5);
+    expect(CODEC_VERSION).toBe(6);
     expect(new Set(COMMAND_TYPES).size).toBe(COMMAND_TYPES.length);
     expect(COMMAND_TYPES.length).toBe(21);
     expect(TRACKS.length).toBe(20);

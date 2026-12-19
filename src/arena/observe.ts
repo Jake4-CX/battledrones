@@ -11,7 +11,7 @@
  * leaks); `renderObservation` turns it into the text an agent reads, and
  * nothing else goes into that text.
  */
-import { BUILDINGS, CEASEFIRE, DAMAGE_VS, ECONOMY, GOLIATH, INFANTRY, OBJECTIVES, POWERS, RECYCLER, TICK_RATE, UNITS, UPGRADES } from "../sim/balance";
+import { BUILDINGS, CEASEFIRE, DAMAGE_VS, ECONOMY, GOLIATH, HQ_LEVELS, INFANTRY, OBJECTIVES, POWERS, RECYCLER, TICK_RATE, UNITS, UPGRADES } from "../sim/balance";
 import { seenEnemies } from "../sim/ai/intel";
 import { isExplored, isVisible, knownBuildings } from "../sim/fog";
 import { mapById } from "../sim/maps";
@@ -26,7 +26,7 @@ import type { BuildingKind, Faction, Track, Unit, UnitKind, World } from "../sim
 import { Terrain } from "../sim/types";
 import { hqOf, siteProgress, sitesOf } from "../sim/world";
 import { clock, enemyOf, frameOf, type Frame } from "./frame";
-import { TRACKS, carryOf, levelOf, researchShare, researchTicks } from "../sim/upgrades";
+import { TRACKS, carryOf, hqGate, hqLevel, levelOf, researchShare, researchTicks, shownLevel } from "../sim/upgrades";
 
 export interface OwnUnit {
   id: number;
@@ -240,10 +240,10 @@ export function observeState(w: World, side: Faction): Observation {
     hp: pct(b.hp, BUILDINGS[b.kind].hp),
     waiting: i >= f.crews
   }));
-  const upgrades = TRACKS.map((track) => ({ track, level: levelOf(w, side, track) })).filter((t) => t.level > 0);
+  const upgrades = TRACKS.filter((track) => levelOf(w, side, track) > 0).map((track) => ({ track, level: shownLevel(track, levelOf(w, side, track)) }));
   const research = buildings.flatMap(({ id, kind }) => {
     const r = w.buildings.get(id)!.research;
-    return r ? [{ id, kind, track: r.track, level: r.level, pct: Math.floor(100 * researchShare(r)) }] : [];
+    return r ? [{ id, kind, track: r.track, level: shownLevel(r.track, r.level), pct: Math.floor(100 * researchShare(r)) }] : [];
   });
   return {
     side,
@@ -587,7 +587,10 @@ export function briefing(w: World, side: Faction, opts: BriefingOptions): string
     `- Construction: a building goes up where you place it ("at" tile, or without one a sensible spot near your base); you pay its price on placing. Sites build ${w.factions[side].crews === 1 ? "one at a time" : `${w.factions[side].crews} at a time`}, in the order placed, each taking its build time; the others wait. A site can be attacked; it starts at ${ECONOMY.siteStartHp * 100}% HP and gains HP as it builds, and it does nothing (fire, train, unlock tech, extend build range) until it's finished. Cancelling a site refunds it in full before work starts, ${ECONOMY.siteCancelRefund * 100}% after. New buildings must be within ${ECONOMY.buildRadius} tiles of one of your non-outpost buildings, or within ${GOLIATH.buildRing} tiles of an anchored Goliath, on ground (.) or road (=). Buildings outside regular base range use a Goliath's ring and become outposts, which do not extend build range. Selling refunds ${ECONOMY.sellRefund * 100}% of the cost, scaled by health.`,
     `- Recycler (${BUILDINGS.recycler.cost}, needs a Tech Lab): makes ${RECYCLER.perMinute} scrap a minute for ever, no field or harvesters needed; ${RECYCLER.max} at most. Research "recycler" at one for +${RECYCLER.perLevel * 100}% a level (${RECYCLER.cost.join("/")}). It has only ${BUILDINGS.recycler.hp} HP, and whoever destroys one is paid ${RECYCLER.bounty * BUILDINGS.recycler.cost} scrap at once.`,
     `- Production: each building queues up to ${ECONOMY.maxQueue} units, paid when queued; new units roll out next to it, then go to its rally point if it has one (attack-moving there).`,
-    `- Research: every unit kind (not the Goliath) and the turret, sam-site and radar can be upgraded to Lv 3, for all you have and will build, on top of veteran ranks. Each level: armed units, turrets and SAM sites deal ${UPGRADES.dmg * 100}% more damage; everything upgraded is ${UPGRADES.tough * 100}% tougher (damage taken is divided by 1 + ${UPGRADES.tough} x level). Harvesters also carry ${UPGRADES.carry * 100}% more and mine ${UPGRADES.mine * 100}% faster, Menders repair ${UPGRADES.repair * 100}% faster, Condors fly ${UPGRADES.condorSpeed * 100}% faster, Scouts see ${UPGRADES.scoutSight} tile farther, Radars ${UPGRADES.radarSight}. "crews" (2 levels, ${UPGRADES.crewsCost.join(" then ")}) lets one more construction site go up at a time. A unit is researched where it is trained, crews at the HQ, turret/sam-site/radar at the Tech Lab; Lv 3 needs a Tech Lab. Level n costs the unit's price x (n + ${UPGRADES.costBase}) (radar ${UPGRADES.radarCost.join("/")}) and takes ${[1, 2, 3].map((n) => researchTicks(n) / TICK_RATE).join("/")} s; the building's training queue waits meanwhile. Cancelling refunds it all; losing the building loses it.`,
+    `- Research: every unit kind (not the Goliath) and the turret, sam-site and radar can be upgraded to Lv 3, for all you have and will build, on top of veteran ranks. Each level: armed units, turrets and SAM sites deal ${UPGRADES.dmg * 100}% more damage; everything upgraded is ${UPGRADES.tough * 100}% tougher (damage taken is divided by 1 + ${UPGRADES.tough} x level). Harvesters also carry ${UPGRADES.carry * 100}% more and mine ${UPGRADES.mine * 100}% faster, Menders repair ${UPGRADES.repair * 100}% faster, Condors fly ${UPGRADES.condorSpeed * 100}% faster, Scouts see ${UPGRADES.scoutSight} tile farther, Radars ${UPGRADES.radarSight}. A unit is researched where it is trained, turret/sam-site/radar at the Tech Lab; Lv 3 needs a Tech Lab. Level n costs the unit's price x (n + ${UPGRADES.costBase}) (radar ${UPGRADES.radarCost.join("/")}) and takes ${[1, 2, 3].map((n) => researchTicks("stinger", n) / TICK_RATE).join("/")} s; the building's training queue waits meanwhile. Cancelling refunds it all; losing the building loses it.`,
+    hqGate(w, side, 3) !== null || hqLevel(w, side) > 1
+      ? `- HQ levels: your HQ starts at Lv 1 and is researched at itself ({"research": "hq"}). Lv 2 (${HQ_LEVELS.cost[0]} scrap, ${HQ_LEVELS.secs[0]} s) unlocks the tech-lab and Lv 2 upgrades; Lv 3 (${HQ_LEVELS.cost[1]} scrap, ${HQ_LEVELS.secs[1]} s, needs a Tech Lab) the gantry and Lv 3 upgrades. Each also lets one more construction site go up at a time and makes all your buildings ${HQ_LEVELS.tough * 100}% tougher. The HQ trains no harvesters meanwhile.`
+      : "",
     `- Combat: units auto-fire at enemies in range. Damage depends on damage type vs armor (table below); infantry in woods take ${INFANTRY.woodsCover * 100}% damage. Units gain veterancy ranks (★1-★3, +${15}% damage each) from kills. Destroyed combat units leave wrecks worth 30% of their cost for the first ground unit (either side) that drives over them.`,
     w.objectives.uplinks.length
       ? `- Uplinks (U on the map): stand units in the 2.5-tile zone to capture one (vehicles count 1, aircraft 0.5, infantry squads 2; harvesters 0; about 7 s from neutral with 4 units; the bar freezes while both sides are inside). Each one you hold pays ${OBJECTIVES.uplink.income} scrap/s, charges your calldown meter and lights up the fog around it.${w.objectives.uplinks.some((l) => l.infantryOnly) ? " Island Uplinks count only infantry and pay only while your infantry stand in them: fly squads there by Condor." : ""}`
@@ -612,7 +615,7 @@ export function briefing(w: World, side: Faction, opts: BriefingOptions): string
     `  {"harvest": ["#3", "#14"], "at": [14, 43]}   harvesters mine a field ("at" optional: the nearest)`,
     `  {"produce": "stinger", "count": 2}           queue units at an eligible producer ("at": "#10" to choose a building or Goliath)`,
     `  {"cancel": "stinger", "at": "#10"}           take the last stinger off producer #10's queue (refunded)`,
-    `  {"research": "stinger"}                      research the next level of a unit, turret, sam-site, radar or crews ("at": "#10" to choose the building)`,
+    `  {"research": "stinger"}                      research the next level of a unit, turret, sam-site, radar or your hq ("at": "#10" to choose the building)`,
     `  {"cancel": "research"}                       call off your newest research, refunded ("at": "#10" for that building's)`,
     `  {"build": "turret", "at": [9, 42]}           place a building's site; "at" (its top-left tile) optional`,
     `  {"cancel": "building"}                       cancel your newest construction site ("at": "#72" for that one)`,

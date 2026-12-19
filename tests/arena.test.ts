@@ -168,7 +168,7 @@ describe("orders", () => {
     const r = (o: unknown, side: Faction = "blue") => parseOrders(structuredClone(w), side, [o], "play").results[0]!;
     expect(r({ produce: "mortar" })).toMatch(/refused: Needs Tech Lab/);
     expect(r({ produce: "wasp" })).toMatch(/refused: Needs Airpad/);
-    expect(r({ build: "tech-lab" })).toMatch(/refused: Not enough scrap \(have 500, need 450\)|ok/);
+    expect(r({ build: "tech-lab" })).toMatch(/refused: Needs HQ Lv 2/);
     expect(r({ build: "turret", at: [40, 10] })).toMatch(/refused: can't put a turret at 40,10: Too far from base/);
     expect(r({ calldown: "barrage", at: [10, 10] })).toMatch(/refused: Barrage needs 60 charge/);
     expect(r({ attack: "army", target: 999 })).toMatch(/refused: #999 is not an enemy you can see or remember/);
@@ -234,17 +234,17 @@ describe("orders", () => {
     a.w.factions.blue.scrap = 3000;
     const hq = [...a.w.buildings.values()].find((b) => b.faction === "blue" && b.kind === "hq")!;
     const fab = [...a.w.buildings.values()].find((b) => b.faction === "blue" && b.kind === "fab-plant")!;
-    expect(a.orders("blue", [{ research: "stingers" }, { research: "crews", at: `#${hq.id}` }])).toMatch(
-      new RegExp(`ok: researching stinger Lv 1 at fab-plant #${fab.id}, 30 s \\(-225 scrap\\)[^]*ok: researching crews Lv 1 at hq #${hq.id}, 30 s \\(-400 scrap\\)`)
+    expect(a.orders("blue", [{ research: "stingers" }, { research: "hq", at: `#${hq.id}` }])).toMatch(
+      new RegExp(`ok: researching stinger Lv 1 at fab-plant #${fab.id}, 30 s \\(-225 scrap\\)[^]*ok: researching hq Lv 2 at hq #${hq.id}, 45 s \\(-400 scrap\\)`)
     );
     a.resolve();
-    expect([fab.research?.track, hq.research?.track]).toEqual(["stinger", "crews"]);
+    expect([fab.research?.track, hq.research?.track]).toEqual(["stinger", "hq"]);
     const text = a.observe("blue");
     expect(text).toMatch(new RegExp(`RESEARCH stinger Lv 1 at fab-plant #${fab.id} \\d+%`));
     expect(text).not.toMatch(/UPGRADES/);
     // the newest, or the one named
     expect(a.orders("blue", [{ cancel: "research", at: `#${fab.id}` }])).toMatch(new RegExp(`ok: cancelled the stinger research at fab-plant #${fab.id} \\(\\+225 scrap\\)`));
-    expect(a.orders("blue", [{ cancel: "research" }, { cancel: "research" }])).toMatch(/ok: cancelled the crews research[^]*refused: nothing is being researched/);
+    expect(a.orders("blue", [{ cancel: "research" }, { cancel: "research" }])).toMatch(/ok: cancelled the hq research[^]*refused: nothing is being researched/);
     a.resolve();
     expect([fab.research, hq.research]).toEqual([undefined, undefined]);
   });
@@ -268,10 +268,10 @@ describe("orders", () => {
 
   it("observe lists the side's levels, the news says what's finished, and the briefing how to research", () => {
     const a = industry();
-    a.w.factions.blue.upgrades = { harvester: 1, stinger: 2 };
+    a.w.factions.blue.upgrades = { harvester: 1, stinger: 2, hq: 1 };
     const fab = [...a.w.buildings.values()].find((b) => b.faction === "blue" && b.kind === "fab-plant")!;
     fab.research = { track: "lancer", level: 1, remaining: 5 };
-    expect(a.observe("blue")).toMatch(/UPGRADES harvester 1, stinger 2/);
+    expect(a.observe("blue")).toMatch(/UPGRADES harvester 1, stinger 2, hq 2/);
     expect(a.observe("red")).not.toMatch(/UPGRADES|RESEARCH/);
     a.resolve();
     expect(a.observe("blue")).toMatch(/RESEARCHED: lancer Lv 1/);
@@ -279,6 +279,7 @@ describe("orders", () => {
     expect(help).toMatch(/\{"research": "stinger"\}/);
     expect(help).toMatch(/\{"cancel": "research"\}/);
     expect(help).toMatch(/- Research:/);
+    expect(help).toMatch(/- HQ levels:[^\n]*Lv 2 \(400 scrap, 45 s\) unlocks the tech-lab[^\n]*Lv 3 \(900 scrap, 75 s/);
   });
 
   it("a Recycler: in the briefing, placed and upgraded like the rest, its scrap in the news", () => {
@@ -349,7 +350,8 @@ describe("a whole match with no model", () => {
 
   it("a replay that drifts is caught", () => {
     const r = play();
-    r.turns.splice(Math.floor(r.turns.length / 2), 1);
+    // (one that trains something: leaving out a repeated order changes nothing)
+    r.turns.splice(r.turns.findIndex(([, , cmds]) => cmds.some((c) => c.type === "produce")), 1);
     expect(replay(r).divergedAt).not.toBeNull();
   });
 

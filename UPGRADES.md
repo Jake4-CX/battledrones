@@ -4,6 +4,10 @@ Status: **built** (plans/2026-12-19-upgrades.md), from the design agreed with
 the player on 2026-12-19. The rules are in `src/sim/upgrades.ts`, the numbers
 in `src/sim/balance.ts` (`UPGRADES`), the AI's side in `src/sim/ai/research.ts`.
 
+**Since then:** Construction Crews are gone. The HQ has levels instead
+(HQ-LEVELS.md), each with one more site at a time, and no track goes higher
+than the HQ.
+
 Differences from the design below, decided while building it:
 
 - There is no ⬆ toggle over the build bar's tabs: the player tried it and

@@ -35,7 +35,7 @@ import { POWER_KINDS, applyCalldown, calldownBlocker } from "../sim/powers";
 import { rulesOf } from "../sim/rules";
 import { applyTransportCommand, freeSeats, isLoaded } from "../sim/transport";
 import type { Building, BuildingKind, Command, Faction, PowerKind, Track, Unit, UnitKind, World } from "../sim/types";
-import { TRACKS, levelOf, pickResearchSite, researchTicks, researchedAt, trackBlocker, trackCost, trackOf } from "../sim/upgrades";
+import { TRACKS, levelOf, pickResearchSite, researchTicks, researchedAt, shownLevel, trackBlocker, trackCost, trackOf } from "../sim/upgrades";
 import { buildingCenter, distToBuilding, domainOf, hqOf, inBounds, isResource, sitesOf, tileIndex } from "../sim/world";
 import { enemyOf, frameOf, type Frame } from "./frame";
 
@@ -81,9 +81,8 @@ export function buildingKindOf(s: string): BuildingKind | null {
   return null;
 }
 
-/** The upgrade track a word names: a unit or defence, or "crews" (UPGRADES.md). */
+/** The upgrade track a word names: a unit or defence (UPGRADES.md), or "hq" for the HQ's level (HQ-LEVELS.md). */
 export function trackNamed(s: string): Track | null {
-  if (["crews", "crew", "constructioncrews", "constructioncrew"].includes(norm(s))) return "crews";
   const kind = unitKindOf(s) ?? buildingKindOf(s);
   return kind && trackOf(kind);
 }
@@ -261,7 +260,7 @@ function one(w: World, fr: Frame, side: Faction, verb: Verb, o: Record<string, u
       if (f.scrap < cost) refuse(`Not enough scrap (have ${Math.floor(f.scrap)}, need ${cost})`);
       applyEconomyCommand(w, { type: "research", faction, buildingId: b!.id, track: track! });
       out.commands.push({ type: "research", faction, buildingId: b!.id, track: track! });
-      return `researching ${track} Lv ${level} at ${b!.kind} #${b!.id}, ${Math.ceil(researchTicks(level) / TICK_RATE / rulesOf(w).buildSpeed)} s (-${cost} scrap)${b!.queue.length ? "; its queue waits" : ""}`;
+      return `researching ${track} Lv ${shownLevel(track!, level)} at ${b!.kind} #${b!.id}, ${Math.ceil(researchTicks(track!, level) / TICK_RATE / rulesOf(w).buildSpeed)} s (-${cost} scrap)${b!.queue.length ? "; its queue waits" : ""}`;
     }
     case "cancel": {
       const what = String(o.cancel);

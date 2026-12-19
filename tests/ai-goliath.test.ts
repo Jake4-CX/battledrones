@@ -74,6 +74,8 @@ function midGame(strategy: StrategyName, difficulty: Difficulty = "normal", secs
   for (const k of order) if (k !== "assembly-bay" || bay) placeNear(w, k, c.x - 4, c.y + 3);
   for (let i = 0; i < 6; i++) spawnUnit(w, "stinger", "red", c.x - 3 + (i % 3), c.y + 6 + Math.floor(i / 3));
   w.factions.red.scrap = 3000;
+  w.factions.red.upgrades.hq = 2; // (as high as a Gantry needs)
+  w.factions.red.crews = 3;
   w.tick = secs * TICK_RATE;
   return { w, ai, hq };
 }
@@ -95,6 +97,17 @@ describe("the Gantry", () => {
     const g = buildingCenter(gantry);
     const h = buildingCenter(hq);
     expect(Math.hypot(g.x - enemy.x, g.y - enemy.y)).toBeGreaterThan(Math.hypot(h.x - enemy.x, h.y - enemy.y));
+  }, 30000);
+
+  it("takes its HQ to Lv 3 for it first", () => {
+    const { w, ai } = midGame("boom", "normal", 330, true);
+    w.factions.red.upgrades.hq = 1;
+    w.factions.red.scrap = 5000;
+    const did: string[] = [];
+    runRed(w, 120, ai, (cmds) => {
+      for (const c of cmds) if ((c.type === "research" && c.track === "hq") || (c.type === "build" && c.building === "gantry")) did.push(c.type);
+    });
+    expect(did).toEqual(["research", "build"]);
   }, 30000);
 
   it("not before the personality's hour, never on Easy, never in Last Stand", () => {

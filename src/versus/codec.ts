@@ -57,8 +57,10 @@ import { TRACKS } from "../sim/upgrades";
  * 2: place-first construction (CONSTRUCTION.md): "build" replaced startBuilding + placeBuilding; cancelBuilding names a site.
  * 3: upgrades (UPGRADES.md): research and cancelResearch.
  * 4: the Recycler (RECYCLER.md): a building and a track.
+ * 5: woods stop vehicles (WOODS.md).
+ * 6: HQ levels (HQ-LEVELS.md): the crews track is the HQ's level.
  */
-export const CODEC_VERSION = 5;
+export const CODEC_VERSION = 6;
 
 /** A split piece is at most this many bits, so any command fits in an empty turn. */
 export const C_MAX = 96;

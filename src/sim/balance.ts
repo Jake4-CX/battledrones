@@ -352,7 +352,7 @@ export const ECONOMY = {
   hqTrickle: 2,
   /** Max units queued per production building. */
   maxQueue: 6,
-  /** Construction sites going up at once per side (CONSTRUCTION.md; an upgrade raises it later). */
+  /** Construction sites going up at once per side (CONSTRUCTION.md), one more with each HQ level. */
   crews: 1,
   /** A construction site starts at this share of the building's HP and grows to full as it builds. */
   siteStartHp: 0.1,
@@ -395,14 +395,28 @@ export const UPGRADES = {
   /** Level n costs the kind's price × (n + costBase), to the nearest costStep… */
   costBase: 0.5,
   costStep: 25,
-  /** …but for these, by level. */
+  /** …but for this, by level. */
   radarCost: [200, 350, 500],
-  crewsCost: [400, 700],
   /** Level n takes baseS + perLevelS × n seconds. */
   baseS: 20,
   perLevelS: 10,
   /** This level and up needs a finished Tech Lab. */
   techLevel: 3
+};
+
+/**
+ * HQ levels (HQ-LEVELS.md): an HQ starts at Lv 1 and is researched to Lv 2,
+ * then 3. A side's other upgrades go as high as its HQ, and each level lets
+ * one more building go up at a time.
+ */
+export const HQ_LEVELS = {
+  /** Price and time (s) of Lv 2 and Lv 3. (Lv 3 needs a Tech Lab too.) */
+  cost: [400, 900],
+  secs: [45, 75],
+  /** Each level past the first: every building of the side takes damage / (1 + this × levels). */
+  tough: 0.25,
+  /** The HQ level a building needs. */
+  needs: { "tech-lab": 2, gantry: 3 } as Partial<Record<BuildingKind, number>>
 };
 
 export const COMBAT = {

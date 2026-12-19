@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { siteNote, trackName, upgradeButton } from "../src/ui/hud";
+import { hqBrings, researchedNote, siteNote, trackName, upgradeButton } from "../src/ui/hud";
 import { IdleWatch, ADVISOR } from "../src/game/advisor";
 import { buildView, pickProducer } from "../src/game/controller";
 import { startResearch } from "../src/sim/upgrades";
@@ -31,7 +31,12 @@ describe("upgradeButton", () => {
     const { w, button } = lab();
     expect(button("stinger")).toEqual({ level: 0, next: 1, cost: 225, why: null, share: null });
     w.factions.blue.upgrades.stinger = 1;
+    expect(button("stinger")).toEqual({ level: 1, next: 2, cost: 375, why: "Needs HQ Lv 2", share: null });
+    // (the HQ starts at Lv 1)
+    expect(button("hq")).toEqual({ level: 1, next: 2, cost: 400, why: null, share: null });
+    w.factions.blue.upgrades.hq = 1;
     expect(button("stinger")).toEqual({ level: 1, next: 2, cost: 375, why: null, share: null });
+    expect(button("hq")).toEqual({ level: 2, next: 3, cost: 900, why: "Needs a Tech Lab", share: null });
     w.factions.blue.upgrades.stinger = 3;
     expect(button("stinger")).toEqual({ level: 3, next: null, cost: null, why: "Max level", share: null });
   });
@@ -55,8 +60,15 @@ describe("upgradeButton", () => {
     expect(button("lancer", [order]).why).toBe("Busy");
   });
 
+  it("says what an HQ level brings, and what it unlocked", () => {
+    expect(hqBrings(2)).toEqual(["the Tech Lab", "Lv 2 upgrades", "2 buildings going up at once", "every building 25% tougher"]);
+    expect(hqBrings(3)).toEqual(["the Gantry", "Lv 3 upgrades", "3 buildings going up at once", "every building 50% tougher"]);
+    expect(researchedNote("hq", 1)).toBe("HQ Lv 2: the Tech Lab and Lv 2 upgrades unlocked");
+    expect(researchedNote("stinger", 2)).toBe("Research complete: Stinger Lv 2");
+  });
+
   it("names every track", () => {
-    expect([trackName("stinger"), trackName("sam-site"), trackName("crews")]).toEqual(["Stinger", "SAM Site", "Construction Crews"]);
+    expect([trackName("stinger"), trackName("sam-site"), trackName("hq")]).toEqual(["Stinger", "SAM Site", "HQ"]);
   });
 });
 
@@ -104,7 +116,7 @@ describe("the counter glow (src/ui/command.ts)", () => {
       return btns.filter((b) => b.cls.has("counter")).map((b) => b.dataset.key);
     };
     expect(lit(["b:turret", "b:sam-site"]).length).toBeGreaterThan(0);
-    expect(lit(["r:crews", "r:turret", "r:sam-site", "r:radar"])).toEqual([]);
+    expect(lit(["r:hq", "r:turret", "r:sam-site", "r:radar"])).toEqual([]);
     expect(lit(["r:harvester", "r:stinger", "r:flak-crawler", "r:mortar"])).toEqual([]);
   });
 });

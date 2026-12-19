@@ -27,7 +27,7 @@ describe("menuFor: what the build bar offers for the selection", () => {
     expect(pages(w, sel(hq))).toEqual([
       ["build", ["b:fab-plant", "b:airpad", "b:assembly-bay", "b:tech-lab", "b:depot", "b:recycler", "b:turret", "b:sam-site", "b:radar", "b:gantry"]],
       ["train", ["u:harvester"]],
-      ["upgrade", ["r:crews", "r:harvester"]]
+      ["upgrade", ["r:hq", "r:harvester"]]
     ]);
   });
 

@@ -194,6 +194,7 @@ describe("construction sites", () => {
     const w = createSkirmishWorld();
     const lab = spawnBuilding(w, "tech-lab", "blue", 0, 0);
     lab.site = { built: 0, placed: 0 };
+    w.factions.blue.upgrades.hq = 2;
     expect(hasBuilding(w, "blue", "tech-lab")).toBe(false);
     expect(buildingBlocker(w, "blue", "gantry")).toContain("Tech Lab");
     const gantry = spawnBuilding(w, "gantry", "blue", 3, 0);

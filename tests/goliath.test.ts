@@ -97,8 +97,9 @@ function field(size = 60): World {
 
 const PREREQS: BuildingKind[] = ["fab-plant", "airpad", "tech-lab", "assembly-bay"];
 
-/** Give a side some of the Gantry's prerequisites, in a row beside its HQ. */
+/** Give a side some of the Gantry's prerequisites, in a row beside its HQ (at Lv 3). */
 function giveTech(w: World, faction: Faction, kinds: readonly BuildingKind[]): void {
+  w.factions[faction].upgrades.hq = 2;
   PREREQS.forEach((k, i) => {
     if (!kinds.includes(k)) return;
     if (faction === "blue") spawnBuilding(w, k, "blue", 5 + i * 3, 1);

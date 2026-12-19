@@ -367,20 +367,20 @@ re-run with it in (see *Infantry pass* under Balance & pacing).
 | **Fab Plant** | Builds ground vehicles. 2×2. | — |
 | **Airpad** | Builds aircraft (and the Condor dropship). 2×2. | — |
 | **Assembly Bay** | Builds robot infantry: Trooper Squads, Rocket Squads, Sniper Teams. 2×2. | — |
-| **Tech Lab** | Unlocks Mortar, Mastodon, Lancer, Hornet and Sniper Team. 2×2. | Fab Plant, Airpad or Assembly Bay |
+| **Tech Lab** | Unlocks Mortar, Mastodon, Lancer, Hornet and Sniper Team. 2×2. | HQ Lv 2, and a Fab Plant, Airpad or Assembly Bay |
 | **Depot** | Forward scrap drop-off for distant fields. 2×2. | — |
 | **Recycler** | Makes 200 scrap a minute for ever (RECYCLER.md). Three per side, lightly built, and worth 150 scrap to whoever wrecks it. 2×2. | Tech Lab |
 | **Turret** | Autocannon, hits ground and air. 1×1. | — |
 | **SAM Site** | Long-range anti-air missiles. 1×1. | — |
 | **Radar** | Reveals a 13-tile radius through the fog. 1×1. | — |
-| **Gantry** | Builds the Goliath, one at a time. One per side; the enemy always sees it, and the Goliath taking shape on it. 3×3. | Fab Plant, Airpad, Tech Lab **and** Assembly Bay |
+| **Gantry** | Builds the Goliath, one at a time. One per side; the enemy always sees it, and the Goliath taking shape on it. 3×3. | HQ Lv 3, Fab Plant, Airpad, Tech Lab **and** Assembly Bay |
 
 Place-first build flow (CONSTRUCTION.md): pick a structure → place it on a
 valid spot within 6 tiles of a finished building of your base (see "Command
 UX" below), or anything but an HQ within 3 tiles of an anchored Goliath, as
 an **outpost** that never counts as base for build range (see *The
 Goliath* below) → it's paid for and goes up there as a **construction
-site**. A side's sites build `crews` at a time (1) in the order placed, the
+site**. A side's sites build `crews` at a time (as many as its HQ's level) in the order placed, the
 rest waiting as blueprints; a site starts at 10% HP and gains HP as it
 builds, can be attacked, and does nothing a finished building does (no
 fire, production, drop-offs, tech or build range) until it's done.
@@ -616,8 +616,8 @@ still win, and Troopers (−0.46) and Stingers (−0.24) now do too.
 Research (UPGRADES.md; the rules and every stat multiplier are in
 `src/sim/upgrades.ts`, the numbers in `balance.ts` `UPGRADES`): a side
 has a level on each **track**, one per unit kind (not the Goliath), plus
-the Turret, SAM Site, Radar and Recycler (Lv 3 at most) and **Construction Crews**
-(Lv 2). A level counts at once for everything of that kind the side has or
+the Turret, SAM Site, Radar and Recycler (Lv 3 at most), and the **HQ's own
+level** (below), which none of them can go above. A level counts at once for everything of that kind the side has or
 will build, and multiplies with veteran ranks.
 
 | Track | Each level |
@@ -627,16 +627,24 @@ will build, and multiplies with veteran ranks.
 | Mender / Scout / Condor | +20% repair / +1 sight / +10% speed, and +10% toughness |
 | Radar | +2 sight, +10% toughness |
 | Recycler | +25% scrap, and no toughness: it stays the weak spot |
-| Construction Crews | one more site goes up at a time (1 → 2 → 3) |
 
 *Toughness* divides the damage taken by 1 + 0.1 × level; max HP never
 changes. Level n costs the kind's price × (n + UPGRADES.costBase) to the
-nearest 25 (the Radar, Recycler and Crews have prices of their own) and takes
+nearest 25 (the Radar, Recycler and HQ have prices of their own) and takes
 30 / 40 / 50 s. A unit is researched where it is trained, Harvesters and
-Crews at the HQ, defences at the Tech Lab, the Recycler at itself; every Lv 3 needs a Tech Lab. The
+the HQ's level at the HQ, defences at the Tech Lab, the Recycler at itself; every Lv 3 needs a Tech Lab. The
 building trains nothing meanwhile (its queue waits); others of its kind go
 on. Paid up front; cancelling or selling the building refunds it in full,
 losing the building loses it, an EMP pauses it.
+
+**HQ levels** (HQ-LEVELS.md; `HQ_LEVELS` in `balance.ts`, `hqGate` and
+`toughness` in `upgrades.ts`). An HQ starts at Lv 1. Lv 2 (400 scrap, 45 s)
+unlocks the Tech Lab, Lv 3 (900, 75 s, with a Tech Lab) the Gantry; other
+upgrades go no higher than it, each level lets one more site go up at a time
+and makes every building of the side 25% tougher. The level is the side's and
+outlives the HQ. Nomads, Goliath Armada and the ops lock nothing. The AI goes
+up when its build order reaches something locked (`ai/research.ts`
+`planHqLevel`).
 
 ### Combat
 

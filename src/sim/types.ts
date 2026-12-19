@@ -50,8 +50,8 @@ export type BuildingKind =
   /** Makes scrap for ever, with no field and no Harvesters (RECYCLER.md). */
   | "recycler";
 
-/** What a side can research (UPGRADES.md): every unit kind but the Goliath, three defences, and Construction Crews. */
-export type Track = Exclude<UnitKind, "goliath"> | "turret" | "sam-site" | "radar" | "crews" | "recycler";
+/** What a side can research (UPGRADES.md): every unit kind but the Goliath, three defences, the Recycler and the HQ's level (HQ-LEVELS.md). */
+export type Track = Exclude<UnitKind, "goliath"> | "turret" | "sam-site" | "radar" | "hq" | "recycler";
 
 /** A building's research in progress: the track, the level it will reach, ticks of work left. */
 export interface Research {

@@ -18,7 +18,7 @@
 // salvage), then per theme and stage of the run: the scrap value the defender
 // lost while each wave was the current one, and how many runs it ended.
 import { createAiState, tickAi } from "../src/sim/ai/commander";
-import { BUILDINGS, TICK_RATE, UNITS } from "../src/sim/balance";
+import { BUILDINGS, HQ_LEVELS, TICK_RATE, UNITS } from "../src/sim/balance";
 import { canPlaceBuilding, nearestScrapTile, unitBlocker } from "../src/sim/economy";
 import { calldownBlocker, powerStatus } from "../src/sim/powers";
 import { isVisible } from "../src/sim/fog";
@@ -27,6 +27,7 @@ import { MAPS, createMapWorld } from "../src/sim/maps";
 import { SURVIVAL, survivalStatus, wavesSurvived, type SurvivalDifficulty, type WaveTheme } from "../src/sim/modes/survival";
 import { step } from "../src/sim/sim";
 import type { BuildingKind, Command, Unit, UnitKind, World } from "../src/sim/types";
+import { hqGate, levelOf, researchBlocker, trackCost } from "../src/sim/upgrades";
 import { buildingCenter, dist, hqOf, sitesOf } from "../src/sim/world";
 
 type Defender = "ai" | "human";
@@ -86,7 +87,14 @@ function humanDefender(w0: World): Brain {
     if (sitesOf(w, "blue").length < f.crews && bi < build.length) {
       const next = build[bi]!;
       const req = BUILDINGS[next].requires;
-      if (scrap >= BUILDINGS[next].cost && (!req || req.some((r) => myB.some((b) => b.kind === r && !b.site)))) {
+      // (a Tech Lab waits for HQ Lv 2: HQ-LEVELS.md)
+      const gate = hqGate(w, "blue", HQ_LEVELS.needs[next] ?? 1);
+      if (gate) {
+        if (!researchBlocker(w, "blue", "hq", hqB)) {
+          cmds.push({ type: "research", faction: "blue", buildingId: hqB.id, track: "hq" });
+          scrap -= trackCost("hq", levelOf(w, "blue", "hq") + 1);
+        }
+      } else if (scrap >= BUILDINGS[next].cost && (!req || req.some((r) => myB.some((b) => b.kind === r && !b.site)))) {
         const anchor = next === "turret" || next === "sam-site" ? (bi % 2 ? front : guard) : toward({ x: w.width / 2, y: w.height / 2 }, 2);
         const s = spot(w, next, anchor);
         if (s) {
