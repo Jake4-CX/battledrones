@@ -1,3 +1,4 @@
+import { tickCeasefire } from "./ceasefire";
 import { cleanupDeaths, eliminate, isOut, tickCombat } from "./combat";
 import { isMulti, otherSide, sidesOf } from "./sides";
 import {
@@ -38,6 +39,7 @@ export function step(w: World, commands: Command[]): void {
   tickHarvest(w);
   tickTrickle(w);
   tickRecyclers(w);
+  tickCeasefire(w);
   tickPowers(w); // calldowns land, stuns wear off (powers.ts)
   const engaged = tickCombat(w);
   tickTransport(w); // squads board Condors, Condors fly drops (transport.ts)

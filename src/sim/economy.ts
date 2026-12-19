@@ -39,6 +39,7 @@ import {
   sitesOf,
   type DropSite
 } from "./world";
+import { borderMask, openTo } from "./ceasefire";
 import { applySpawnRank, bannedBy, incomeOf, rulesOf } from "./rules";
 import { atan2, hypot } from "./fmath";
 import { NEIGHBOURS, QUARTER, sidesOf, turnTile } from "./sides";
@@ -142,6 +143,7 @@ export function canPlaceBuilding(
       if (!TERRAIN[terrainAt(w, x, y)].buildable) return false;
       if (buildingAtTile(w, x, y)) return false;
       if (!ring && !onHomeLand(w, faction, x, y)) return false; // never out on an island (or across the sea)
+      if (!openTo(w, faction, x, y)) return false; // nor over the ceasefire line
     }
   // no ground unit parked inside the footprint, and no Goliath's body over it
   for (const u of w.units.values())
@@ -413,6 +415,7 @@ function findSpawnSpot(w: World, b: Footprint, kind: UnitKind, homeOnly = true):
         const tx = Math.floor(b.tx) + dx;
         const ty = Math.floor(b.ty) + dy;
         if (!inBounds(w, tx, ty)) continue;
+        if (!openTo(w, b.faction, tx, ty)) continue;
         if (mc !== "air" && (!passable(w, tx, ty, mc) || (homeOnly && !onHomeLand(w, b.faction, tx, ty)))) continue;
         const back = flip ? dy - (size - 1) : -dy; // own-frame "south" first
         ring.push({ x: tx + 0.5, y: ty + 0.5, pref: back + Math.abs(dx - (size - 1) / 2) * 0.5 });
@@ -459,6 +462,7 @@ export function nearestScrapTile(w: World, x: number, y: number, faction?: Facti
     if (!isResource(w, i)) continue;
     const tx = i % w.width;
     const ty = (i - tx) / w.width;
+    if (faction && !openTo(w, faction, tx, ty)) continue;
     const c = fr.toFrame({ x: tx + 0.5, y: ty + 0.5 });
     const d = hypot(c.x - p.x, c.y - p.y);
     if (d < bestD || (d === bestD && (c.y < bestAt.y || (c.y === bestAt.y && c.x < bestAt.x)))) {
@@ -489,6 +493,8 @@ export function nearestReachableResource(
   const steps = NEIGHBOURS[faction ? QUARTER[faction] : 0]!;
   const start = tileIndex(w, Math.floor(x), Math.floor(y));
   if (start < 0 || start >= W * w.height) return null;
+  const border = faction ? borderMask(w) : null; // (a ceasefire: only the fields on its side)
+  const bit = border ? border.bit[faction!] : 0;
   const seen = new Uint8Array(W * w.height);
   const queue = new Int32Array(W * w.height);
   let head = 0;
@@ -508,6 +514,7 @@ export function nearestReachableResource(
       if (nx < 0 || ny < 0 || nx >= W || ny >= w.height) continue;
       const ni = ny * W + nx;
       if (seen[ni] || !passable(w, nx, ny, "ground")) continue;
+      if (border && !(border.mask[ni]! & bit)) continue;
       if (dx !== 0 && dy !== 0 && (!passable(w, cx + dx, cy, "ground") || !passable(w, cx, cy + dy, "ground"))) continue;
       seen[ni] = 1;
       queue[tail++] = ni;
@@ -692,7 +699,7 @@ export function tickHarvest(w: World): void {
       }
     } else {
       // unloading
-      const transfer = Math.min(perTick(ECONOMY.unloadRate), u.cargo);
+      const transfer = Math.min(perTick(ECONOMY.unloadRate * rulesOf(w).digMult), u.cargo);
       u.cargo -= transfer;
       const f = w.factions[u.faction];
       const mult = incomeOf(w, u.faction);

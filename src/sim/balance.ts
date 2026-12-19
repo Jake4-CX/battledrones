@@ -295,6 +295,9 @@ export interface TerrainInfo {
   buildable: boolean;
 }
 
+/** The Ceasefire mutator (MATCH-OPTIONS.md): how long it lasts (s), and the warnings before it ends. */
+export const CEASEFIRE = { secs: 300, warnings: [60, 10] };
+
 export const TERRAIN: Record<Terrain, TerrainInfo> = {
   [Terrain.Ground]: { name: "Ground", ground: true, hover: true, speed: 1, hoverSpeed: 1, footSpeed: 1, buildable: true },
   [Terrain.Rock]: { name: "Rock", ground: false, hover: false, speed: 0, hoverSpeed: 0, footSpeed: 0, buildable: false },

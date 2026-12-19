@@ -491,6 +491,10 @@ export type FxEvent =
       until: number;
     }
   | {
+      /** The ceasefire is over (ceasefire.ts): once, on the tick it ends. */
+      type: "ceasefireOver";
+    }
+  | {
       /** A power just came online for `faction` (the Sky Hammer at 6:00). */
       type: "powerOnline";
       faction: Faction;

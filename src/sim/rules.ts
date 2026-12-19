@@ -1,4 +1,4 @@
-import { COMBAT, ECONOMY, UNITS } from "./balance";
+import { CEASEFIRE, COMBAT, ECONOMY, UNITS } from "./balance";
 import type { Strategy } from "./ai/commander";
 import type { BuildingKind, Faction, Unit, UnitKind, World } from "./types";
 
@@ -23,7 +23,10 @@ export type MutatorId =
   | "clearskies"
   | "nomads"
   | "robotlove"
-  | "armada";
+  | "armada"
+  | "ceasefire"
+  | "richfields"
+  | "ludicrous";
 
 export interface Rules {
   /** Scrap each side starts with. */
@@ -33,6 +36,10 @@ export interface Rules {
    * `FactionState.incomeMult` (which the AI rewrites every tick).
    */
   incomeMult: number;
+  /** Scrap and crystal in every field tile, as a multiple of the usual (MATCH-OPTIONS.md). */
+  fieldMult: number;
+  /** How much faster Harvesters dig and unload, and how much more they carry. */
+  digMult: number;
   /** Build progress per tick: 2 = units and buildings take half the time. */
   buildSpeed: number;
   /** Multiplier on every weapon's damage. */
@@ -88,11 +95,17 @@ export interface Rules {
    * built) and the side plays on round a Goliath (world.ts onHomeLand).
    */
   homeTiles?: Partial<Record<Faction, [number, number]>>;
+  /** Ceasefire: no damage, and nobody over the line, for the first CEASEFIRE.secs (ceasefire.ts). */
+  ceasefire?: boolean;
+  /** …which runs halfway between the sides' starting bases: the centre of each one's HQ (tiles), standing or not. */
+  homes?: Partial<Record<Faction, [number, number]>>;
 }
 
 export const DEFAULT_RULES: Readonly<Rules> = Object.freeze({
   startScrap: ECONOMY.startingScrap,
   incomeMult: 1,
+  fieldMult: 1,
+  digMult: 1,
   buildSpeed: 1,
   dmgMult: 1,
   bannedUnits: [],
@@ -254,6 +267,33 @@ export const MUTATORS: Record<MutatorId, MutatorDef> = {
     // (Air War and Infantry War ban the Goliath; Nomads and Airborne start a side some other way)
     conflicts: ["airwar", "infantrywar", "airborne", "nomads"],
     apply: (r) => (r.armada = true)
+  },
+  // (new ones go at the end: the order is part of the duel's pairing message, versus/pairing.ts)
+  ceasefire: {
+    id: "ceasefire",
+    name: "Ceasefire",
+    icon: "🕊️",
+    desc: `Nobody can attack or cross the halfway line for the first ${CEASEFIRE.secs / 60} minutes`,
+    apply: (r) => (r.ceasefire = true)
+  },
+  richfields: {
+    id: "richfields",
+    name: "Rich Fields",
+    icon: "⛏️",
+    desc: "Three times the scrap in every field",
+    conflicts: ["ludicrous"],
+    apply: (r) => (r.fieldMult = 3)
+  },
+  ludicrous: {
+    id: "ludicrous",
+    name: "Ludicrous Fields",
+    icon: "💎",
+    desc: "Ten times the scrap in every field, and Harvesters dig and carry twice as much",
+    conflicts: ["richfields"],
+    apply: (r) => {
+      r.fieldMult = 10;
+      r.digMult = 2; // (or the Harvesters are the limit, and it plays like Rich Fields)
+    }
   }
 };
 

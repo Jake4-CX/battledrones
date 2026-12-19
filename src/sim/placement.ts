@@ -5,6 +5,7 @@
  * fails and find a good valid one, so they can never disagree with it.
  */
 import { BUILDINGS, ECONOMY, GOLIATH, TERRAIN } from "./balance";
+import { openTo } from "./ceasefire";
 import { canPlaceBuilding, inBaseRange } from "./economy";
 import { anchoredGoliaths, inGoliathRing, overlapsGoliath } from "./goliath";
 import { Terrain, type BuildingKind, type Faction, type World } from "./types";
@@ -69,6 +70,7 @@ export function placementBlocker(
   // the most fundamental problem first: nothing nearby can be fixed by nudging
   if (!inBuildRange(w, faction, tx + size / 2, ty + size / 2) && (kind === "hq" || !inGoliathRing(w, faction, tx, ty, size)))
     return "Too far from base";
+  for (let i = 0; i < size * size; i++) if (!openTo(w, faction, tx + (i % size), ty + Math.floor(i / size))) return "Over the ceasefire line";
   if (ground !== null) return `Not on ${groundName(w, ground)}`;
   if (building) return "Blocked";
   for (const u of w.units.values())

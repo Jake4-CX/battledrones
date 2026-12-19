@@ -67,10 +67,10 @@ export const toughness = (w: World, f: Faction, kind: UnitKind | BuildingKind): 
   kind === "recycler" ? 1 : 1 + UPGRADES.tough * kindLevel(w, f, kind);
 
 /** Scrap one of `f`'s harvesters carries per trip. */
-export const carryOf = (w: World, f: Faction): number => ECONOMY.harvesterCapacity * (1 + UPGRADES.carry * levelOf(w, f, "harvester"));
+export const carryOf = (w: World, f: Faction): number => ECONOMY.harvesterCapacity * rulesOf(w).digMult * (1 + UPGRADES.carry * levelOf(w, f, "harvester"));
 
 /** Scrap one of `f`'s harvesters mines per second. */
-export const mineRateOf = (w: World, f: Faction): number => ECONOMY.harvestRate * (1 + UPGRADES.mine * levelOf(w, f, "harvester"));
+export const mineRateOf = (w: World, f: Faction): number => ECONOMY.harvestRate * rulesOf(w).digMult * (1 + UPGRADES.mine * levelOf(w, f, "harvester"));
 
 /** How fast `f`'s Menders repair, as a multiple of the base rate. */
 export const repairMult = (w: World, f: Faction): number => 1 + UPGRADES.repair * levelOf(w, f, "mender");
