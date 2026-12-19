@@ -6,9 +6,10 @@ import { canCarry, liftBlocker, liftedBy } from "../sim/lift";
 import { placementBlocker, snapPlacement } from "../sim/placement";
 import { POWER_NAMES, powerBlocker, powerCost, powerStatus, type PowerStatus } from "../sim/powers";
 import { carrierOf, freeSeats, isLoaded } from "../sim/transport";
-import type { BuildingKind, Command, Faction, GoliathMode, PowerKind, Unit, UnitKind, UnitOrder, World } from "../sim/types";
+import type { BuildingKind, Command, Faction, GoliathMode, PowerKind, Track, Unit, UnitKind, UnitOrder, World } from "../sim/types";
 import { buildingAtTile, distToBuilding, domainOf, isResource, moveClassOf, onHomeLand, regionAt, sitesOf, tileIndex } from "../sim/world";
 import { engageable } from "../sim/combat";
+import { levelOf, maxLevel, researching, trackCost } from "../sim/upgrades";
 import { Squads } from "./squads";
 
 /**
@@ -96,19 +97,38 @@ export interface BuildView {
   extra(id: number, kind?: UnitKind): number;
   /** Is producer `id` gone (sold), or a Goliath packing up (it trains only anchored)? */
   closed(id: number): boolean;
+  /** Is `track` being researched, or a research order for it on its way (and none calling it off)? */
+  researching(track: Track): boolean;
+  /** Can building `id` take no research: one is going there, or on its way, or it's being sold? */
+  busy(id: number): boolean;
 }
 
 /** buildView's rules: each order as the sim would take it now (economy.ts), in the order they were given. */
 export function buildView(w: World, side: Faction, orders: readonly Command[] | null): BuildView {
   const f = w.factions[side];
   const inWorld = (kind: BuildingKind) => sitesOf(w, side).filter((b) => b.kind === kind).length;
-  if (!orders?.length) return { scrap: f.scrap, sites: inWorld, extra: () => 0, closed: () => false };
+  if (!orders?.length)
+    return {
+      scrap: f.scrap, sites: inWorld, extra: () => 0, closed: () => false,
+      researching: (t) => !!researching(w, side, t), busy: (id) => !!w.buildings.get(id)?.research
+    };
   let scrap = f.scrap;
   /** Sites by kind on their way in (+) or being called off (−). */
   const siteDelta = new Map<BuildingKind, number>();
   const bump = (k: BuildingKind, n: number) => siteDelta.set(k, (siteDelta.get(k) ?? 0) + n);
   const queued: { id: number; kind: UnitKind; n: number; paid: number }[] = [];
   const closed = new Set<number>();
+  /** What each of the side's buildings is researching, the orders so far applied. */
+  const research = new Map<number, { track: Track; level: number }>();
+  for (const b of w.buildings.values()) if (b.faction === side && b.research) research.set(b.id, b.research);
+  const onTrack = (t: Track) => [...research.values()].some((r) => r.track === t);
+  /** Building `id`'s research is called off: its price back. */
+  const refund = (id: number) => {
+    const r = research.get(id);
+    if (!r) return 0;
+    research.delete(id);
+    return trackCost(r.track, r.level);
+  };
   for (const c of orders)
     switch (c.type) {
       case "build":
@@ -136,6 +156,18 @@ export function buildView(w: World, side: Faction, orders: readonly Command[] | 
         }
         break;
       }
+      case "research": {
+        // (upgrades.ts startResearch: paid when it starts; one per building, and one per track)
+        const level = levelOf(w, side, c.track) + 1;
+        if (level > maxLevel(c.track) || onTrack(c.track) || research.has(c.buildingId) || closed.has(c.buildingId)) break;
+        if (scrap < trackCost(c.track, level)) break;
+        scrap -= trackCost(c.track, level);
+        research.set(c.buildingId, { track: c.track, level });
+        break;
+      }
+      case "cancelResearch":
+        scrap += refund(c.buildingId);
+        break;
       case "cancelProduce": {
         // (one of ours still on its way goes first; else one the world holds, refunded)
         let i = -1;
@@ -154,7 +186,7 @@ export function buildView(w: World, side: Faction, orders: readonly Command[] | 
         break;
       }
       case "sell": {
-        // (economy.ts sellBuilding: its health's share of the price, and what its queue paid: ours on the way
+        // (economy.ts sellBuilding: its health's share of the price, its research's, and what its queue paid: ours on the way
         // in, the cancels on the way, refunded already, out)
         const b = w.buildings.get(c.buildingId);
         if (!b || b.faction !== side || b.kind === "hq" || closed.has(b.id)) break;
@@ -166,7 +198,7 @@ export function buildView(w: World, side: Faction, orders: readonly Command[] | 
           closed.add(b.id);
           break;
         }
-        let paid = b.queue.reduce((s, q) => s + paidFor(q), 0);
+        let paid = b.queue.reduce((s, q) => s + paidFor(q), 0) + refund(b.id);
         for (let k = queued.length - 1; k >= 0; k--)
           if (queued[k]!.id === b.id) {
             paid += queued[k]!.n > 0 ? queued[k]!.paid : -UNITS[queued[k]!.kind].cost;
@@ -187,7 +219,9 @@ export function buildView(w: World, side: Faction, orders: readonly Command[] | 
     scrap,
     sites: (kind) => Math.max(0, inWorld(kind) + (siteDelta.get(kind) ?? 0)),
     extra: (id, kind) => queued.reduce((n, q) => n + (q.id === id && (kind === undefined || q.kind === kind) ? q.n : 0), 0),
-    closed: (id) => closed.has(id)
+    closed: (id) => closed.has(id),
+    researching: onTrack,
+    busy: (id) => research.has(id) || closed.has(id)
   };
 }
 
@@ -391,7 +425,10 @@ function sameOrder(a: Command, b: Command): boolean {
     case "build":
       return b.type === a.type && a.building === b.building && a.tx === b.tx && a.ty === b.ty;
     case "cancelBuilding":
+    case "cancelResearch":
       return b.type === a.type && a.buildingId === b.buildingId;
+    case "research":
+      return b.type === a.type && a.buildingId === b.buildingId && a.track === b.track;
     case "produce":
     case "cancelProduce":
       return (b.type === "produce" || b.type === "cancelProduce") && a.buildingId === b.buildingId && a.unit === b.unit;

@@ -291,4 +291,39 @@ describe("a duel's build bar with construction orders on their way", () => {
     expect(v.sites("turret")).toBe(0);
     expect(v.scrap).toBe(w.factions.blue.scrap + BUILDINGS.turret.cost);
   });
+
+  it("counts a research order on its way: paid, the track and its building taken", () => {
+    const w = field();
+    const fab = spawnBuilding(w, "fab-plant", "blue", 9, 4);
+    const fab2 = spawnBuilding(w, "fab-plant", "blue", 9, 8);
+    w.factions.blue.scrap = 1000;
+    const research = (id: number, track: "stinger" | "lancer") => ({ type: "research" as const, faction: "blue" as const, buildingId: id, track });
+    const idle = buildView(w, "blue", null);
+    expect([idle.researching("stinger"), idle.busy(fab.id)]).toEqual([false, false]);
+    const v = buildView(w, "blue", [research(fab.id, "stinger")]);
+    expect(v.scrap).toBe(1000 - 225);
+    expect([v.researching("stinger"), v.researching("lancer"), v.busy(fab.id), v.busy(fab2.id)]).toEqual([true, false, true, false]);
+    // the same tap again, or another track at the same building: the sim refuses them, so they cost nothing
+    expect(buildView(w, "blue", [research(fab.id, "stinger"), research(fab2.id, "stinger"), research(fab.id, "lancer")]).scrap).toBe(1000 - 225);
+    // too dear: nothing happens
+    w.factions.blue.scrap = 100;
+    expect(buildView(w, "blue", [research(fab.id, "stinger")]).researching("stinger")).toBe(false);
+  });
+
+  it("counts a research cancelled, or sold with its building, as refunded and free", () => {
+    const w = field();
+    const fab = spawnBuilding(w, "fab-plant", "blue", 9, 4);
+    w.factions.blue.scrap = 225;
+    step(w, [{ type: "research", faction: "blue", buildingId: fab.id, track: "stinger" }]);
+    const scrap = w.factions.blue.scrap;
+    const going = buildView(w, "blue", null);
+    expect([going.researching("stinger"), going.busy(fab.id)]).toEqual([true, true]);
+    const cancel = { type: "cancelResearch" as const, faction: "blue" as const, buildingId: fab.id };
+    const v = buildView(w, "blue", [cancel, cancel]);
+    expect(v.scrap).toBe(scrap + 225);
+    expect([v.researching("stinger"), v.busy(fab.id)]).toEqual([false, false]);
+    const sold = buildView(w, "blue", [{ type: "sell", faction: "blue", buildingId: fab.id }]);
+    expect(sold.scrap).toBe(scrap + 225 + BUILDINGS["fab-plant"].cost * ECONOMY.sellRefund);
+    expect([sold.researching("stinger"), sold.busy(fab.id)]).toEqual([false, true]);
+  });
 });
