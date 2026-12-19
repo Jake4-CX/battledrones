@@ -910,7 +910,9 @@ export function createHud(api: HudApi): Hud {
         const r = b.research;
         const tag = lvTag(b.faction, b.kind);
         const paused = researchPaused(w, b);
-        key = `b${b.id}:${b.queue.map((x) => x.kind).join(",")}${site ? `:site${pct}:${site.inLine}` : ""}:${tag}:${r ? r.track + r.level : ""}:${paused}`;
+        // (a Recycler: what it makes, wherever it stands; its tag says it's an outpost)
+        const makes = b.kind !== "recycler" || site ? "" : isStunned(w, b.id) ? "Stopped by the EMP" : `+${Math.round(recyclerRate(w, b.faction))} scrap a minute`;
+        key = `b${b.id}:${b.queue.map((x) => x.kind).join(",")}${site ? `:site${pct}:${site.inLine}` : ""}:${tag}:${r ? r.track + r.level : ""}:${paused}:${makes}`;
         live = { hp: `${Math.ceil(b.hp)} / ${st.hp}`, head: headShare(b.queue), research: r && `${Math.round(researchShare(r) * 100)}%` };
         // (researching: its queue, if any, waits below)
         const research = r
@@ -921,11 +923,7 @@ export function createHud(api: HudApi): Hud {
         // an outpost (built in a Goliath's ring) says that it doesn't count as base
         const note = site
           ? siteNote(site)
-          : b.outpost
-            ? "Outpost: doesn't extend build range"
-            : b.kind === "recycler"
-              ? isStunned(w, b.id) ? "Stopped by the EMP" : `+${Math.round(recyclerRate(w, b.faction))} scrap a minute`
-              : st.role;
+          : makes || (b.outpost ? "Outpost: doesn't extend build range" : st.role);
         html = `<img class="pi" src="${icon(b.kind, b.faction)}" alt=""/><div class="pt"><b>${st.name}${tag}${b.outpost ? ' <span class="outpost">· Outpost</span>' : ""}</b>
           <span class="hp">${Math.ceil(b.hp)} / ${st.hp}</span>
           ${site ? `<span class="sitebar${site.inLine ? " waiting" : ""}"><span style="width:${pct}%"></span></span>` : ""}

@@ -550,8 +550,9 @@ function payRecycled(w: World, f: Faction, amount: number): void {
   w.factions[f].stats.scrapRecycled += amount;
 }
 
-/** `b`, a finished Recycler, was destroyed by `by`'s side: they are paid for it. */
+/** `b`, a finished Recycler, was destroyed by `by`'s side: they are paid for it (not on a frozen economy). */
 export function payBounty(w: World, b: Building, by: Faction): void {
+  if (incomeOf(w, by) === 0) return;
   const amount = BUILDINGS.recycler.cost * RECYCLER.bounty;
   payRecycled(w, by, amount);
   const c = buildingCenter(b);

@@ -3,6 +3,7 @@ import { BUILDINGS, ECONOMY, RECYCLER, TICK_RATE } from "../src/sim/balance";
 import { worldHash } from "../src/sim/checksum";
 import { buildingBlocker, recyclerRate } from "../src/sim/economy";
 import { createMapWorld } from "../src/sim/maps";
+import { rulesOf } from "../src/sim/rules";
 import { step } from "../src/sim/sim";
 import type { Building, Command, Faction, World } from "../src/sim/types";
 import { researchedAt, startResearch, toughness, trackCost } from "../src/sim/upgrades";
@@ -143,6 +144,25 @@ describe("the bounty on a Recycler", () => {
     const red = sold.factions.red.scrap;
     step(sold, [{ type: "sell", faction: "blue", buildingId: s.id }]);
     expect(sold.factions.red.scrap - red).toBeLessThan(5);
+  });
+
+  it("pays for a shell that lands after the one who fired it is gone, and for a calldown with no HQ behind it", () => {
+    for (const shooter of [999_999, 0]) {
+      const w = bare();
+      const b = recycler(w);
+      b.lastAttackerId = shooter; // (0: what a calldown from a side with no HQ leaves)
+      const before = w.factions.red.scrap;
+      b.hp = 0;
+      step(w, []);
+      expect(w.factions.red.scrap - before).toBeGreaterThanOrEqual(150);
+    }
+  });
+
+  it("pays nothing to a side with no income at all", () => {
+    const w = bare();
+    w.rules = { ...rulesOf(w), sideIncome: { red: 0 } }; // (as in Frozen Assets)
+    expect(shotDown(w, recycler(w), "red")).toEqual({});
+    expect(w.fx.some((e) => e.type === "recycled")).toBe(false);
   });
 
   it("in a four-player battle, the one who did it; nobody when a side resigns", () => {

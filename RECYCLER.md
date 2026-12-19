@@ -30,13 +30,13 @@ upgraded.
 
 | | |
 |---|---|
-| Built | from the HQ's Build page (its tenth and last cell), in build range like anything else; needs a Fab Plant, Airpad or Assembly Bay |
+| Built | from the HQ's Build page (after the Depot; it fills the page's ten cells), in build range like anything else; needs a Fab Plant, Airpad or Assembly Bay |
 | Cost, time, size | 500 scrap, 15 s, 2×2 |
 | HP | 500 (a Depot has 800, a Fab Plant 1000) |
 | Limit | 3 per side, sites counted ("3 at most") |
 | Income | 200 scrap a minute each, for ever, paid every second; the usual income multipliers apply. None while it's a site, or under an EMP |
 | Upgrade | its own track, three levels, +25% income each for every Recycler you have. Tap one to research it there (it keeps paying meanwhile); 400 / 600 / 800, Lv 3 needs a Tech Lab |
-| Destroyed by an enemy | pays them 150 scrap (30% of its price) at once, with a gold "+150" over the wreck. A site pays nothing |
+| Destroyed by an enemy | pays them 150 scrap (30% of its price) at once, with a gold "+150" over the wreck. A site pays nothing, nor does a side whose income is frozen collect; in a free-for-all the killer must still be alive to be paid |
 
 Three at Lv 3 make 1,050 a minute: enough to keep fighting, well below an
 early field. Upgrades don't make it tougher (every other track does): it
