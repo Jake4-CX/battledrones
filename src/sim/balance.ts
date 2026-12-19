@@ -653,7 +653,7 @@ export const GOLIATH = {
     speedMult: 0.5,
     /** Dropped over land (a Condor shot down): this share of max HP in damage. Over water, sea, lava or rock: destroyed. */
     dropDamage: 0.25,
-    /** Dropped into a wood it crashes through to open ground this far off at most (tiles). */
+    /** Dropped, or sent down, over a wood it ends up on open ground this far off at most (tiles). */
     woodsSlide: 40,
     /** Each Condor hooks on this far (tiles) to either side of the Goliath's centre. */
     span: 1.1,

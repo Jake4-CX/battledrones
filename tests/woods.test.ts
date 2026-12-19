@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GOLIATH, TERRAIN, TICK_RATE, UNITS } from "../src/sim/balance";
+import { Controller } from "../src/game/controller";
+import { setDownPoint } from "../src/sim/lift";
 import { MAPS, closePockets, createMapWorld } from "../src/sim/maps";
 import { findPath } from "../src/sim/movement";
 import { step } from "../src/sim/sim";
@@ -95,6 +97,42 @@ describe("woods", () => {
     step(w, []);
     expect(w.wrecks).toHaveLength(1);
     expect(under(w, w.wrecks[0]!)).toBe(Terrain.Forest);
+  });
+});
+
+describe("woods, found by the final review", () => {
+  it("a mixed army tapped onto a squad deep in the trees: the tanks go along fighting, the Harvester just drives", () => {
+    const w = bare();
+    paint(w, 14, 10, 34, 30, Terrain.Forest);
+    const foe = spawnUnit(w, "trooper", "red", 24.5, 20.5);
+    const mine = (["sniper", "stinger", "harvester"] as const).map((k, i) => spawnUnit(w, k, "blue", 8.5, 18.5 + i * 2));
+    const ctrl = new Controller(w);
+    ctrl.selectUnits(mine.map((u) => u.id));
+    ctrl.tapWorld(foe.x, foe.y, { kind: "enemy", id: foe.id, targetsAir: false });
+    step(w, ctrl.drainCommands());
+    expect(mine.map((u) => u.order.type)).toEqual(["attack", "attackMove", "move"]);
+  });
+
+  it("a carried Goliath sent down in the middle of a big wood is set down at its edge", () => {
+    const w = bare();
+    paint(w, 10, 6, 38, 34, Terrain.Forest);
+    const g = spawnUnit(w, "goliath", "blue", 6.5, 20.5);
+    const at = setDownPoint(w, g, 24.5, 20.5)!;
+    expect(at).not.toBeNull();
+    expect(passable(w, Math.floor(at.x), Math.floor(at.y), "ground")).toBe(true);
+    // (over a lake that wide there's still nowhere)
+    paint(w, 10, 6, 38, 34, Terrain.Water);
+    expect(setDownPoint(w, g, 24.5, 20.5)).toBeNull();
+  });
+
+  it("a Goliath killed over the middle of a wood still scatters its scrap, for a squad", () => {
+    const w = bare();
+    paint(w, 10, 6, 38, 34, Terrain.Forest);
+    const g = spawnUnit(w, "goliath", "red", 24.5, 20.5);
+    g.hp = 0;
+    step(w, []);
+    expect(w.wrecks.length).toBeGreaterThan(1);
+    for (const r of w.wrecks) expect(under(w, r)).toBe(Terrain.Forest);
   });
 });
 

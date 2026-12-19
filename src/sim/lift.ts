@@ -95,15 +95,19 @@ function release(w: World, g: Unit): void {
  * Where a Goliath set down near (x, y) by `g`'s side touches down: (x, y)
  * itself if a walker can stand there, else the centre of the nearest such
  * tile within GOLIATH.lift.setDownSearch (scanned in the side's own frame,
- * so red's choice mirrors blue's). Null when there is none.
+ * so red's choice mirrors blue's; from over a wood, as far as its edge).
+ * Null when there is none.
  */
 export function setDownPoint(w: World, g: Unit, x: number, y: number): { x: number; y: number } | null {
   const ok = (tx: number, ty: number) => passable(w, tx, ty, "ground");
   // (the tile under the point in the side's frame: on a tile edge, red's is blue's mirror)
   const fr = sideFrame(w, g.faction);
   const p = fr.toFrame({ x, y });
-  if (ok(...fr.tile(Math.floor(p.x), Math.floor(p.y), 1))) return { x, y };
-  const R = Math.ceil(GOLIATH.lift.setDownSearch);
+  const at = fr.tile(Math.floor(p.x), Math.floor(p.y), 1);
+  if (ok(...at)) return { x, y };
+  const trees = inBounds(w, at[0], at[1]) && terrainAt(w, at[0], at[1]) === Terrain.Forest;
+  const reach = trees ? GOLIATH.lift.woodsSlide : GOLIATH.lift.setDownSearch;
+  const R = Math.ceil(reach);
   let best: { x: number; y: number } | null = null;
   let bestD = Infinity;
   for (let dy = -R; dy <= R; dy++)
@@ -113,7 +117,7 @@ export function setDownPoint(w: World, g: Unit, x: number, y: number): { x: numb
       const [tx, ty] = fr.tile(fx, fy, 1);
       if (!ok(tx, ty)) continue;
       const d = hypot(fx + 0.5 - p.x, fy + 0.5 - p.y);
-      if (d > GOLIATH.lift.setDownSearch || d >= bestD - 1e-9) continue;
+      if (d > reach || d >= bestD - 1e-9) continue;
       bestD = d;
       best = fr.toWorld({ x: fx + 0.5, y: fy + 0.5 });
     }

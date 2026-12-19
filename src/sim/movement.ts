@@ -51,7 +51,7 @@ let heapI = new Int32Array(4096);
 
 /**
  * 8-directional A* over the tile grid, weighted by terrain speed (roads are
- * preferred, mud and woods avoided). Returns tile-centre waypoints.
+ * preferred, mud avoided; vehicles can't enter woods). Returns tile-centre waypoints.
  */
 export function findPath(
   w: World,

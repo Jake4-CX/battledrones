@@ -71,6 +71,10 @@ export function wreckRestingSpot(w: World, x: number, y: number, faction?: Facti
   return best ? fr.toWorld(best) : null;
 }
 
+/** Where a wreck or a scrap pile falling at (x, y) lies: deep in the woods it stays where it fell, for a squad to find. */
+const wreckSpot = (w: World, x: number, y: number): { x: number; y: number } | null =>
+  wreckRestingSpot(w, x, y) ?? (passable(w, Math.floor(x), Math.floor(y), "foot") ? { x, y } : null);
+
 /** Make room for one more wreck: the field holds so much, and the oldest burns out first. */
 function makeRoom(w: World): void {
   while (w.wrecks.length >= SALVAGE.maxWrecks) w.wrecks.shift();
@@ -101,7 +105,7 @@ export function scatterPiles(
   for (let i = 0; i < count; i++) {
     const a = facing + ((i + 0.5 * worldRandom(w, salt, w.tick, i, 0)) / count) * Math.PI * 2;
     const r = spread * (0.3 + 0.7 * worldRandom(w, salt, w.tick, i, 1));
-    const spot = wreckRestingSpot(w, x + sin(a) * r, y - cos(a) * r);
+    const spot = wreckSpot(w, x + sin(a) * r, y - cos(a) * r);
     if (!spot) continue;
     makeRoom(w);
     const pile: Wreck = {
@@ -158,8 +162,7 @@ export function leaveWreck(w: World, u: Unit): Wreck | null {
   if (u.goliath) return scatterGoliath(w, u)[0] ?? null;
   const value = wreckValue(u.kind, wreckShareOf(w, u.faction));
   if (value <= 0) return null;
-  // (deep in the woods it stays where it fell, for a squad to find)
-  const spot = wreckRestingSpot(w, u.x, u.y) ?? (passable(w, Math.floor(u.x), Math.floor(u.y), "foot") ? { x: u.x, y: u.y } : null);
+  const spot = wreckSpot(w, u.x, u.y);
   if (!spot) return null;
   makeRoom(w);
   const r: Wreck = {

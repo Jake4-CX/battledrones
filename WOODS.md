@@ -1,6 +1,6 @@
 # Woods stop vehicles, and the Recycler needs a Tech Lab
 
-Status: agreed with the player on 2026-12-19. Not built yet.
+Status: built, on 2026-12-19.
 
 ## Intent
 
@@ -28,14 +28,16 @@ up to, like the units a Tech Lab unlocks.
 - A vehicle sent into the woods stops at the edge. Its route goes round.
 - Squads in there are safe from being crushed by Mastodons, though not from
   being shot.
-- A wreck that comes down among the trees can only be salvaged by a squad.
+- A wreck that comes down deep among the trees can only be salvaged by a squad
+  (near the edge it rolls out, as it does off rock).
   Supply crates and Drop Pods already land on open ground only.
 - A Goliath dropped over woods (its Condor shot down) slides off to the
   nearest open ground, as it does off a building. It isn't destroyed.
 - Duels: both players need the same version (the codec goes to 5). Old
   replays drift, as with every rules change.
 
-**Built-in maps** stay as they are. Measured on all seven: with woods closed,
+**Built-in maps** stay as they are, but for two 3-tile clearings in Riverlands'
+woods, now trees: a vehicle landing in one could never have left. Measured on all seven: with woods closed,
 every base, scrap field and Uplink can still be reached, and the quickest
 route between bases is at most 2 tiles longer.
 
