@@ -373,11 +373,11 @@ export function lostHome(w: World, faction: Faction, s: AiState): P {
 
 // --- income and the Goliath fund ----------------------------------------
 
-/** Our scrap income so far (harvest, salvage, Uplinks and crates: what a player sees in their own stats). */
+/** Our scrap income so far (harvest, salvage, Recyclers, Uplinks and crates: what a player sees in their own stats). */
 function incomeTally(w: World, faction: Faction): number {
   const st = w.factions[faction].stats;
   const o = w.objectives.stats[faction];
-  return st.scrapHarvested + st.scrapSalvaged + (o ? o.uplinkScrap + o.crateScrap : 0);
+  return st.scrapHarvested + st.scrapSalvaged + st.scrapRecycled + (o ? o.uplinkScrap + o.crateScrap : 0);
 }
 
 /** Scrap a minute over the last minute (from the samples goliathFund keeps). */

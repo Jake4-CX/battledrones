@@ -68,6 +68,7 @@ import {
   sitesOf,
   tileIndex
 } from "../world";
+import { wantRecycler } from "./recycler";
 import { planResearch } from "./research";
 
 export type AiMode = "buildup" | "harass" | "assault";
@@ -463,7 +464,7 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   const anchorFor = (kind: BuildingKind) =>
     kind === "turret" || kind === "sam-site" || (kind === "depot" && !hq)
       ? guardPoint
-      : kind === "radar" ? towardEnemy(w, hqC, 4) : kind === "gantry" ? towardEnemy(w, hqC, -5) : hqC;
+      : kind === "radar" ? towardEnemy(w, hqC, 4) : kind === "gantry" ? towardEnemy(w, hqC, -5) : kind === "recycler" ? towardEnemy(w, hqC, -3) : hqC;
   // (no HQ: every building goes up in a Goliath's ring, and a full ring is skipped, not started and refunded)
   let roomless = false;
   const fits = (kind: BuildingKind) => {
@@ -475,6 +476,8 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   if (roomless) noteNoRoom(w, s); // (the base Goliath may move on to build more: ai/goliath.ts)
   // construction (CONSTRUCTION.md): a site goes down only while a crew is free, so no blueprints pile up
   const busy = sitesOf(w, faction).length >= f.crews;
+  // scrap for when the fields are gone (ai/recycler.ts), once the base's next building is down
+  let recycle = wantRecycler(w, faction, s, threatened) && wanted === null;
   /** What the site put down this pass costs: spent before anything below. */
   let placed = 0;
   if (!busy) {
@@ -486,6 +489,7 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
       if (wanted === "gantry" && hq && !fits("gantry")) noteGantryFailed(w, s);
       else kind = wanted;
     }
+    if (!kind && recycle && f.scrap >= BUILDINGS.recycler.cost) kind = "recycler";
     if (kind) {
       // an outpost goes up in its Goliath's ring (ai/goliath.ts)
       let spot: { tx: number; ty: number } | null = outpostSpot(w, faction, s, kind, enemyHqPos);
@@ -499,6 +503,7 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
       } else {
         // nowhere to put it
         if (kind === "gantry") noteGantryFailed(w, s);
+        if (kind === "recycler") recycle = false; // (and nothing to save for)
         if (!hq) noteNoRoom(w, s);
       }
     }
@@ -537,9 +542,9 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   }
 
   // --- production: adaptive counters to the enemy composition -------------
-  // reserve scrap while an important building is still wanted
+  // reserve scrap while an important building (or a Recycler) is still wanted
   const reserve =
-    placed > 0 ? placed : busy || wanted === null ? 0 : wanted === "turret" || wanted === "radar" ? 0 : Math.min(400, BUILDINGS[wanted].cost);
+    placed > 0 ? placed : busy ? 0 : recycle ? BUILDINGS.recycler.cost : wanted === null ? 0 : wanted === "turret" || wanted === "radar" ? 0 : Math.min(400, BUILDINGS[wanted].cost);
   // the Goliath savings: a share of income set aside while the Gantry waits for one (ai/goliath.ts)
   const gantry = myBuildings.find((b) => b.kind === "gantry") ?? null;
   // (a Gantry site counts: the savings start as it goes up)
@@ -1014,7 +1019,7 @@ function pickPriorityTarget(w: World, faction: Faction, seen: Unit[], fallback: 
   }
   if (best) return best;
   const known = knownBuildings(w, faction);
-  for (const kinds of [["gantry", "fab-plant", "airpad", "assembly-bay", "tech-lab", "depot"], ["turret", "sam-site", "radar"], ["hq"]] as const) {
+  for (const kinds of [["gantry", "fab-plant", "airpad", "assembly-bay", "tech-lab", "recycler", "depot"], ["turret", "sam-site", "radar"], ["hq"]] as const) {
     const cands = known.filter((kb) => (kinds as readonly string[]).includes(kb.kind));
     // by footprint centre (a top-left corner is not mirror-symmetric)
     const centre = (kb: (typeof cands)[number]) => BUILDINGS[kb.kind].size / 2;

@@ -773,7 +773,7 @@ interface Objective {
   mobile: boolean;
 }
 
-const PRODUCTION = new Set(["fab-plant", "airpad", "assembly-bay", "tech-lab", "depot"]);
+const PRODUCTION = new Set(["fab-plant", "airpad", "assembly-bay", "tech-lab", "depot", "recycler"]);
 const DEFENCES = new Set(["turret", "sam-site"]);
 
 /** Nearest defender building matching `filter` to (x, y). */

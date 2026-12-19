@@ -1,11 +1,12 @@
 // Pacing & snowball panel: the AI-vs-AI measurements behind DESIGN.md's
 // "Balance & pacing" table.
-//   npx vite-node tools/pacing.ts run <out.jsonl> [--seeds N] [--shard i/n] [--maps a,b] [--tune JSON]
+//   npx vite-node tools/pacing.ts run <out.jsonl> [--seeds N] [--skip N] [--shard i/n] [--maps a,b] [--tune JSON]
 //   npx vite-node tools/pacing.ts summary <a.jsonl> [b.jsonl ...]
 // `run` plays every ordered pair of distinct personalities on every map
 // (Normal vs Normal, each AI on its personality's opener, Uplinks and
 // supply drops on, 25-minute cap) `--seeds` times with different match
-// seeds, one JSON line per match (see pacing-match.ts). Shard it across
+// seeds (leaving out the first `--skip`, to add to an earlier run), one JSON
+// line per match (see pacing-match.ts). Shard it across
 // processes (`--shard 0/4` … `3/4`) and feed all the files to `summary`.
 // `--tune '{"POWERS.passive":0.05,"STRATEGIES.rush.assaultValue":1200}'`
 // overrides exported balance numbers (and AI personalities, and the Condor drop plan:
@@ -28,6 +29,7 @@ import { CONDOR_AI } from "../src/sim/ai/condor";
 import { GOLIATH_AI } from "../src/sim/ai/goliath";
 import { MENDER_AI } from "../src/sim/ai/menders";
 import { AIRLIFT } from "../src/sim/ai/airlift";
+import { RECYCLER_AI } from "../src/sim/ai/recycler";
 import { RESEARCH_AI } from "../src/sim/ai/research";
 import { MAPS } from "../src/sim/maps";
 import type { Faction } from "../src/sim/types";
@@ -43,7 +45,7 @@ function arg(name: string): string | undefined {
 
 function applyTune(json: string | undefined): void {
   if (!json) return;
-  const roots: Record<string, unknown> = { ...balance, STRATEGIES, RESEARCH_AI, CONDOR_AI, GOLIATH_AI, MENDER_AI, AIRLIFT, MAP: Object.fromEntries(MAPS.map((m) => [m.id, m])) };
+  const roots: Record<string, unknown> = { ...balance, STRATEGIES, RESEARCH_AI, RECYCLER_AI, CONDOR_AI, GOLIATH_AI, MENDER_AI, AIRLIFT, MAP: Object.fromEntries(MAPS.map((m) => [m.id, m])) };
   for (const [path, v] of Object.entries(JSON.parse(json) as Record<string, unknown>)) {
     const parts = path.split(".");
     let o = roots as Record<string, unknown>;
@@ -59,6 +61,7 @@ function run(): void {
   if (!out) throw new Error("usage: pacing.ts run <out.jsonl> [--seeds N] [--shard i/n] [--maps a,b] [--tune JSON]");
   applyTune(arg("--tune"));
   const seeds = Number(arg("--seeds") ?? 1);
+  const skip = Number(arg("--skip") ?? 0);
   const [shard, shards] = (arg("--shard") ?? "0/1").split("/").map(Number) as [number, number];
   const maps = arg("--maps")?.split(",") ?? MAPS.map((x) => x.id);
   const names = Object.keys(STRATEGIES) as StrategyName[];
@@ -74,7 +77,7 @@ function run(): void {
           if ((b === r) !== mirror) continue;
           const job = idx++;
           if (only && b !== only && r !== only) continue;
-          if (job % shards !== shard) continue;
+          if (s < skip || job % shards !== shard) continue;
           const m = playMatch(map, b, r, 7000 + job * 13 + s * 1000, 11 + job * 2, { difficulty, timing: true });
           appendFileSync(out, JSON.stringify(m) + "\n");
         }
