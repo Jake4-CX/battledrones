@@ -121,7 +121,7 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
   buildings at once. A level counts for everything of its kind, already out
   or still to come, on top of veteran stars. The AI researches too.
 - **Recyclers** (RECYCLER.md): fields run dry, a Recycler doesn't. Up to
-  three make scrap for ever, more with each upgrade, but they are lightly
+  three (they need a Tech Lab) make scrap for ever, more with each upgrade, but they are lightly
   built and pay whoever wrecks one: guard yours, raid theirs.
 - **Robot infantry**: every side starts with a Trooper Squad beside its HQ,
   and an Assembly Bay trains more: Troopers (cheap rifles that hit air too),
@@ -129,7 +129,8 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
   Teams that stay hidden in woods until they fire. A squad is one unit of
   several robots that fall one by one as it takes damage, and it shoots
   weaker with each loss. Squads cross woods and mud at full speed, take half
-  damage in woods and capture Uplinks twice as fast. Mastodons crush them.
+  damage in woods, where no vehicle can follow, and capture Uplinks twice as
+  fast. Mastodons crush them in the open.
 - **The Condor dropship** flies two squads over water, rock and anything
   else. Select squads and tap the Condor to load them, then long-press the
   map to fly there and drop them, or tap ⇣ Unload (key U). If it's shot
@@ -150,7 +151,7 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
 - **7 maps in 5 biomes** — the classic Proving Grounds, Riverlands, Dune
   Sea, Frostbite, Ashlands, the four-player **Compass Rose** and the big
   tropical **Archipelago** — with
-  terrain that matters: roads, mud, woods (cover), fords, bridges,
+  terrain that matters: roads, mud, woods (only infantry get in), fords, bridges,
   water/lava that only hover and air units cross, open sea that only
   aircraft cross, and rich crystal fields. On a phone the map row fades and
   shows a chevron where more maps wait off screen.
