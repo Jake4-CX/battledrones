@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Controller, buildView } from "../src/game/controller";
+import { Controller, buildView, nearerHit } from "../src/game/controller";
 import { sellValue } from "../src/sim/economy";
 import { createSkirmishWorld } from "../src/sim/map";
 import { createMapWorld } from "../src/sim/maps";
@@ -22,10 +22,11 @@ describe("menuFor: what the build bar offers for the selection", () => {
     expect(pages(base().w, sel(null))).toBeNull();
   });
 
-  it("the HQ builds, and trains Harvesters", () => {
+  it("the HQ builds; its Harvesters are on a page of their own", () => {
     const { w, hq } = base();
     expect(pages(w, sel(hq))).toEqual([
-      ["build", ["u:harvester", "b:fab-plant", "b:airpad", "b:assembly-bay", "b:tech-lab", "b:depot", "b:turret", "b:sam-site", "b:radar", "b:gantry"]],
+      ["build", ["b:fab-plant", "b:airpad", "b:assembly-bay", "b:tech-lab", "b:depot", "b:turret", "b:sam-site", "b:radar", "b:gantry"]],
+      ["train", ["u:harvester"]],
       ["upgrade", ["r:crews", "r:harvester"]]
     ]);
   });
@@ -43,12 +44,18 @@ describe("menuFor: what the build bar offers for the selection", () => {
     expect(at("gantry")).toEqual([["train", ["u:goliath"]]]);
   });
 
-  it("not a site, a defence, an enemy's building, nor ordinary units", () => {
+  it("a Turret, a SAM Site and a Radar offer their own upgrade", () => {
+    const { w } = base();
+    for (const k of ["turret", "sam-site", "radar"] as const)
+      expect(pages(w, sel(spawnBuilding(w, k, "blue", 20, 20)))).toEqual([["upgrade", [`r:${k}`]]]);
+  });
+
+  it("not a site, a Depot, an enemy's building, nor ordinary units", () => {
     const { w } = base();
     const site = spawnBuilding(w, "fab-plant", "blue", 20, 20);
     site.site = { built: 0, placed: 0 };
     expect(pages(w, sel(site))).toBeNull();
-    expect(pages(w, sel(spawnBuilding(w, "turret", "blue", 24, 20)))).toBeNull();
+    expect(pages(w, sel(spawnBuilding(w, "depot", "blue", 24, 20)))).toBeNull();
     expect(pages(w, sel(hqOf(w, "red")!))).toBeNull();
     expect(pages(w, sel(null, [spawnUnit(w, "stinger", "blue", 20, 24)]))).toBeNull();
   });
@@ -164,6 +171,46 @@ describe("rally points and closing the menu", () => {
     c.rallying = true;
     c.clearSelection();
     expect(c.rallying).toBe(false);
+  });
+});
+
+describe("getting from troops to a building", () => {
+  function army() {
+    const { w, hq } = base();
+    const c = new Controller(w);
+    const u = spawnUnit(w, "stinger", "blue", 20, 20);
+    c.selectUnits([u.id]);
+    return { c, hq, u };
+  }
+
+  it("a tap on our own building selects it, whatever was selected", () => {
+    const { c, hq } = army();
+    c.tapWorld(hq.tx + 1.5, hq.ty + 1.5, { kind: "ownBuilding", id: hq.id });
+    expect([c.selectedBuilding, c.selectedUnits.size]).toEqual([hq.id, 0]);
+    expect(c.drainCommands()).toEqual([]);
+  });
+
+  it("with Move only armed it still sends the troops there", () => {
+    const { c, hq, u } = army();
+    c.forceMove = true;
+    c.tapWorld(hq.tx + 1.5, hq.ty + 1.5, { kind: "ownBuilding", id: hq.id });
+    expect(c.drainCommands()).toEqual([{ type: "move", faction: "blue", unitIds: [u.id], x: hq.tx + 1.5, y: hq.ty + 1.5 }]);
+    expect(c.selectedUnits.has(u.id)).toBe(true);
+  });
+
+  it("a unit beside our building only takes the taps that land on it", () => {
+    const hq = { kind: "ownBuilding", id: 1 } as const;
+    const ours = { kind: "ownUnit", id: 2 } as const;
+    const theirs = { kind: "enemy", id: 3, targetsAir: false } as const;
+    // (d: px from the unit's middle; body: its drawn radius, px)
+    expect(nearerHit({ hit: ours, d: 18, body: 6 }, hq)).toBe(hq);
+    expect(nearerHit({ hit: ours, d: 10, body: 6 }, hq)).toBe(ours);
+    expect(nearerHit({ hit: ours, d: 18, body: 20 }, hq)).toBe(ours);
+    // on open ground the finger's slop stands, and an enemy at our walls is always the target
+    expect(nearerHit({ hit: ours, d: 18, body: 6 }, null)).toBe(ours);
+    expect(nearerHit({ hit: theirs, d: 18, body: 6 }, hq)).toBe(theirs);
+    expect(nearerHit(null, hq)).toBe(hq);
+    expect(nearerHit(null, null)).toEqual({ kind: "ground" });
   });
 });
 

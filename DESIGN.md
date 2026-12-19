@@ -2320,7 +2320,7 @@ accidental browser gestures:
 | Tap | Own Condor, infantry squads selected | Board it (as many as it has seats, nearest first) |
 | Tap | Own infantry squad, Condors selected | Board the nearest selected Condor with a seat |
 | Tap | Own walking Goliath, two empty Condors selected | Hook the two nearest on to lift it (the selection becomes the lift) |
-| Tap | Own building | Select it: its menu opens in the build bar (queue, sell, rally) |
+| Tap | Own building | Select it, whatever was selected: its menu opens in the build bar (queue, sell, rally). With Move only armed, or a right-click, the troops go there instead. A unit of ours beside it has to be hit squarely |
 | Tap | Enemy / ground / scrap | With selection: attack / attack-move / harvest |
 | Tap | Ground, building selected | Close its menu; with ⚑ Rally armed, set its rally point |
 | Tap | Ground, only an anchored Goliath selected | Set the rally point for the squads it trains (it stays dug in) |
@@ -2389,11 +2389,12 @@ hovers.
 DOM overlaid on the canvas, re-flowing by orientation:
 
 - **The build bar opens on what's selected** (`src/ui/menus.ts`), Age of
-  Empires style; with nothing selected there is none. The HQ builds (and
-  trains Harvesters), the Fab Plant trains vehicles, the Assembly Bay
-  infantry, the Airpad aircraft, the Gantry the Goliath; each has an
-  **⬆ Upgrades** tab for its own kinds, the Tech Lab only that (the
-  defences). Another building always opens on its first tab. An anchored
+  Empires style; with nothing selected there is none. The HQ builds, with
+  its Harvesters on a **Units** tab; the Fab Plant trains vehicles, the
+  Assembly Bay infantry, the Airpad aircraft, the Gantry the Goliath; each
+  has an **⬆ Upgrades** tab for its own kinds. The Tech Lab has only that
+  (the defences), and a Turret, SAM Site or Radar its own upgrade (still
+  researched at the Tech Lab). Another building always opens on its first tab. An anchored
   Goliath trains squads and builds outposts; with no HQ (Nomads, or lost)
   any Goliath builds. Training goes to the shortest queue of all the
   buildings of the kind, not only the one selected. The menu stays open

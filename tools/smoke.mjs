@@ -100,6 +100,8 @@ const mining = await world(() => [...window.__bd.world.units.values()].some((u) 
 if (!mining) fail("starting harvester is not harvesting");
 
 // 1. construct a Fab Plant from the build bar (real tap): place it, and it goes up where it stands (CONSTRUCTION.md)
+// news comes up over the map when it likes, and a tap on it flies the camera there: here the taps go through to the map
+await page.addStyleTag({ content: "#banner, #banner *, .toast, .toast * { pointer-events: none !important; }" });
 const btn = (name) => page.locator(".bb", { has: page.locator(".nm", { hasText: new RegExp(`^${name}$`) }) });
 const camAt = () => world(() => ({ x: window.__bd.cam.x, y: window.__bd.cam.y }));
 const cam0 = await camAt();
@@ -145,7 +147,13 @@ else {
     await page.touchscreen.tap(spot.sx, spot.sy);
     await ff(3);
   }
-  if (!(await isPlaced())) fail("tapping the ghost did not place the Fab Plant");
+  if (!(await isPlaced())) {
+    const why = await world(() => {
+      const { ctrl } = window.__bd;
+      return { placing: ctrl.placing, at: ctrl.placeAt, problem: ctrl.placing && ctrl.placementProblem() };
+    });
+    fail(`tapping the ghost did not place the Fab Plant: ${JSON.stringify({ spot, ...why })}`);
+  }
 }
 await shot("placed");
 await ff(110); // 10 s build
@@ -215,11 +223,11 @@ if (sid) {
   await page.waitForFunction(() => !!document.querySelector(".sq .sqi:not([hidden])"), null, { timeout: 5000 }).catch(() => {});
   const chip = await page.locator(".sq .sqi").first().getAttribute("src");
   if (!chip?.includes("stinger") || chip.includes("/red/") !== (side === "red")) fail(`squad chip not in ${side}'s paint: ${chip}`);
-  // tap open ground: a spot next to the Stinger that no HUD toast or banner is covering
+  // tap open ground: a spot next to the Stinger clear of the HUD, and of our buildings (a tap there opens them)
   const ground = await page.evaluate(({ sx, sy }) => {
     for (const [dx, dy] of [[60, -60], [60, 60], [-60, 60], [-60, -60], [90, 0], [-90, 0]]) {
       const el = document.elementFromPoint(sx + dx, sy + dy);
-      if (el && el.tagName === "CANVAS") return { x: sx + dx, y: sy + dy };
+      if (el && el.tagName === "CANVAS" && window.__bd.scene.pick(sx + dx, sy + dy).kind === "ground") return { x: sx + dx, y: sy + dy };
     }
     return { x: sx + 60, y: sy - 60 };
   }, pos);

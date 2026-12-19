@@ -9,7 +9,7 @@ import { UNITS, TICK_RATE } from "../sim/balance";
 import type { BuildView } from "../game/controller";
 import { anchoredGoliaths, goliathsOf, isAnchored, trainableAt } from "../sim/goliath";
 import type { Building, BuildingKind, Faction, Track, UnitKind, World } from "../sim/types";
-import { TRACKS, researchShare, researchedAt } from "../sim/upgrades";
+import { TRACKS, researchShare, researchedAt, trackOf } from "../sim/upgrades";
 import { hasBuilding, siteProgress, sitesOf } from "../sim/world";
 
 /** Structures, in build-bar order. */
@@ -45,9 +45,11 @@ export function menuFor(w: World, f: Faction, sel: { building: number | null; un
     if (b.faction !== f || b.site) return null;
     const pages: MenuPage[] = [];
     const trains = (TRAINS[b.kind] ?? []).map((k) => `u:${k}`);
-    if (b.kind === "hq") pages.push({ id: "build", keys: [...trains, ...BUILDABLE.map((k) => `b:${k}`)] });
-    else if (trains.length > 0) pages.push({ id: "train", keys: trains });
-    const tracks = TRACKS.filter((t) => researchedAt(t) === b.kind);
+    if (b.kind === "hq") pages.push({ id: "build", keys: BUILDABLE.map((k) => `b:${k}`) });
+    if (trains.length > 0) pages.push({ id: "train", keys: trains });
+    // (a defence offers its own upgrade, though it's the Tech Lab that researches it)
+    const own = trackOf(b.kind);
+    const tracks = TRACKS.filter((t) => researchedAt(t) === b.kind || t === own);
     // (Crews first at the HQ: it's the one for the builder)
     if (b.kind === "hq") tracks.sort((x, y) => Number(y === "crews") - Number(x === "crews"));
     else if (trains.length > 0) tracks.sort((x, y) => trains.indexOf(`u:${x}`) - trains.indexOf(`u:${y}`));

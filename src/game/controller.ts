@@ -775,8 +775,9 @@ export class Controller {
     // (a building being sold is gone: a tap there is a tap on the ground)
     if (hit.kind === "ownBuilding" && this.ahead().sold(hit.id)) hit = { kind: "ground" };
     if (hit.kind === "ownBuilding") {
-      // with units selected, tapping our own building just moves them there
-      if (this.selectedUnits.size === 0) {
+      // (its menu is how anything gets built: a tap opens it whatever is selected. Troops
+      // are sent to it with a right-click, or with Move only armed)
+      if (!this.forceMove || this.selectedUnits.size === 0) {
         this.selectBuilding(hit.id);
         return;
       }
@@ -1278,6 +1279,21 @@ export type TapHit =
   | { kind: "ownBuilding"; id: number }
   | { kind: "enemy"; id: number; targetsAir: boolean }
   | { kind: "ground" };
+
+/** Over one of our buildings, a tap this close (px) to a unit of ours is meant for the unit, however small it is drawn. */
+const DIRECT_PX = 12;
+
+/**
+ * What a tap means with `unit` the nearest within a finger's slop (`d` px from
+ * its middle, drawn `body` px in radius) and `building` under it. On open
+ * ground the slop stands; over our own building one of our units has to be
+ * hit squarely, or a squad by the HQ would take every tap meant for the HQ.
+ */
+export function nearerHit(unit: { hit: TapHit; d: number; body: number } | null, building: TapHit | null): TapHit {
+  if (!unit) return building ?? { kind: "ground" };
+  const beside = building?.kind === "ownBuilding" && unit.hit.kind === "ownUnit" && unit.d > Math.max(DIRECT_PX, unit.body);
+  return beside ? building : unit.hit;
+}
 
 /**
  * Hit-test a world point against entities with a forgiving radius.

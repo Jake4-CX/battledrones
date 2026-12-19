@@ -10,7 +10,7 @@ import { step } from "../sim/sim";
 import type { Building, Command, Faction, FxEvent, PerSide, Unit, World } from "../sim/types";
 import { buildingCenter, domainOf, hqOf, siteStatus } from "../sim/world";
 import { sfx } from "./audio";
-import { Controller, ENEMY, PLAYER, type TapHit } from "./controller";
+import { Controller, ENEMY, PLAYER, nearerHit, type TapHit } from "./controller";
 import { applyOpenersCanonical, composeTick } from "./local-side";
 import { restoreWorld } from "./restore";
 import { GestureRecognizer, isHoldRelease, strandedPointers, type GesturePointer } from "./gestures";
@@ -1571,22 +1571,20 @@ export class GameScene {
   private pick(sx: number, sy: number): TapHit {
     const rig = this.stage.rig;
     const w = this.world;
-    let best: TapHit = { kind: "ground" };
-    let bestD = Infinity;
+    let unit: { hit: TapHit; d: number; body: number } | null = null;
     for (const u of w.units.values()) {
       // (a concealed Sniper Team can't be tapped, even before the renderer hides it)
       if (u.faction !== PLAYER && (!this.canSee(u.id) || !this.unitVisible(u))) continue;
       const p = this.entities.pos(u.id);
       if (!p) continue;
       const s = rig.project(p.x, p.y, (p.h + p.top) / 2);
-      const r = Math.max(24, (UNITS[u.kind].radius * 1.15) / rig.worldPerPx(p.x, p.y));
+      const body = (UNITS[u.kind].radius * 1.15) / rig.worldPerPx(p.x, p.y);
       const d = Math.hypot(s.x - sx, s.y - sy);
-      if (d < r && d < bestD) {
-        bestD = d;
-        best = u.faction === PLAYER ? { kind: "ownUnit", id: u.id } : { kind: "enemy", id: u.id, targetsAir: domainOf(u) === "air" };
-      }
+      if (d < Math.max(24, body) && d < (unit?.d ?? Infinity))
+        unit = { d, body, hit: u.faction === PLAYER ? { kind: "ownUnit", id: u.id } : { kind: "enemy", id: u.id, targetsAir: domainOf(u) === "air" } };
     }
-    if (best.kind !== "ground") return best;
+    let building: TapHit | null = null;
+    let bestD = Infinity;
     for (const b of w.buildings.values()) {
       if (b.faction !== PLAYER && !this.canSee(b.id)) continue;
       const p = this.entities.pos(b.id);
@@ -1610,10 +1608,10 @@ export class GameScene {
       const d = Math.hypot(s.x - sx, s.y - sy);
       if (d < bestD) {
         bestD = d;
-        best = b.faction === PLAYER ? { kind: "ownBuilding", id: b.id } : { kind: "enemy", id: b.id, targetsAir: false };
+        building = b.faction === PLAYER ? { kind: "ownBuilding", id: b.id } : { kind: "enemy", id: b.id, targetsAir: false };
       }
     }
-    return best;
+    return nearerHit(unit, building);
   }
 
   private setupInput(): void {
