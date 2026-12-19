@@ -13,7 +13,7 @@
  * come out carry the side's faction and true map coordinates; the arena
  * applies them at the first tick of the next stretch of play.
  */
-import { BUILDINGS, ECONOMY, GOLIATH, UNITS } from "../sim/balance";
+import { BUILDINGS, ECONOMY, GOLIATH, TICK_RATE, UNITS } from "../sim/balance";
 import {
   applyEconomyCommand,
   buildingBlocker,
@@ -32,8 +32,10 @@ import { applyLiftCommand, liftBlocker, liftedBy, routeLiftCommand } from "../si
 import { OPENER_IDS, isOpenerId, openerBlocked, type OpenerId } from "../sim/openers";
 import { placementBlocker } from "../sim/placement";
 import { POWER_KINDS, applyCalldown, calldownBlocker } from "../sim/powers";
+import { rulesOf } from "../sim/rules";
 import { applyTransportCommand, freeSeats, isLoaded } from "../sim/transport";
-import type { Building, BuildingKind, Command, Faction, PowerKind, Unit, UnitKind, World } from "../sim/types";
+import type { Building, BuildingKind, Command, Faction, PowerKind, Track, Unit, UnitKind, World } from "../sim/types";
+import { TRACKS, levelOf, pickResearchSite, researchTicks, researchedAt, trackBlocker, trackCost, trackOf } from "../sim/upgrades";
 import { buildingCenter, distToBuilding, domainOf, hqOf, inBounds, isResource, sitesOf, tileIndex } from "../sim/world";
 import { enemyOf, frameOf, type Frame } from "./frame";
 
@@ -59,7 +61,7 @@ const refuse = (why: string): never => {
 /** Accept "attack_move", "attackMove", "attack-move"… */
 const norm = (k: string) => k.toLowerCase().replace(/[-_\s]/g, "");
 
-const VERBS = ["opener", "attackmove", "move", "attack", "stop", "harvest", "produce", "cancel", "build", "sell", "rally", "calldown", "board", "unload", "anchor", "packup", "pack", "lift"] as const;
+const VERBS = ["opener", "attackmove", "move", "attack", "stop", "harvest", "produce", "research", "cancel", "build", "sell", "rally", "calldown", "board", "unload", "anchor", "packup", "pack", "lift"] as const;
 type Verb = (typeof VERBS)[number];
 
 /** The kind named by a word ("stingers", "Flak Crawler", "flak"). */
@@ -77,6 +79,13 @@ export function buildingKindOf(s: string): BuildingKind | null {
   if (n === "sam") return "sam-site";
   if (n === "fab" || n === "factory") return "fab-plant";
   return null;
+}
+
+/** The upgrade track a word names: a unit or defence, or "crews" (UPGRADES.md). */
+export function trackNamed(s: string): Track | null {
+  if (["crews", "crew", "constructioncrews", "constructioncrew"].includes(norm(s))) return "crews";
+  const kind = unitKindOf(s) ?? buildingKindOf(s);
+  return kind && trackOf(kind);
 }
 
 const an = (s: string) => `${/^[aeiou]/.test(s) ? "an" : "a"} ${s}`;
@@ -112,7 +121,7 @@ export function parseOrders(staged: World, side: Faction, orders: unknown, phase
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) refuse(`expected an object like {"move": [12], "to": [30, 25]}`);
       const o = Object.fromEntries(Object.entries(raw as Record<string, unknown>).map(([k, v]) => [norm(k), v]));
       const verb = VERBS.find((v) => v in o) as Verb | undefined;
-      if (!verb) refuse(`unknown order ${JSON.stringify(raw).slice(0, 80)}: use one of move, attack_move, attack, stop, harvest, produce, cancel, build, sell, rally, calldown, board, unload, anchor, pack_up, lift`);
+      if (!verb) refuse(`unknown order ${JSON.stringify(raw).slice(0, 80)}: use one of move, attack_move, attack, stop, harvest, produce, research, cancel, build, sell, rally, calldown, board, unload, anchor, pack_up, lift`);
       if (phase === "opener" && verb !== "opener") {
         if (OPENER_IDS.every((id) => openerBlocked(staged, side, id))) refuse("the deployment round hasn't ended: call end_round to begin play (openers are disabled by these match rules)");
         refuse(`the battle hasn't started: pick an opener first with {"opener": "blitz" | "industry" | "airwing"}`);
@@ -236,9 +245,40 @@ function one(w: World, fr: Frame, side: Faction, verb: Verb, o: Record<string, u
       for (const id of queued) out.commands.push({ type: "produce", faction, buildingId: id, unit: kind! });
       return `queued ${queued.length} ${kind} at ${where} (-${before - w.factions[side].scrap} scrap)${queued.length < count ? `; ${count - queued.length} not queued: ${stop}` : ""}`;
     }
+    case "research": {
+      const track = trackNamed(String(o.research));
+      if (!track) refuse(`no upgrade for "${o.research}": one of ${TRACKS.join(", ")}`);
+      const named = o.at !== undefined ? ownBuilding(w, side, o.at) : undefined;
+      const why = trackBlocker(w, side, track!, named);
+      if (why) refuse(why);
+      const b = named ?? pickResearchSite(w, side, track!, null);
+      if (!b) refuse(`every ${researchedAt(track!)} is busy researching`);
+      const f = w.factions[side];
+      const level = levelOf(w, side, track!) + 1;
+      const cost = trackCost(track!, level);
+      if (f.scrap < cost) refuse(`Not enough scrap (have ${Math.floor(f.scrap)}, need ${cost})`);
+      applyEconomyCommand(w, { type: "research", faction, buildingId: b!.id, track: track! });
+      out.commands.push({ type: "research", faction, buildingId: b!.id, track: track! });
+      return `researching ${track} Lv ${level} at ${b!.kind} #${b!.id}, ${Math.ceil(researchTicks(level) / TICK_RATE / rulesOf(w).buildSpeed)} s (-${cost} scrap)${b!.queue.length ? "; its queue waits" : ""}`;
+    }
     case "cancel": {
       const what = String(o.cancel);
       const f = w.factions[side];
+      // a research: at the building named in "at", else the one with the most left to do (the newest, near enough)
+      if (["research", "upgrade"].includes(what.toLowerCase())) {
+        const b =
+          o.at !== undefined
+            ? ownBuilding(w, side, o.at)
+            : [...w.buildings.values()]
+                .filter((x) => x.faction === side && x.research)
+                .sort((x, y) => y.research!.remaining - x.research!.remaining || y.id - x.id)[0];
+        if (!b?.research) refuse(o.at !== undefined ? `${b!.kind} #${b!.id} is researching nothing` : "nothing is being researched");
+        const track = b!.research!.track;
+        const before = f.scrap;
+        applyEconomyCommand(w, { type: "cancelResearch", faction, buildingId: b!.id });
+        out.commands.push({ type: "cancelResearch", faction, buildingId: b!.id });
+        return `cancelled the ${track} research at ${b!.kind} #${b!.id} (+${Math.round(f.scrap - before)} scrap)`;
+      }
       const bk = buildingKindOf(what);
       // a construction site: the one named in "at", else the newest (of that kind, if one is named)
       if (["building", "construction", "build", "site"].includes(what.toLowerCase()) || bk) {

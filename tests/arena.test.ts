@@ -229,6 +229,58 @@ describe("orders", () => {
     expect(blueSites(a)).toHaveLength(0);
   });
 
+  it("research starts an upgrade at a free building, and cancel research calls it off", () => {
+    const a = industry();
+    a.w.factions.blue.scrap = 3000;
+    const hq = [...a.w.buildings.values()].find((b) => b.faction === "blue" && b.kind === "hq")!;
+    const fab = [...a.w.buildings.values()].find((b) => b.faction === "blue" && b.kind === "fab-plant")!;
+    expect(a.orders("blue", [{ research: "stingers" }, { research: "crews", at: `#${hq.id}` }])).toMatch(
+      new RegExp(`ok: researching stinger Lv 1 at fab-plant #${fab.id}, 30 s \\(-225 scrap\\)[^]*ok: researching crews Lv 1 at hq #${hq.id}, 30 s \\(-400 scrap\\)`)
+    );
+    a.resolve();
+    expect([fab.research?.track, hq.research?.track]).toEqual(["stinger", "crews"]);
+    const text = a.observe("blue");
+    expect(text).toMatch(new RegExp(`RESEARCH stinger Lv 1 at fab-plant #${fab.id} \\d+%`));
+    expect(text).not.toMatch(/UPGRADES/);
+    // the newest, or the one named
+    expect(a.orders("blue", [{ cancel: "research", at: `#${fab.id}` }])).toMatch(new RegExp(`ok: cancelled the stinger research at fab-plant #${fab.id} \\(\\+225 scrap\\)`));
+    expect(a.orders("blue", [{ cancel: "research" }, { cancel: "research" }])).toMatch(/ok: cancelled the crews research[^]*refused: nothing is being researched/);
+    a.resolve();
+    expect([fab.research, hq.research]).toEqual([undefined, undefined]);
+  });
+
+  it("research is refused with the reason", () => {
+    const a = industry();
+    a.w.factions.blue.scrap = 3000;
+    const hq = [...a.w.buildings.values()].find((b) => b.faction === "blue" && b.kind === "hq")!;
+    const said = (o: unknown) => a.orders("blue", [o]);
+    expect(said({ research: "wasp" })).toMatch(/refused: Needs an Airpad/);
+    expect(said({ research: "goliath" })).toMatch(/refused: no upgrade for "goliath": one of harvester, /);
+    expect(said({ research: "stinger", at: `#${hq.id}` })).toMatch(/refused: Needs a Fab Plant/);
+    expect(said({ research: "stinger" })).toMatch(/ok/);
+    expect(said({ research: "stinger" })).toMatch(/refused: Already researching/);
+    expect(said({ research: "flak" })).toMatch(/refused: every fab-plant is busy researching/);
+    a.w.factions.blue.scrap = 10;
+    a.resolve();
+    a.w.factions.blue.scrap = 10;
+    expect(said({ research: "harvester" })).toMatch(/refused: Not enough scrap \(have 10, need 225\)/);
+  });
+
+  it("observe lists the side's levels, the news says what's finished, and the briefing how to research", () => {
+    const a = industry();
+    a.w.factions.blue.upgrades = { harvester: 1, stinger: 2 };
+    const fab = [...a.w.buildings.values()].find((b) => b.faction === "blue" && b.kind === "fab-plant")!;
+    fab.research = { track: "lancer", level: 1, remaining: 5 };
+    expect(a.observe("blue")).toMatch(/UPGRADES harvester 1, stinger 2/);
+    expect(a.observe("red")).not.toMatch(/UPGRADES|RESEARCH/);
+    a.resolve();
+    expect(a.observe("blue")).toMatch(/RESEARCHED: lancer Lv 1/);
+    const help = a.briefing("blue");
+    expect(help).toMatch(/\{"research": "stinger"\}/);
+    expect(help).toMatch(/\{"cancel": "research"\}/);
+    expect(help).toMatch(/- Research:/);
+  });
+
   it("observe lists each site, and the ones waiting for a crew", () => {
     const a = industry();
     a.orders("blue", [{ build: "turret", at: [10, 44] }, { build: "turret" }]);

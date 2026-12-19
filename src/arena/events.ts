@@ -34,6 +34,7 @@ export class SideLog {
   private killed = new Map<string, number>();
   private built = new Map<string, number[]>();
   private finished: string[] = [];
+  private researched: string[] = [];
   private attacked = new Map<number, Attacked>();
   private notes: string[] = [];
   private airSeen = new Set<number>();
@@ -85,6 +86,9 @@ export class SideLog {
         }
         break;
       }
+      case "researched":
+        if (ev.faction === side) this.researched.push(`${ev.track} Lv ${ev.level}`);
+        break;
       case "built": {
         if (ev.faction !== side) break;
         const u = w.units.get(ev.id);
@@ -183,6 +187,7 @@ export class SideLog {
     if (this.lost.size || this.lostAt.length) out.push(`LOST: ${[fmt(this.lost), ...this.lostAt].filter(Boolean).join(", ")}`);
     if (this.killed.size) out.push(`KILLED: ${[...this.killed].map(([k, n]) => `${n} ${k}`).join(", ")}`);
     if (this.built.size || this.finished.length) out.push(`BUILT: ${[fmt(this.built), ...this.finished].filter(Boolean).join(", ")}`);
+    if (this.researched.length) out.push(`RESEARCHED: ${this.researched.join(", ")}`);
     for (const a of this.attacked.values())
       out.push(`UNDER ATTACK: ${a.label} (${a.hits} hit${a.hits > 1 ? "s" : ""}${a.by.size ? ` by ${[...a.by].join(", ")}` : ", attacker unseen"})`);
     const near = nearBase(w, this.side);
@@ -208,6 +213,7 @@ export class SideLog {
     this.killed.clear();
     this.built.clear();
     this.finished = [];
+    this.researched = [];
     this.attacked.clear();
     this.notes = [];
     this.salvage = 0;
