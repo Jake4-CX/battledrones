@@ -2,7 +2,7 @@ import { BUILDINGS, TERRAIN, TICK_RATE, UNITS } from "./balance";
 import { canWalk, goliathReachAt, isLifted } from "./goliath";
 import { crushes, isInfantry, tickCrush } from "./infantry";
 import { Terrain, type Faction, type Unit, type World } from "./types";
-import { domainOf, frameTileOf, inBounds, moveClassOf, passable, regionAt, regionLabels, terrainMult, terrainSpeed, type LandClass, type MoveClass } from "./world";
+import { domainOf, frameTileOf, inBounds, moveClassOf, passable, regionAt, regionLabels, terrainSpeed, type LandClass, type MoveClass } from "./world";
 import { NEIGHBOURS, QUARTER, turnVec } from "./sides";
 import { atan2, cos, hypot, sin } from "./fmath";
 import { speedMult } from "./upgrades";
@@ -29,13 +29,16 @@ function arrivalRadius(w: World, u: Unit, gx: number, gy: number): number {
   return Math.min(2, ARRIVE_DIST + 0.4 * crowd);
 }
 
-/** Cost of entering a tile of each terrain (slow ground costs more), by movement class. */
+/**
+ * Cost of entering a tile of each terrain (slow ground costs more), by movement class.
+ * (From balance.ts alone: this runs while modules load, and world.ts may still be on its way.)
+ */
 const STEP_COST = Object.fromEntries(
   (["ground", "foot", "hover", "air"] as const).map((mc) => [
     mc,
     Float64Array.from({ length: Math.max(...Object.keys(TERRAIN).map(Number)) + 1 }, (_, t) => {
       const info = TERRAIN[t as Terrain];
-      return info ? 1 / (terrainMult(info, mc) || 1) : 1;
+      return info ? 1 / ((mc === "hover" ? info.hoverSpeed : mc === "foot" ? info.footSpeed : info.speed) || 1) : 1;
     })
   ])
 ) as Record<MoveClass, Float64Array>;
