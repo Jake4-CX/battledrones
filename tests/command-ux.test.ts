@@ -801,6 +801,57 @@ describe("review fixes: place-first construction", () => {
     expect(c.placing).toBeNull();
   });
 
+  /** A PlacementView over a stub view (screen px = tiles × 10), and the glides it asked for. */
+  async function placementRig() {
+    const { PlacementView } = await import("../src/game/placement-view");
+    const w = field();
+    const c = new Controller(w);
+    w.factions.blue.scrap = 1000;
+    const view = { screen: { label: () => ({}) }, rig: { ground: (x: number, y: number) => ({ x: x / 10, y: y / 10 }), worldPerPx: () => 0.1 } };
+    const glides: { x: number; y: number }[] = [];
+    const pv = new PlacementView({
+      view, world: w, ctrl: c, viewCentre: () => ({ x: 10, y: 6 }), inView: () => false,
+      glideTo: (x: number, y: number) => glides.push({ x, y }), hint: () => {}, handoff: () => {}
+    } as never);
+    return { pv, c, glides };
+  }
+  const mouse = (x: number, y: number) => ({ id: 1, x, y, pointerType: "mouse" as const });
+
+  it("with a mouse, picking a building off the build bar shows no ghost (and moves no camera) until the cursor is over the map", async () => {
+    const { pv, c, glides } = await placementRig();
+    pv.move(mouse(95, 55)); // the cursor crosses the map…
+    pv.leave(mouse(95, 55)); // …onto the build bar, where the building is picked
+    c.placing = "turret";
+    pv.update(16);
+    expect(pv.ghostShown).toBe(false);
+    expect(glides).toEqual([]);
+    // back over the map: the ghost is under the cursor
+    pv.move(mouse(125, 75));
+    expect(pv.ghostShown).toBe(true);
+    expect(c.placeAt).toEqual({ tx: 12, ty: 7 });
+    // and off it again: hidden
+    pv.leave(mouse(125, 75));
+    expect(pv.ghostShown).toBe(false);
+  });
+
+  it("with the cursor already over the map (Shift-placing another), the ghost starts under it", async () => {
+    const { pv, c, glides } = await placementRig();
+    pv.move(mouse(95, 55));
+    c.placing = "turret";
+    pv.update(16);
+    expect(pv.ghostShown).toBe(true);
+    expect(c.placeAt).toEqual({ tx: 9, ty: 5 });
+    expect(glides).toEqual([]);
+  });
+
+  it("on touch the ghost still starts on a suggested spot, shown at once", async () => {
+    const { pv, c } = await placementRig();
+    c.placing = "turret";
+    pv.update(16);
+    expect(c.placeAt).not.toBeNull();
+    expect(pv.ghostShown).toBe(true);
+  });
+
   it("a factory still going up isn't an idle factory", () => {
     const w = field();
     const fab = spawnBuilding(w, "fab-plant", "blue", 9, 4);

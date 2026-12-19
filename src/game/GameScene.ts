@@ -456,6 +456,7 @@ export class GameScene {
       matchSeconds: () => this.simSeconds,
       wrecks: () => this.wrecks.dots(),
       targetChip: () => this.powerUi?.chip() ?? null,
+      ghostHidden: () => !!this.ctrl.placing && !this.place.ghostShown,
       calldowns: () => this.powerFx.rings(),
       minimapOverlay: (ctx, k) => this.objFx.minimap(ctx, k),
       strategies: interactive
@@ -1772,6 +1773,9 @@ export class GameScene {
     canvas.addEventListener("pointermove", move);
     canvas.addEventListener("pointerup", up);
     canvas.addEventListener("pointercancel", cancel);
+    // the cursor off the map (onto the HUD, or out of the window): a mouse's placement ghost hides
+    const leave = (e: PointerEvent) => this.place.leave(toPointer(e));
+    canvas.addEventListener("pointerleave", leave);
     window.addEventListener("touchstart", touchstart, { capture: true, passive: true });
     canvas.addEventListener("wheel", wheel, { passive: false });
 
@@ -1824,6 +1828,7 @@ export class GameScene {
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerup", up);
       canvas.removeEventListener("pointercancel", cancel);
+      canvas.removeEventListener("pointerleave", leave);
       window.removeEventListener("touchstart", touchstart, { capture: true });
       canvas.removeEventListener("wheel", wheel);
       window.removeEventListener("keydown", keydown);

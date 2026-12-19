@@ -1088,7 +1088,10 @@ widgets in `src/ui/command.ts` and `src/game/placement-view.ts`.
   *Blocked*, *Unit in the way*, *Not on water / rock / mud / lava…* — and
   trying to build there shakes the ghost with a low buzz and the radio's
   "Cannot build there". The ghost draws above the fog. A mouse keeps
-  one-click placement.
+  one-click placement, with the ghost under the cursor and only while the
+  cursor is over the map: picked from the build bar, the build zone shows
+  and the chip says "Pick a spot for the …" until the cursor reaches the
+  map (no ghost waiting mid-screen, no glide to a suggested spot).
 
 ### Commander calldowns
 
@@ -2343,7 +2346,8 @@ Delete sell, Esc cancel/deselect, `.` game speed, J jump to the action,
 C cinematic camera (AI vs AI),
 1–3 select a squad (twice quickly: fly there), Ctrl/Cmd/Shift+1–3 save
 one (Shift for browsers that keep Ctrl+digit for tabs). While placing, the
-ghost follows the mouse, a click builds and a right-click cancels. Hold
+ghost follows the mouse (hidden while the cursor is over the HUD), a click
+builds and a right-click cancels. Hold
 the clock to fast-forward. Right-click a build button for its card, or a
 squad chip to save into it. Right-click your own Condor with infantry
 selected (or one of your squads with Condors selected) to load them; U

@@ -44,6 +44,8 @@ export interface HudApi {
   wrecks?: () => { x: number; y: number }[];
   /** While a calldown is armed: the "Tap map: …" chip and its cancel (powers). */
   targetChip?: () => { label: string; cancel(): void } | null;
+  /** Placing with a mouse that is off the map (over the build bar): there is no ghost on show to place yet. */
+  ghostHidden?: () => boolean;
   /** Calldown reticles in flight (tiles), drawn as rings on the minimap. */
   calldowns?: () => { x: number; y: number; r: number; enemy: boolean }[];
   /** A big moment owns the screen (opener cards, the finale): no new hints, the hint clock stops. */
@@ -1180,12 +1182,17 @@ export function createHud(api: HudApi): Hud {
       chips.push({ id: "target", label: armed.label, cls: "info", on: () => {} });
       chips.push({ id: "untarget", label: "✕", cls: "warn", on: () => armed.cancel() });
     } else if (ctrl.placing) {
-      // the ghost's spot: build it here, or why not (src/game/placement-view.ts)
-      const why = ctrl.placementProblem();
-      chips.push({
-        id: "place", label: why ? `⚠ ${why}` : `✓ Place ${BUILDINGS[ctrl.placing].name}`,
-        cls: why ? "place bad" : "place go", on: () => ctrl.commitPlacement()
-      });
+      // the ghost's spot: build it here, or why not (src/game/placement-view.ts); a mouse
+      // still over the build bar has no ghost out yet: say what to do
+      if (api.ghostHidden?.())
+        chips.push({ id: "place", label: `Pick a spot for the ${BUILDINGS[ctrl.placing].name}`, cls: "info", on: () => {} });
+      else {
+        const why = ctrl.placementProblem();
+        chips.push({
+          id: "place", label: why ? `⚠ ${why}` : `✓ Place ${BUILDINGS[ctrl.placing].name}`,
+          cls: why ? "place bad" : "place go", on: () => ctrl.commitPlacement()
+        });
+      }
       chips.push({ id: "cancel", label: "✕", cls: "warn", on: () => (ctrl.placing = null) });
     } else if (ctrl.selectedUnits.size > 0 && !ctrl.spectator) {
       // loaded Condors: drop the squads where they are (a long-press on the map drops them there);

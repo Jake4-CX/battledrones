@@ -6,7 +6,9 @@
  * it's off screen. On touch a tap MOVES the ghost (snapping a tile onto a
  * valid spot if that's all it takes), dragging the ghost slides it, and
  * tapping the ghost — or the "✓ Place" chip — builds. A mouse keeps
- * one-click placement with the ghost under the cursor. A refused spot says
+ * one-click placement with the ghost under the cursor, shown only while
+ * the cursor is over the map (not over the build bar it was picked from,
+ * and no glide to a suggested spot). A refused spot says
  * why above the ghost ("Too far from base"), and a refused build shakes it
  * with a buzz.
  */
@@ -64,6 +66,8 @@ export class PlacementView {
   private label: Label;
   private kind: BuildingKind | null = null;
   private lastType: GesturePointer["pointerType"] = "touch";
+  /** The mouse cursor over the map (CSS px), or null while it's off it (over the HUD, or out of the window). */
+  private mouseAt: { x: number; y: number } | null = null;
   private drag: {
     id: number; sx: number; sy: number; x: number; y: number; tx0: number; ty0: number; moved: boolean;
   } | null = null;
@@ -90,6 +94,11 @@ export class PlacementView {
     return !!c.placing && !!c.placeAt;
   }
 
+  /** Is the ghost on show? Placing, and (with a mouse) the cursor over the map. */
+  get ghostShown(): boolean {
+    return this.active && (this.lastType !== "mouse" || this.mouseAt !== null);
+  }
+
   private worldAt(sx: number, sy: number): { x: number; y: number } {
     return this.h.view.rig.ground(sx, sy);
   }
@@ -111,14 +120,21 @@ export class PlacementView {
   }
 
   private enter(kind: BuildingKind): void {
+    // a mouse: under the cursor if it's over the map, else hidden until it is (no glide either)
+    if (this.lastType === "mouse") {
+      const m = this.mouseAt;
+      const c = m ? this.worldAt(m.x, m.y) : this.h.viewCentre();
+      this.h.ctrl.placeAt = this.tileUnder(c);
+      this.pulse = 0;
+      return;
+    }
     const c = this.h.viewCentre();
     const size = BUILDINGS[kind].size;
     const s = suggestPlacement(this.h.world, PLAYER, kind, c);
     this.h.ctrl.placeAt = s ?? { tx: Math.round(c.x - size / 2), ty: Math.round(c.y - size / 2) };
     if (s && !this.h.inView(s.tx + size / 2, s.ty + size / 2)) this.h.glideTo(s.tx + size / 2, s.ty + size / 2);
     this.pulse = 0;
-    if (this.lastType !== "mouse")
-      this.h.hint("place", "Tap the map (or drag) to move the ghost, then tap it or ✓ Place to build.");
+    this.h.hint("place", "Tap the map (or drag) to move the ghost, then tap it or ✓ Place to build.");
   }
 
   /** Every frame, before drawing. */
@@ -177,7 +193,11 @@ export class PlacementView {
   move(p: GesturePointer): boolean {
     if (!this.drag) {
       // a mouse carries the ghost under the cursor
-      if (p.pointerType === "mouse" && this.active) this.h.ctrl.placeAt = this.tileUnder(this.worldAt(p.x, p.y));
+      if (p.pointerType === "mouse") {
+        this.lastType = "mouse";
+        this.mouseAt = { x: p.x, y: p.y };
+        if (this.active) this.h.ctrl.placeAt = this.tileUnder(this.worldAt(p.x, p.y));
+      }
       return this.swallow.has(p.id);
     }
     if (p.id !== this.drag.id) return true;
@@ -191,6 +211,11 @@ export class PlacementView {
       this.h.ctrl.placeAt = { tx: d.tx0 + Math.round(b.x - a.x), ty: d.ty0 + Math.round(b.y - a.y) };
     }
     return true;
+  }
+
+  /** The pointer left the map (onto the HUD, or out of the window): a mouse's ghost hides. */
+  leave(p: GesturePointer): void {
+    if (p.pointerType === "mouse") this.mouseAt = null;
   }
 
   up(p: GesturePointer): boolean {
@@ -235,11 +260,11 @@ export class PlacementView {
     const kind = this.h.ctrl.placing;
     const at = this.h.ctrl.placeAt;
     const v = this.h.view;
-    if (!kind || !at || !this.active) {
+    const hide = () => {
       if (this.ghost) this.ghost.root.visible = false;
       this.label.visible = false;
-      return;
-    }
+    };
+    if (!kind || !at || !this.active) return hide();
     const w = this.h.world;
     // where you may build: the build-range zone, tinted (an anchored Goliath's ring in team
     // blue: outposts), with a soft glow under a crisp rounded outline
@@ -253,6 +278,8 @@ export class PlacementView {
     for (const loop of z.loops) g.strokePoints(loop, true);
     g.lineStyle(2, ZONE, 0.8);
     for (const loop of z.loops) g.strokePoints(loop, true);
+    // (a mouse off the map, over the build bar: the zone shows where it may go, the ghost waits for the cursor)
+    if (!this.ghostShown) return hide();
     const size = BUILDINGS[kind].size;
     const why = this.h.ctrl.placementProblem();
     const ok = why === null;
