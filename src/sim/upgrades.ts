@@ -6,7 +6,10 @@
  * harvesting, repair, fog, movement).
  */
 import { BUILDINGS, ECONOMY, TICK_RATE, UNITS, UPGRADES } from "./balance";
-import type { BuildingKind, Faction, Track, UnitKind, World } from "./types";
+import { isStunned } from "./powers";
+import { bannedBy, rulesOf } from "./rules";
+import type { Building, BuildingKind, Faction, Track, UnitKind, World } from "./types";
+import { hasBuilding } from "./world";
 
 export type { Track } from "./types";
 
@@ -75,3 +78,101 @@ export function sightBonus(w: World, f: Faction, kind: UnitKind | BuildingKind):
 /** How fast `f`'s `kind` moves, as a multiple of its base speed. */
 export const speedMult = (w: World, f: Faction, kind: UnitKind): number =>
   kind === "condor" ? 1 + UPGRADES.condorSpeed * levelOf(w, f, "condor") : 1;
+
+// ------------------------------------------------------------- research ---
+
+/** "Needs a Fab Plant", "Needs an Airpad". */
+function needs(kind: BuildingKind): string {
+  const name = BUILDINGS[kind].name;
+  return `Needs ${/^([AEIO]|HQ)/.test(name) ? "an" : "a"} ${name}`;
+}
+
+/** `f`'s building that is researching `track`, if any. */
+export function researching(w: World, f: Faction, track: Track): Building | null {
+  for (const b of w.buildings.values()) if (b.faction === f && b.research?.track === track) return b;
+  return null;
+}
+
+/**
+ * Why `f` can't start researching the next level of `track` (null: it can),
+ * at building `b` when given, whatever it has in the bank. The HUD greys a
+ * button with this; researchBlocker adds the price.
+ */
+export function trackBlocker(w: World, f: Faction, track: Track, b?: Building): string | null {
+  if (track !== "crews") {
+    const banned = bannedBy(w, track, f);
+    if (banned) return banned;
+  }
+  const next = levelOf(w, f, track) + 1;
+  if (next > maxLevel(track)) return "Max level";
+  if (researching(w, f, track)) return "Already researching";
+  const at = researchedAt(track);
+  if (b) {
+    if (b.faction !== f || b.kind !== at) return needs(at);
+    if (b.site) return "Still being built";
+    if (b.research) return "Busy";
+  } else if (!hasBuilding(w, f, at)) return needs(at);
+  if (next >= UPGRADES.techLevel && !hasBuilding(w, f, "tech-lab")) return needs("tech-lab");
+  return null;
+}
+
+/** trackBlocker, or "Not enough scrap". */
+export function researchBlocker(w: World, f: Faction, track: Track, b?: Building): string | null {
+  const why = trackBlocker(w, f, track, b);
+  if (why) return why;
+  return w.factions[f].scrap < trackCost(track, levelOf(w, f, track) + 1) ? "Not enough scrap" : null;
+}
+
+/** Start researching the next level of `track` at `f`'s building: paid in full now. False when it can't. */
+export function startResearch(w: World, f: Faction, buildingId: number, track: Track): boolean {
+  const b = w.buildings.get(buildingId);
+  if (!b || !isTrack.has(track) || researchBlocker(w, f, track, b)) return false;
+  const level = levelOf(w, f, track) + 1;
+  w.factions[f].scrap -= trackCost(track, level);
+  b.research = { track, level, remaining: researchTicks(level) };
+  return true;
+}
+
+/** Call off the research at `f`'s building: refunded in full. */
+export function cancelResearch(w: World, f: Faction, buildingId: number): void {
+  const b = w.buildings.get(buildingId);
+  if (!b?.research || b.faction !== f) return;
+  w.factions[f].scrap += trackCost(b.research.track, b.research.level);
+  delete b.research;
+}
+
+/** Research goes on (not under an EMP, nor a tech level without its Tech Lab); a finished one lifts its side's level. */
+export function tickResearch(w: World): void {
+  const speed = rulesOf(w).buildSpeed;
+  for (const b of w.buildings.values()) {
+    const r = b.research;
+    if (!r || b.hp <= 0 || isStunned(w, b.id)) continue;
+    if (r.level >= UPGRADES.techLevel && !hasBuilding(w, b.faction, "tech-lab")) continue;
+    if ((r.remaining -= speed) > 0) continue;
+    delete b.research;
+    const f = w.factions[b.faction];
+    f.upgrades[r.track] = r.level;
+    if (r.track === "crews") f.crews = ECONOMY.crews + r.level;
+    w.fx.push({ type: "researched", faction: b.faction, track: r.track, level: r.level, buildingId: b.id });
+  }
+}
+
+/**
+ * Where `f` would research `track`: the selected building if it can, else a
+ * free finished one, an empty queue first (then the oldest). Null when none
+ * is free. `busy` adds buildings with a research order on its way.
+ */
+export function pickResearchSite(
+  w: World, f: Faction, track: Track, selected: number | null, busy: (id: number) => boolean = () => false
+): Building | null {
+  const at = researchedAt(track);
+  let best: Building | null = null;
+  for (const b of w.buildings.values()) {
+    if (b.faction !== f || b.kind !== at || b.site || b.research || busy(b.id)) continue;
+    if (b.id === selected) return b;
+    const emptier = !!best && best.queue.length > 0 && b.queue.length === 0;
+    const same = !!best && best.queue.length > 0 === b.queue.length > 0;
+    if (!best || emptier || (same && b.id < best.id)) best = b;
+  }
+  return best;
+}

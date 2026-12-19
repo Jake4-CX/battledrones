@@ -42,7 +42,7 @@ import {
 import { applySpawnRank, bannedBy, incomeOf, rulesOf } from "./rules";
 import { atan2, hypot } from "./fmath";
 import { QUARTER, sidesOf, turnTile, turnVec } from "./sides";
-import { carryOf, mineRateOf } from "./upgrades";
+import { cancelResearch, carryOf, mineRateOf, startResearch, trackCost } from "./upgrades";
 
 // ---------------------------------------------------------- tech rules ----
 
@@ -165,9 +165,9 @@ export function sellBuilding(w: World, faction: Faction, buildingId: number): vo
   if (!b || b.faction !== faction || b.kind === "hq") return;
   if (b.site) return cancelSite(w, faction, buildingId); // (a site is called off, not sold)
   const stats = BUILDINGS[b.kind];
-  // refund scales with remaining health, plus anything still in its queue
+  // refund scales with remaining health, plus anything still in its queue and its research
   const refund = stats.cost * ECONOMY.sellRefund * (b.hp / stats.hp);
-  const queued = b.queue.reduce((s, q) => s + paidFor(q), 0);
+  const queued = b.queue.reduce((s, q) => s + paidFor(q), 0) + (b.research ? trackCost(b.research.track, b.research.level) : 0);
   w.factions[faction].scrap += Math.floor(refund + queued);
   w.fx.push({ type: "sold", id: b.id });
   removeBuilding(w, b);
@@ -318,6 +318,7 @@ export function tickProduction(w: World): void {
   for (const b of w.buildings.values()) {
     const head = b.queue[0];
     if (!head) continue;
+    if (b.research) continue; // researching: the queue waits (upgrades.ts)
     if (isStunned(w, b.id)) continue; // EMP'd: production paused
     // a unit whose tech building was lost pauses (stays queued)
     if (UNITS[head.kind].requires && !hasBuilding(w, b.faction, UNITS[head.kind].requires!)) continue;
@@ -666,6 +667,12 @@ export function applyEconomyCommand(w: World, c: Command): void {
       break;
     case "cancelProduce":
       cancelProduce(w, c.faction, c.buildingId, c.unit);
+      break;
+    case "research":
+      startResearch(w, c.faction, c.buildingId, c.track);
+      break;
+    case "cancelResearch":
+      cancelResearch(w, c.faction, c.buildingId);
       break;
     case "rally":
       setRally(w, c.faction, c.buildingId, c.x, c.y);

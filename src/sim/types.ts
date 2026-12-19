@@ -350,6 +350,8 @@ export type FxEvent =
   /** A construction site went down on the map (it fires "built" when it's finished). */
   | { type: "sitePlaced"; faction: Faction; id: number }
   | { type: "sold"; id: number }
+  /** A side finished researching `track` to `level` at a building. */
+  | { type: "researched"; faction: Faction; track: Track; level: number; buildingId: number }
   | {
       type: "hit";
       /** Victim's faction, id and position. */
@@ -867,6 +869,10 @@ export type Command =
   /** Call off construction site `buildingId` (refunded in full before it starts, half after). */
   | { type: "cancelBuilding"; faction: Faction; buildingId: number }
   | { type: "sell"; faction: Faction; buildingId: number }
+  /** Research the next level of `track` at one of our buildings (UPGRADES.md). */
+  | { type: "research"; faction: Faction; buildingId: number; track: Track }
+  /** Call off the research at one of our buildings (refunded in full). */
+  | { type: "cancelResearch"; faction: Faction; buildingId: number }
   | { type: "rally"; faction: Faction; buildingId: number; x: number; y: number }
   /** Last Stand: bring the next wave in now for a scrap bonus. */
   | { type: "callWave"; faction: Faction }

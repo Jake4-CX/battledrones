@@ -21,7 +21,7 @@ import { tickSalvage } from "./salvage";
 import { applyTransportCommand, tickTransport } from "./transport";
 import type { Command, World } from "./types";
 import { isResource, tileIndex } from "./world";
-import { carryOf } from "./upgrades";
+import { carryOf, tickResearch } from "./upgrades";
 
 /** Advance the world exactly one tick, applying this tick's commands first. */
 export function step(w: World, commands: Command[]): void {
@@ -32,6 +32,7 @@ export function step(w: World, commands: Command[]): void {
   for (const c of commands) applyCommand(w, c, held);
   const spots = vehicleSpots(w); // (before anything drives: squads step aside only for a vehicle on the move)
   tickConstruction(w);
+  tickResearch(w);
   tickProduction(w);
   tickHarvest(w);
   tickTrickle(w);

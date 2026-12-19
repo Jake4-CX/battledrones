@@ -4,10 +4,12 @@ import { worldHash } from "../src/sim/checksum";
 import { isVisible, tickFog } from "../src/sim/fog";
 import { createSkirmishWorld } from "../src/sim/map";
 import { step } from "../src/sim/sim";
-import type { BuildingKind, Faction, Track, UnitKind, World } from "../src/sim/types";
+import type { BuildingKind, Command, Faction, Track, UnitKind, World } from "../src/sim/types";
+import { createMapWorld } from "../src/sim/maps";
+import { applyMutators } from "../src/sim/rules";
 import {
-  TRACKS, carryOf, damageBonus, levelOf, maxLevel, mineRateOf, repairMult, researchTicks, researchedAt, sightBonus, speedMult,
-  toughness, trackCost, trackOf
+  TRACKS, cancelResearch, carryOf, damageBonus, levelOf, maxLevel, mineRateOf, pickResearchSite, repairMult, researchBlocker,
+  researchTicks, researchedAt, researching, sightBonus, speedMult, startResearch, toughness, trackCost, trackOf
 } from "../src/sim/upgrades";
 import { createWorld, hqOf, spawnBuilding, spawnUnit } from "../src/sim/world";
 
@@ -263,5 +265,215 @@ describe("what the levels do", () => {
       return c.x - x;
     };
     expect(flown(1)).toBeCloseTo(flown(0) * 1.1);
+  });
+});
+
+describe("research", () => {
+  /** A bare world with a Fab Plant for blue and plenty of scrap. */
+  function lab() {
+    const w = bare();
+    const fab = spawnBuilding(w, "fab-plant", "blue", 20, 20);
+    w.factions.blue.scrap = 10_000;
+    return { w, fab, hq: hqOf(w, "blue")!, f: w.factions.blue };
+  }
+  const research = (id: number, track: Track): Command => ({ type: "research", faction: "blue", buildingId: id, track });
+
+  it("is paid up front, takes its time, and lifts the side's level", () => {
+    const { w, fab, f } = lab();
+    expect(startResearch(w, "blue", fab.id, "stinger")).toBe(true);
+    expect(f.scrap).toBe(10_000 - 225);
+    expect(fab.research).toEqual({ track: "stinger", level: 1, remaining: 300 });
+    expect(researching(w, "blue", "stinger")).toBe(fab);
+    run(w, 299);
+    expect(levelOf(w, "blue", "stinger")).toBe(0);
+    step(w, []);
+    expect(levelOf(w, "blue", "stinger")).toBe(1);
+    expect(fab.research).toBeUndefined();
+    expect(w.fx.filter((e) => e.type === "researched")).toEqual([
+      { type: "researched", faction: "blue", track: "stinger", level: 1, buildingId: fab.id }
+    ]);
+    // and on to the next level
+    expect(startResearch(w, "blue", fab.id, "stinger")).toBe(true);
+    expect(fab.research).toEqual({ track: "stinger", level: 2, remaining: 400 });
+  });
+
+  it("goes twice as fast under Rapid Fab", () => {
+    const { w, fab } = lab();
+    applyMutators(w, ["rapidfab"]);
+    startResearch(w, "blue", fab.id, "stinger");
+    run(w, 150);
+    expect(levelOf(w, "blue", "stinger")).toBe(1);
+  });
+
+  it("says why it can't start", () => {
+    const { w, fab, hq, f } = lab();
+    const why = (t: Track, b?: typeof fab) => researchBlocker(w, "blue", t, b);
+    expect(why("stinger")).toBeNull();
+    expect(why("stinger", fab)).toBeNull();
+    expect(why("wasp")).toBe("Needs an Airpad");
+    expect(why("trooper")).toBe("Needs an Assembly Bay");
+    expect(why("turret")).toBe("Needs a Tech Lab");
+    expect(why("stinger", hq)).toBe("Needs a Fab Plant");
+    // another Fab can't research the same thing, nor this one a second thing
+    const fab2 = spawnBuilding(w, "fab-plant", "blue", 24, 20);
+    startResearch(w, "blue", fab.id, "stinger");
+    expect(why("stinger", fab2)).toBe("Already researching");
+    expect(startResearch(w, "blue", fab2.id, "stinger")).toBe(false);
+    expect(why("flak-crawler", fab)).toBe("Busy");
+    expect(why("flak-crawler", fab2)).toBeNull();
+    // Lv 3 needs a Tech Lab; a fourth level there isn't
+    f.upgrades.mastodon = 2;
+    expect(why("mastodon", fab2)).toBe("Needs a Tech Lab");
+    spawnBuilding(w, "tech-lab", "blue", 28, 20);
+    expect(why("mastodon", fab2)).toBeNull();
+    f.upgrades.mastodon = 3;
+    expect(why("mastodon", fab2)).toBe("Max level");
+    f.scrap = 100;
+    expect(why("flak-crawler", fab2)).toBe("Not enough scrap");
+    expect(startResearch(w, "blue", fab2.id, "flak-crawler")).toBe(false);
+    expect(f.scrap).toBe(100);
+    // someone else's building
+    expect(startResearch(w, "red", fab2.id, "flak-crawler")).toBe(false);
+  });
+
+  it("not at a construction site, nor for a unit the rules ban", () => {
+    const { w } = lab();
+    const bay = spawnBuilding(w, "assembly-bay", "blue", 24, 20);
+    bay.site = { built: 0, placed: -1 };
+    expect(researchBlocker(w, "blue", "trooper", bay)).toBe("Still being built");
+    expect(researchBlocker(w, "blue", "trooper")).toBe("Needs an Assembly Bay");
+    delete bay.site;
+    expect(researchBlocker(w, "blue", "trooper", bay)).toBeNull();
+    applyMutators(w, ["airwar"]);
+    expect(researchBlocker(w, "blue", "trooper", bay)).toBe("Disabled: Air War");
+  });
+
+  it("holds up that building's training, not another's", () => {
+    const { w, fab } = lab();
+    const fab2 = spawnBuilding(w, "fab-plant", "blue", 24, 20);
+    step(w, [fab, fab2].map((b) => ({ type: "produce" as const, faction: "blue" as const, buildingId: b.id, unit: "stinger" as const })));
+    const left = fab.queue[0]!.remaining;
+    step(w, [research(fab.id, "stinger")]);
+    run(w, 20);
+    expect(fab.queue[0]!.remaining).toBe(left);
+    expect(fab2.queue[0]!.remaining).toBe(left - 21);
+    // units can still be queued meanwhile
+    step(w, [{ type: "produce", faction: "blue", buildingId: fab.id, unit: "stinger" }]);
+    expect(fab.queue.length).toBe(2);
+    run(w, 290);
+    expect(fab.research).toBeUndefined();
+    expect(fab.queue[0]!.remaining).toBeLessThan(left);
+  });
+
+  it("cancelled or sold, it's refunded in full; lost with the building", () => {
+    const { w, fab, f } = lab();
+    step(w, [research(fab.id, "stinger")]);
+    run(w, 50);
+    f.scrap = 0;
+    cancelResearch(w, "red", fab.id); // (not theirs to cancel)
+    expect(fab.research).toBeDefined();
+    cancelResearch(w, "blue", fab.id);
+    expect(f.scrap).toBe(225);
+    expect(fab.research).toBeUndefined();
+
+    const sold = (busy: boolean) => {
+      const { w, fab, f } = lab();
+      if (busy) startResearch(w, "blue", fab.id, "stinger");
+      const before = f.scrap;
+      step(w, [{ type: "sell", faction: "blue", buildingId: fab.id }]);
+      return f.scrap - before;
+    };
+    expect(sold(true) - sold(false)).toBeCloseTo(225);
+
+    const dead = lab();
+    startResearch(dead.w, "blue", dead.fab.id, "stinger");
+    dead.fab.hp = 0;
+    step(dead.w, []);
+    expect(dead.w.buildings.has(dead.fab.id)).toBe(false);
+    expect(dead.f.scrap).toBeLessThan(10_000 - 225 + 5);
+    run(dead.w, 320);
+    expect(levelOf(dead.w, "blue", "stinger")).toBe(0);
+  });
+
+  it("stands still under an EMP, and (Lv 3) while there's no Tech Lab", () => {
+    const { w, fab, f } = lab();
+    startResearch(w, "blue", fab.id, "stinger");
+    w.powers.stunned.set(fab.id, w.tick + 50);
+    run(w, 30);
+    expect(fab.research!.remaining).toBe(300);
+
+    const fab2 = spawnBuilding(w, "fab-plant", "blue", 24, 20);
+    const tech = spawnBuilding(w, "tech-lab", "blue", 28, 20);
+    f.upgrades.mastodon = 2;
+    expect(startResearch(w, "blue", fab2.id, "mastodon")).toBe(true);
+    tech.hp = 0;
+    step(w, []);
+    const left = fab2.research!.remaining;
+    run(w, 20);
+    expect(fab2.research!.remaining).toBe(left);
+    spawnBuilding(w, "tech-lab", "blue", 28, 20);
+    step(w, []);
+    expect(fab2.research!.remaining).toBe(left - 1);
+  });
+
+  it("Construction Crews: one more site goes up at a time", () => {
+    const { w, hq, f } = lab();
+    step(w, [research(hq.id, "crews")]);
+    run(w, 300);
+    expect(levelOf(w, "blue", "crews")).toBe(1);
+    expect(f.crews).toBe(2);
+    expect(w.factions.red.crews).toBe(1);
+    const sites = [24, 28].map((x) => {
+      const b = spawnBuilding(w, "depot", "blue", x, 20);
+      b.site = { built: 0, placed: -1 };
+      return b;
+    });
+    run(w, 5);
+    expect(sites.every((b) => b.site!.built > 0)).toBe(true);
+  });
+
+  it("is each side's own, with four sides too", () => {
+    const w = createMapWorld("compass-rose");
+    w.factions.green.scrap = 5000;
+    step(w, [{ type: "research", faction: "green", buildingId: hqOf(w, "green")!.id, track: "crews" }]);
+    run(w, 300);
+    expect((["blue", "red", "green", "purple"] as const).map((s) => [levelOf(w, s, "crews"), w.factions[s].crews])).toEqual([
+      [0, 1], [0, 1], [1, 2], [0, 1]
+    ]);
+  });
+
+  it("keeps two worlds in step", () => {
+    const play = () => {
+      const { w, fab, hq } = lab();
+      const at: Record<number, Command[]> = {
+        3: [research(fab.id, "stinger"), research(hq.id, "harvester")],
+        40: [{ type: "cancelResearch", faction: "blue", buildingId: hq.id }],
+        60: [research(hq.id, "crews")]
+      };
+      const hashes: string[] = [];
+      for (let i = 0; i < 400; i++) {
+        step(w, at[i] ?? []);
+        hashes.push(worldHash(w));
+      }
+      expect([levelOf(w, "blue", "stinger"), levelOf(w, "blue", "harvester"), levelOf(w, "blue", "crews")]).toEqual([1, 0, 1]);
+      return hashes;
+    };
+    expect(play()).toEqual(play());
+  });
+
+  it("picks the selected building if it can, else a free one with an empty queue", () => {
+    const { w, fab, hq } = lab();
+    const fab2 = spawnBuilding(w, "fab-plant", "blue", 24, 20);
+    const pick = (sel: number | null, busy?: (id: number) => boolean) => pickResearchSite(w, "blue", "stinger", sel, busy)?.id ?? null;
+    expect(pick(null)).toBe(fab.id);
+    fab.queue.push({ kind: "stinger", remaining: 70 });
+    expect(pick(null)).toBe(fab2.id);
+    expect(pick(fab.id)).toBe(fab.id);
+    expect(pick(hq.id)).toBe(fab2.id);
+    expect(pick(null, (id) => id === fab2.id)).toBe(fab.id);
+    startResearch(w, "blue", fab2.id, "lancer");
+    expect(pick(fab2.id)).toBe(fab.id);
+    startResearch(w, "blue", fab.id, "mortar");
+    expect(pick(null)).toBeNull();
   });
 });
