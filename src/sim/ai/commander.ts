@@ -68,6 +68,7 @@ import {
   sitesOf,
   tileIndex
 } from "../world";
+import { planResearch } from "./research";
 
 export type AiMode = "buildup" | "harass" | "assault";
 export type Difficulty = "easy" | "normal" | "hard";
@@ -541,11 +542,14 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   const fundCtx = { gantry: !!gantry, armyValue, threatened };
   const fund = goliathFund(w, faction, s, fundCtx);
   let spendable = f.scrap - reserve - fund;
+  /** The building a research goes to this pass (it trains nothing meanwhile). */
+  let researchAt: number | null = null;
   const liftHeld = liftCondors(w, faction, s);
   /** Queue `kind` at a producer (a building, or an anchored Goliath for squads) if we can pay its price now. */
   const produce = (b: { id: number }, kind: UnitKind | null) => {
     if (!kind || unitBlocker(w, faction, kind) || spendable < unitCost(w, faction, kind)) return;
-    if (w.buildings.get(b.id)?.site) return; // (a factory still going up builds nothing)
+    const at = w.buildings.get(b.id);
+    if (at?.site || at?.research || b.id === researchAt) return; // (a factory still going up, or researching, trains nothing)
     spendable -= unitCost(w, faction, kind);
     cmds.push({ type: "produce", faction, buildingId: b.id, unit: kind });
   };
@@ -564,6 +568,16 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   const ownAA = COMBAT_KINDS.reduce((a, k) => a + (aaWeight(UNITS[k]) >= AA_COVER ? have(k) * aaWeight(UNITS[k]) : 0), 0);
   // a ground army that is mostly robot infantry: splash and rapid fire answer it, not big guns
   const infantryHeavy = s.seenInfantry >= 3 && s.seenInfantry >= 0.4 * s.seenGround;
+
+  // --- research (ai/research.ts): paid before more units
+  const study = planResearch(w, faction, s, {
+    threatened, airShort: ownAA < Math.ceil(s.seenAir * 0.6), spendable, army, harvesters: harvesters.length
+  });
+  for (const c of study.cmds) {
+    cmds.push(c);
+    if (c.type === "research") researchAt = c.buildingId;
+  }
+  spendable -= study.spent;
 
   // floating scrap? keep queues two deep
   const depth = f.scrap > 700 ? 2 : 1;

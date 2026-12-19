@@ -60,6 +60,8 @@ export interface Match {
   relayDeaths: number;
   /** Condors each side lost. */
   condorsLost: Record<Faction, number>;
+  /** Research finished (UPGRADES.md), as "stinger 1@3.4" (track, level, minute); absent in records from before it. */
+  research?: Record<Faction, string[]>;
   /** Scrap each side harvested, and was paid by Uplinks, over the match. */
   income: Record<Faction, { harvested: number; uplinks: number }>;
   /** Wall-clock cost (only with `timing`: it makes replays differ). */
@@ -108,7 +110,7 @@ export function playMatch(map: string, blue: StrategyName, red: StrategyName, se
     built: perSide(() => ({ infantry: 0, condor: 0, air: 0, vehicles: 0 })),
     unloads: { relay: 0, elsewhere: 0, bailout: 0 },
     islandCaptures: perSide(() => 0), islandRetakes: perSide(() => 0), firstIsland: perSide(() => null),
-    crewedSecs: perSide(() => 0), unitDeaths: 0, relayDeaths: 0, condorsLost: perSide(() => 0),
+    crewedSecs: perSide(() => 0), unitDeaths: 0, relayDeaths: 0, condorsLost: perSide(() => 0), research: perSide(() => []),
     income: perSide(() => ({ harvested: 0, uplinks: 0 }))
   };
   const uplinks = w.objectives.uplinks;
@@ -131,6 +133,7 @@ export function playMatch(map: string, blue: StrategyName, red: StrategyName, se
     if (opts.timing) worstTick = Math.max(worstTick, performance.now() - tickStart);
     const t = w.tick / TICK_RATE;
     for (const ev of w.fx as FxEvent[]) {
+      if (ev.type === "researched") m.research![ev.faction].push(`${ev.track} ${ev.level}@${(w.tick / TICK_RATE / 60).toFixed(1)}`);
       if (ev.type === "death") {
         window += ev.unitKind ? UNITS[ev.unitKind].cost : BUILDINGS[ev.buildingKind!].cost || 500;
         if (!ev.unitKind) continue;

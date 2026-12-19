@@ -28,6 +28,7 @@ import { CONDOR_AI } from "../src/sim/ai/condor";
 import { GOLIATH_AI } from "../src/sim/ai/goliath";
 import { MENDER_AI } from "../src/sim/ai/menders";
 import { AIRLIFT } from "../src/sim/ai/airlift";
+import { RESEARCH_AI } from "../src/sim/ai/research";
 import { MAPS } from "../src/sim/maps";
 import type { Faction } from "../src/sim/types";
 import { playMatch, type Match, type UnitGroup } from "./pacing-match";
@@ -42,7 +43,7 @@ function arg(name: string): string | undefined {
 
 function applyTune(json: string | undefined): void {
   if (!json) return;
-  const roots: Record<string, unknown> = { ...balance, STRATEGIES, CONDOR_AI, GOLIATH_AI, MENDER_AI, AIRLIFT, MAP: Object.fromEntries(MAPS.map((m) => [m.id, m])) };
+  const roots: Record<string, unknown> = { ...balance, STRATEGIES, RESEARCH_AI, CONDOR_AI, GOLIATH_AI, MENDER_AI, AIRLIFT, MAP: Object.fromEntries(MAPS.map((m) => [m.id, m])) };
   for (const [path, v] of Object.entries(JSON.parse(json) as Record<string, unknown>)) {
     const parts = path.split(".");
     let o = roots as Record<string, unknown>;
@@ -119,6 +120,13 @@ function summary(): void {
   const per = d.flatMap((x) => SIDES.map((s) => Object.values(x.calldowns[s]).reduce((a, b) => a + b, 0)));
   const kinds: Record<string, number> = {};
   for (const x of d) for (const s of SIDES) for (const [k, v] of Object.entries(x.calldowns[s])) kinds[k] = (kinds[k] ?? 0) + v;
+  const studied = d.filter((x) => x.research);
+  if (studied.length) {
+    const sides = studied.flatMap((x) => [x.research!.blue, x.research!.red]);
+    const tally = new Map<string, number>();
+    for (const r of sides.flat()) tally.set(r.split("@")[0]!, (tally.get(r.split("@")[0]!) ?? 0) + 1);
+    console.log(`research per AI per match: mean ${mean(sides.map((r) => r.length)).toFixed(1)}; ${[...tally].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, n]) => `${k} ${pct(n, sides.length)}`).join(", ")}`);
+  }
   console.log(
     `calldowns per AI per match: median ${q(per, 0.5)}, mean ${mean(per).toFixed(1)}, 4-8 in ${pct(per.filter((n) => n >= 4 && n <= 8).length, per.length)} (` +
       Object.entries(kinds).map(([k, v]) => `${k} ${(v / per.length).toFixed(1)}`).join(", ") + ")"
