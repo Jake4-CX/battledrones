@@ -25,6 +25,27 @@ Differences from the design below, decided while building it:
   Vehicles, Aircraft or Infantry tab (as an anchored Goliath already
   opened Infantry); a site or any other building leaves the tab alone.
 
+### Balance check
+
+AI vs AI, 420 matches each (`tools/pacing.ts run --seeds 2`, every pairing on
+every map), before (main) and after this change:
+
+| | before | after | after, sites at 30% HP |
+|---|---|---|---|
+| Decided match length, median | 12:07 | 11:51 | 11:32 |
+| Side ahead at 2:00 / 4:00 / 5:00 went on to win | 52 / 75 / 75% | 58 / 74 / 76% | 64 / 77 / 81% |
+| Lead changes (mean); winner was once 800+ behind | 3.2; 66% | 2.5; 58% | 2.4; 53% |
+| Matches with 3+ big fights | 82% | 72% | 74% |
+| 25-minute draws | 4% | 2% | 4% |
+
+Kept as it is: the 4:00 predictor didn't move, and sturdier sites made
+leads stick harder (a site you can knock down helps the side behind).
+Pacing gets another look with the upgrades work (Construction Crews).
+Under Airborne the AI's Condor also tries a landing ring 3.5 tiles out when
+everything closer is covered (`CONDOR_AI.farStandoff`): the AI's first
+turret now goes up a tile nearer its field, which had cut Airborne drops
+from 5.5 to 3.8 a match; they're back to 5.5.
+
 ## Intent
 
 Today a building is bought from the build bar, constructs off the map ("in the
