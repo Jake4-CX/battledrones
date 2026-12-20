@@ -1,5 +1,5 @@
 import { ceasefirePill } from "../game/render/border";
-import { BUILDINGS, ECONOMY, GOLIATH, HQ_LEVELS, INFANTRY as INF, LIFELINE, OBJECTIVES, POWERS, RECYCLER, TICK_RATE, UNITS, UPGRADES } from "../sim/balance";
+import { BUILDINGS, ECONOMY, GOLIATH, HQ_LEVELS, INFANTRY as INF, LIFELINE, OBJECTIVES, POWERS, RECYCLER, TICK_RATE, TROOPS, UNITS, UPGRADES } from "../sim/balance";
 import { buildingBlocker, queuesOf, recyclerRate, sellValue, unitBlocker } from "../sim/economy";
 import { isStunned } from "../sim/powers";
 import { Vis } from "../sim/fog";
@@ -8,6 +8,7 @@ import { isTransport, squadAlive, squadSize, unitSeenBy } from "../sim/infantry"
 import { liftedBy } from "../sim/lift";
 import { bannedBy, goliathBase } from "../sim/rules";
 import type { BuildingKind, Faction, GoliathWeapon, PerSide, QueueItem, Track, Unit, UnitKind, World } from "../sim/types";
+import { roomOf, troopBlocker, troopLimit, troopLimitAt, troopsOf } from "../sim/troops";
 import { TRACKS, hqGate, hqLocks, hqTough, levelOf, maxLevel, pickResearchSite, researchPaused, researchShare, researchedAt, researching, shownLevel, trackBlocker, trackCost, trackOf } from "../sim/upgrades";
 import { hasBuilding, siteProgress, siteStatus, sitesOf } from "../sim/world";
 import { sfx } from "../game/audio";
@@ -193,10 +194,17 @@ export function hqBrings(n: number, w?: World, f: Faction = PLAYER): string[] {
   return [...hqUnlocks(n, w, f), ...hqGives(n, w)];
 }
 
+/** "room for 35 troops and 5 Harvesters" at HQ level `n` (TROOP-LIMIT.md). */
+const troopRoom = (n: number, w?: World): string => {
+  const max = w ? troopLimitAt(w, n) : { army: TROOPS.army[n - 1]!, harvesters: TROOPS.harvesters[n - 1]! };
+  return `room for ${max.army} troops and ${max.harvesters} Harvesters`;
+};
+
 /** …and what it gives whatever it unlocks. */
 const hqGives = (n: number, w?: World): string[] => [
-  `${n} buildings going up at once`,
-  `every building ${Math.round((w ? hqTough(w) : HQ_LEVELS.tough) * (n - 1) * 100)}% tougher`
+  ...(w && !troopLimit(w, PLAYER) ? [] : [troopRoom(n, w)]),
+  `${n} building sites at once`,
+  `buildings ${Math.round((w ? hqTough(w) : HQ_LEVELS.tough) * (n - 1) * 100)}% tougher`
 ];
 
 /** "Stinger Lv 2 researched", or an HQ level and what it unlocked. */
@@ -372,6 +380,7 @@ export function createHud(api: HudApi): Hud {
   root.innerHTML = `
     <div class="topbar">
       <div class="res" id="res"><span class="gear">⚙</span><span id="scrap">0</span><span class="rate" id="rate"></span></div>
+      <div class="troops" id="troops" hidden><span id="army" title="Army: how much room it takes, and how much your HQ's level allows"></span><span id="harv" title="Harvesters, and how many your HQ's level allows"></span></div>
       <div class="clock" id="clock">0:00</div>
       <div id="versus" class="versus" hidden></div>
       <div class="cfpill" id="cfpill" title="Ceasefire: nobody can attack or cross the line until it ends" hidden></div>
@@ -406,6 +415,8 @@ export function createHud(api: HudApi): Hud {
   `;
   const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
   const scrapEl = $("#scrap");
+  const troopsEl = $("#troops");
+  const troopEls = { army: $("#army"), harvesters: $("#harv") };
   const rateEl = $("#rate");
   const clockEl = $("#clock");
   const cfEl = $("#cfpill");
@@ -549,9 +560,9 @@ export function createHud(api: HudApi): Hud {
 
   for (const kind of ALL_UNITS)
     makeButton(`u:${kind}`, kind, unitCost(w, PLAYER, kind), SHORT[kind] ?? UNITS[kind].name, () => {
-      const why = unitBlocker(w, PLAYER, kind);
-      if (why) return toast(why);
       const view = api.ctrl.view();
+      const why = unitBlocker(w, PLAYER, kind) ?? troopBlocker(w, PLAYER, kind, view.coming);
+      if (why) return toast(why);
       if (view.scrap < unitCost(w, PLAYER, kind)) {
         radioCue("no-scrap");
         return toast("Not enough scrap");
@@ -641,6 +652,7 @@ export function createHud(api: HudApi): Hud {
       if (u.squad) rows.push(`<tr><td>Squad</td><td colspan="3">${u.squad} robots · firepower drops as they fall</td></tr>`);
       if (u.capacity) rows.push(`<tr><td>Cargo</td><td colspan="3">Carries ${u.capacity} squads · unarmed</td></tr>`);
       if (kind === "goliath") rows.push(`<tr><td>Repair</td><td colspan="3">Menders only</td></tr>`);
+      if (roomOf(kind as UnitKind) > 1 && troopLimit(w, PLAYER)) rows.push(`<tr><td>Room</td><td colspan="3">Counts as ${roomOf(kind as UnitKind)} troops</td></tr>`);
       rows.push(`<tr><td>Built at</td><td colspan="3">${BUILDINGS[u.builtAt].name}${u.requires ? ` + ${BUILDINGS[u.requires].name}` : ""}</td></tr>`);
     } else {
       const b = BUILDINGS[kind as BuildingKind];
@@ -1389,6 +1401,18 @@ export function createHud(api: HudApi): Hud {
       lastScrap = scrap;
       scrapEl.textContent = String(scrap);
     }
+    // the troop limit (TROOP-LIMIT.md): both counts, amber when full
+    const max = api.ctrl.spectator ? null : troopLimit(w, PLAYER);
+    if (troopsEl.hidden !== !max) troopsEl.hidden = !max;
+    if (max) {
+      const has = troopsOf(w, PLAYER);
+      for (const [k, sign] of [["army", "⚔"], ["harvesters", "⛏"]] as const) {
+        const n = has[k] + view.coming[k];
+        const text = `${sign} ${n}/${max[k]}`;
+        if (troopEls[k].textContent !== text) troopEls[k].textContent = text;
+        troopEls[k].classList.toggle("full", n >= max[k]);
+      }
+    }
     const left = ceasefirePill(w);
     if (cfEl.hidden !== (left === null)) cfEl.hidden = left === null;
     const cf = left === null ? "" : `🕊️ ${left}`;
@@ -1540,7 +1564,7 @@ export function createHud(api: HudApi): Hud {
         queued += view.extra(p.id, kind);
       }
       queued = Math.max(0, queued);
-      const blocked = unitBlocker(w, PLAYER, kind);
+      const blocked = unitBlocker(w, PLAYER, kind) ?? troopBlocker(w, PLAYER, kind, view.coming);
       // the live price (a Goliath's climbs with each one you have)
       const cost = unitCost(w, PLAYER, kind);
       if (pt.price !== cost) pt.cost.textContent = String((pt.price = cost));
@@ -1868,7 +1892,8 @@ export const HELP_HTML = `
   <h3>Building</h3><p>Tap your <b>HQ</b> and tap a structure: a ghost appears on a free spot near your base. Tap the map (or drag the ghost) to move it, then tap the ghost or <b>✓ Place</b>. With a mouse, just click the spot (Shift+click to place another). You pay at once, and it goes up where you put it: a blueprint while it waits its turn, then scaffolding as it's built, one at a time in the order you placed them (more with a higher HQ). A building going up can be attacked and does nothing until it's finished; select it to <b>✕ Cancel</b> (full refund before work starts, half after). Build buttons marked ⚔ counter enemies you've seen, and so does a ⚔ in the queue at the top: that building has the answer.</p>
   <h3>Recycler</h3><p>Fields run dry; a <b>Recycler</b> doesn't. With a Tech Lab (HQ Lv 2), build it from the HQ (${RECYCLER.max} at most) and it makes ${RECYCLER.perMinute} scrap a minute for ever, with no Harvesters. Select it to upgrade them all (${Math.round(RECYCLER.perLevel * 100)}% more a level). It is lightly built, and wrecking one pays the attacker ${RECYCLER.bounty * BUILDINGS.recycler.cost} scrap: guard yours, and raid the enemy's.</p>
   <h3>Upgrades</h3><p>Tap a building, then its <b>⬆ Upgrades</b> tab. Every unit but the Goliath, plus Turrets, SAM Sites and the Radar, goes up to <b>Lv 3</b>: more damage and toughness for fighters, bigger and faster loads for Harvesters, and so on (hold a button for details). A level counts at once for <b>every</b> unit of that kind, on the field or still to be built, on top of its veteran stars. Research is paid up front and takes ${UPGRADES.baseS + UPGRADES.perLevelS}–${UPGRADES.baseS + 3 * UPGRADES.perLevelS} s where the unit is trained, and that building trains nothing meanwhile; defences are researched at the Tech Lab, which every Lv 3 needs too. No upgrade goes higher than your HQ. Select the building to follow it or <b>✕</b> cancel it (full refund).</p>
-  <h3>HQ levels</h3><p>Your HQ starts at <b>Lv 1</b>. Level it up from its own <b>⬆ Upgrades</b> tab. <b>Lv 2</b> (${HQ_LEVELS.cost[0]} scrap, ${HQ_LEVELS.secs[0]} s) brings ${hqBrings(2).join(", ")}. <b>Lv 3</b> (${HQ_LEVELS.cost[1]} scrap, ${HQ_LEVELS.secs[1]} s, needs a Tech Lab) brings ${hqBrings(3).join(", ")}. The HQ builds no Harvesters while it levels up. On the Archipelago a level makes buildings only ${HQ_LEVELS.toughIslands * 100}% tougher.</p>
+  <h3>HQ levels</h3><p>Your HQ starts at <b>Lv 1</b>. Level it up from its own <b>⬆ Upgrades</b> tab. <b>Lv 2</b> (${HQ_LEVELS.cost[0]} scrap, ${HQ_LEVELS.secs[0]} s) brings ${hqBrings(2).join(", ")}. <b>Lv 3</b> (${HQ_LEVELS.cost[1]} scrap, ${HQ_LEVELS.secs[1]} s, needs a Tech Lab) brings ${hqBrings(3).join(", ")}. The HQ builds no Harvesters while it levels up.</p>
+  <h3>Troop limit</h3><p>Your HQ's level sets how big an army you can have (<b>⚔</b>: ${TROOPS.army.join(", ")}) and how many Harvesters (<b>⛏</b>: ${TROOPS.harvesters.join(", ")}), shown by your scrap and amber when full. Units in training count, a Mastodon or Hornet counts as ${TROOPS.room.mastodon} and a Goliath as ${TROOPS.room.goliath}. Drop Pods and crates can take you over it, and you never lose a unit for that.</p><p> On the Archipelago a level makes buildings only ${HQ_LEVELS.toughIslands * 100}% tougher.</p>
   <h3>Army</h3><p>Tap a unit to select it, drag-hold (long-press) to box-select, double-tap to grab all of that type on screen. With a mouse, Shift+click adds a unit to the selection or takes it out. Tap the ground to attack-move, tap an enemy to attack. <b>Move only</b> retreats without stopping to fight. <b>💤 Idle</b> grabs units with no orders.</p>
   <h3>Squads</h3><p>Hold a squad chip (<b>1</b>, <b>2</b>, <b>3</b>) to save the selected units into it. Tap it to select them again, double-tap to fly the camera there. It flashes red when a member is hit. Keys: 1–3 select, Ctrl+1–3 (or Shift+1–3) save.</p>
   <h3>Infantry</h3><p>You start every battle with a <b>Trooper Squad</b> by your HQ. The <b>Assembly Bay</b> trains more: <b>Troopers</b> (cheap rifles that hit air too), <b>Rocket Squads</b> (kill Mastodons and Hornets) and, with a Tech Lab, <b>Sniper Teams</b> (delete other infantry, and stay hidden in woods unless they fire or you come within ${INF.concealRadius} tiles). A squad is one unit of several robots: they fall as it takes damage, and it shoots weaker with each one lost. Squads walk through woods and rough ground at full speed, capture Uplinks twice as fast and take half damage in woods, where no vehicle can follow; in the open, Mastodons crush them.</p>

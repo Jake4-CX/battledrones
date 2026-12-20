@@ -127,6 +127,30 @@ button {
   font-size: 13px;
   color: var(--dim);
 }
+/* the troop limit (TROOP-LIMIT.md): army and Harvesters, amber when full */
+.troops {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 5px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--dim);
+  box-shadow: var(--lift);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.troops[hidden] {
+  display: none;
+}
+.troops .full {
+  color: #ffb347;
+}
 
 .tl {
   position: absolute;
@@ -904,7 +928,8 @@ button {
     overflow: hidden;
     white-space: nowrap;
   }
-  .clock {
+  .clock,
+  .troops {
     padding: 1px 8px;
     font-size: 12px;
   }

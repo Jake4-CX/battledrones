@@ -59,8 +59,9 @@ import { TRACKS } from "../sim/upgrades";
  * 4: the Recycler (RECYCLER.md): a building and a track.
  * 5: woods stop vehicles (WOODS.md).
  * 6: HQ levels (HQ-LEVELS.md): the crews track is the HQ's level.
+ * 7: the troop limit (TROOP-LIMIT.md).
  */
-export const CODEC_VERSION = 6;
+export const CODEC_VERSION = 7;
 
 /** A split piece is at most this many bits, so any command fits in an empty turn. */
 export const C_MAX = 96;

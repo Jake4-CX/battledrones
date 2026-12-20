@@ -43,6 +43,7 @@ import { borderMask, openTo } from "./ceasefire";
 import { applySpawnRank, bannedBy, incomeOf, rulesOf } from "./rules";
 import { atan2, hypot } from "./fmath";
 import { NEIGHBOURS, QUARTER, sidesOf, turnTile } from "./sides";
+import { troopBlocker } from "./troops";
 import { cancelResearch, carryOf, hqGate, levelOf, mineRateOf, startResearch, trackCost } from "./upgrades";
 
 // ---------------------------------------------------------- tech rules ----
@@ -90,7 +91,7 @@ export function unitBlocker(w: World, faction: Faction, kind: UnitKind): string 
       : `Needs ${BUILDINGS[stats.builtAt].name}`;
   if (stats.requires && !hasBuilding(w, faction, stats.requires))
     return `Needs ${BUILDINGS[stats.requires].name}`;
-  return null;
+  return troopBlocker(w, faction, kind);
 }
 
 // ------------------------------------------------------------- commands ----
@@ -205,7 +206,7 @@ export function trainBlocker(w: World, g: Unit, kind: UnitKind): string | null {
   const req = UNITS[kind].requires;
   if (req && !hasBuilding(w, g.faction, req)) return `Needs ${BUILDINGS[req].name}`;
   if (!isAnchored(g)) return "Anchor to train";
-  return null;
+  return troopBlocker(w, g.faction, kind);
 }
 
 export function produceUnit(w: World, faction: Faction, buildingId: number, kind: UnitKind): void {

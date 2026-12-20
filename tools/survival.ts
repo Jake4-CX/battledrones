@@ -104,7 +104,7 @@ function humanDefender(w0: World): Brain {
         bi++;
       }
     }
-    if (mine.filter((u) => u.kind === "harvester").length + hqB.queue.length < 4 && scrap >= 150) {
+    if (mine.filter((u) => u.kind === "harvester").length + hqB.queue.length < 4 && scrap >= 150 && !unitBlocker(w, "blue", "harvester")) {
       cmds.push({ type: "produce", faction: "blue", buildingId: hqB.id, unit: "harvester" });
       scrap -= 150;
     }
