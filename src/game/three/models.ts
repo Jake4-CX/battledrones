@@ -33,6 +33,8 @@ export const WHITE = 0xd6dbe1;
 export const HAZ = 0xe0b23a;
 export const HAZ_D = 0x2b2a28;
 const GREEN = 0x5dff8a;
+/** Bolted-on armour (upgrade Lv 2): much paler than any hull, so it shows from above at phone size. */
+export const PLATE = 0xb9c3ce;
 /** Amber-tinted cockpit glass (lit a little from inside). */
 const GLASS = 0xcf7f2a;
 const EXHAUST = 0xffa040;
@@ -215,10 +217,18 @@ export const CRAWLER_LEGS: readonly CrawlerLeg[] = ([1, -1] as const).flatMap((s
 
 // -------------------------------------------------------------- units ---
 
-type UnitBuilder = (t: Team) => ModelDef;
+/**
+ * A model at upgrade level `lv` (0-3; an HQ's 0-2). Each level adds to the one
+ * below it and reads on its own from above: 1 = more of the side's paint,
+ * 2 = bolted-on plates that change the outline, 3 = power lights in the side's
+ * light colour and a heavier weapon. (Gold is the veterans', amber is everyone's:
+ * neither marks a level.) Moving parts and mounts stay where they are, so a
+ * model can change level as it stands (reskin).
+ */
+type UnitBuilder = (t: Team, lv: number) => ModelDef;
 
 const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
-  stinger: (t) => {
+  stinger: (t, lv) => {
     const b = hullB();
     tracks(b, 0.235, 0.17, 0.15, 0.8, 0, t.main);
     b.block(0.34, 0.14, 0.72, [0, 0.2, 0.02], GM, { taper: 0.16, bevel: 0.035 });
@@ -229,17 +239,49 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
     b.pair(0.03, 0.03, 0.06, [0.08, 0.32, 0.33], BARREL);
     light(b, [0.12, 0.22, -0.41]);
     light(b, [-0.12, 0.22, -0.41]);
+    if (lv >= 1) {
+      // pale bars across both fenders, and a painted nose
+      for (const z of [-0.23, 0.25]) b.pairBlock(0.21, 0.016, 0.13, [0.235, 0.197, z], t.light, { bevel: 0.004 });
+      b.block(0.22, 0.014, 0.1, [0, 0.278, -0.26], t.light, { bevel: 0.004 });
+    }
+    if (lv >= 2) {
+      // side skirts hung outside the tracks, and a wedge of armour over the nose
+      for (const z of [-0.26, 0, 0.26]) b.pairBlock(0.08, 0.16, 0.235, [0.36, 0.15, z], PLATE, { bevel: 0.014, edge: 1.2 });
+      b.block(0.5, 0.05, 0.2, [0, 0.235, -0.41], PLATE, { rot: [0.6, 0, 0], bevel: 0.016, edge: 1.45 });
+    }
+    if (lv >= 3) {
+      b.pair(0.035, 0.02, 0.7, [0.365, 0.236, 0], t.light, { glow: 1 });
+      b.box(0.24, 0.03, 0.07, [0, 0.318, 0.25], t.light, { glow: 1 });
+    }
     const hull = b.build();
     const tu = partB();
     tu.drum(0.17, 0.14, 0.11, 7, [0, 0.055, 0], GM, { bevel: 0.025 });
     tu.drum(0.115, 0.095, 0.03, 7, [0, 0.125, 0.01], t.main, { bevel: 0.012 });
     tu.pairBlock(0.05, 0.05, 0.16, [0.13, 0.065, 0.03], t.main, { bevel: 0.012 });
     tu.block(0.1, 0.07, 0.07, [0, 0.065, -0.15], GM_D, { bevel: 0.015 });
-    barrel(tu, [0, 0.065, -0.12], 0.026, 0.34, 0.02, BARREL);
-    tu.tube(0.036, 0.06, 6, [0, 0.07, -0.45], GM_D);
+    // (Lv 3: two long guns side by side, sleeved, with lit muzzle brakes)
+    const twin = lv >= 3;
+    if (twin) {
+      tu.block(0.24, 0.085, 0.1, [0, 0.068, -0.16], PLATE, { bevel: 0.016, edge: 1.2 });
+      for (const x of [-0.068, 0.068]) {
+        barrel(tu, [x, 0.065, -0.12], 0.032, 0.46, 0.02, BARREL);
+        tu.tube(0.044, 0.12, 8, [x, 0.068, -0.27], GM_L);
+        tu.tube(0.047, 0.08, 8, [x, 0.074, -0.57], t.light, { glow: 1 });
+      }
+    } else {
+      barrel(tu, [0, 0.065, -0.12], 0.026, 0.34, 0.02, BARREL);
+      tu.tube(0.036, 0.06, 6, [0, 0.07, -0.45], GM_D);
+    }
+    if (lv >= 1) tu.block(0.28, 0.022, 0.08, [0, 0.143, 0.06], t.light, { bevel: 0.005 });
+    if (lv >= 2) {
+      // cheek plates angled round the turret's front, a bustle behind it
+      tu.pairBlock(0.07, 0.11, 0.24, [0.175, 0.07, -0.07], PLATE, { rot: [0, 0.38, 0], bevel: 0.014, edge: 1.2 });
+      tu.block(0.28, 0.09, 0.1, [0, 0.075, 0.19], PLATE, { bevel: 0.014, edge: 1.2 });
+    }
+    if (lv >= 3) tu.pair(0.02, 0.022, 0.14, [0.13, 0.102, 0.03], t.light, { glow: 1 });
     tu.cyl(0.04, 0.045, 0.025, 6, [0.045, 0.152, 0.05], GM_D);
     light(tu, [-0.085, 0.13, -0.07], 0.025);
-    return { hull, turret: tu.build(), mount: [0, 0.27, 0.04], muzzle: [0, 0.07, -0.48], rotors: [], height: 0.45 };
+    return { hull, turret: tu.build(), mount: [0, 0.27, 0.04], muzzle: [0, 0.07, twin ? -0.62 : -0.48], rotors: [], height: 0.45 };
   },
 
   "flak-crawler": (t) => {
@@ -417,7 +459,7 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
     return { hull: b.build(), mount: [0, 0, 0], muzzle: [0, 0, -0.15], rotors: at.map((p) => ({ geo: rg, at: p, axis: "y", speed: 40 })), height: 0.15 };
   },
 
-  wasp: (t) => {
+  wasp: (t, lv) => {
     const b = partB();
     b.tube(0.06, 0.46, 6, [0, 0, 0.02], GM, { scale: [1, 1, 0.8] });
     b.cone(0.06, 0.14, 6, [0, 0, -0.27], GM_L, { rot: [-Math.PI / 2, 0, 0] });
@@ -434,6 +476,29 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
     b.torus(0.085, 0.02, [0, 0.03, 0.27], t.main, { seg: 12 });
     b.cyl(0.06, 0.06, 0.01, 8, [0, 0.03, 0.28], AMBER, { glow: 1, rot: [Math.PI / 2, 0, 0] });
     b.box(0.015, 0.1, 0.1, [0, 0.08, 0.2], t.main);
+    for (const s of [1, -1]) {
+      // pale bars across the wing panels, a painted collar behind the nose
+      if (lv >= 1) b.prism(sided([[0.22, -0.02], [0.3, -0.053], [0.32, 0.036], [0.24, 0.073]], s), 0.012, [0, 0.026, 0], t.light);
+      if (lv >= 2) {
+        // armour over the wing roots, plates on the tips, a tail fin each side
+        b.prism(sided([[0.03, -0.08], [0.17, -0.04], [0.185, 0.12], [0.05, 0.18]], s), 0.03, [0, 0.014, 0], PLATE);
+        b.block(0.05, 0.07, 0.24, [s * 0.4, 0.005, -0.02], PLATE, { bevel: 0.012, edge: 1.2 });
+        b.block(0.018, 0.12, 0.12, [s * 0.125, 0.07, 0.23], t.main, { rot: [0, 0, -s * 0.35], bevel: 0.006 });
+      }
+      if (lv >= 3) {
+        // a second, bigger pair of missiles out past the first, and lit wing edges
+        b.tube(0.038, 0.28, 6, [s * 0.3, -0.05, -0.06], WHITE);
+        b.cone(0.038, 0.07, 6, [s * 0.3, -0.05, -0.235], 0xc84a3a, { rot: [-Math.PI / 2, 0, 0] });
+        b.box(0.28, 0.024, 0.034, [s * 0.235, 0.024, -0.05], t.light, { glow: 1, rot: [0, s * 0.41, 0] });
+        b.box(0.03, 0.018, 0.22, [s * 0.4, 0.046, -0.02], t.light, { glow: 1 });
+      }
+    }
+    if (lv >= 1) b.tube(0.066, 0.05, 6, [0, 0, -0.19], t.main, { scale: [1, 1, 0.85] });
+    if (lv >= 2) b.block(0.09, 0.035, 0.26, [0, 0.062, 0.05], PLATE, { bevel: 0.014, edge: 1.2 });
+    if (lv >= 3) {
+      b.box(0.026, 0.016, 0.2, [0, 0.084, 0.05], t.light, { glow: 1 });
+      b.torus(0.105, 0.018, [0, 0.03, 0.285], t.light, { seg: 12, glow: 1 });
+    }
     return {
       hull: b.build(), mount: [0, 0, 0], muzzle: [0, -0.04, -0.22],
       rotors: [{ geo: rotorGeo(0.075, "z"), at: [0, 0.03, 0.265], axis: "z", speed: 50 }], height: 0.15
@@ -547,7 +612,7 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
   }),
 
   // robot infantry: the map draws each squad as an animated rig (infantry.ts); this is the squad at ease
-  trooper: (t) => squadModel("trooper", t),
+  trooper: (t, lv) => squadModel("trooper", t, lv),
   "rocket-squad": (t) => squadModel("rocket-squad", t),
   sniper: (t) => squadModel("sniper", t),
 
@@ -653,17 +718,21 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
  */
 export const CONDOR_BAY = { floor: -0.1, bench: -0.064, wall: 0.0, benchX: 0.136, w: 0.34, z0: -0.31, z1: 0.17, ramp: 0.34, rampW: 0.27 };
 
-function squadModel(kind: BotKind, t: Team): ModelDef {
+function squadModel(kind: BotKind, t: Team, lv = 0): ModelDef {
   const f: Faction = teamFaction(t);
   const h = botHeight(kind);
-  return { hull: squadStatic(kind, f), mount: [0, 0, 0], muzzle: [0, h * 0.75, -0.3], rotors: [], height: h };
+  return { hull: squadStatic(kind, f, lv), mount: [0, 0, 0], muzzle: [0, h * 0.75, -0.3], rotors: [], height: h };
 }
 
 // ---------------------------------------------------------- buildings ---
 
-const BUILDING_MODELS: Record<BuildingKind, (t: Team) => ModelDef> = {
-  hq: (t) => {
+const BUILDING_MODELS: Record<BuildingKind, (t: Team, lv: number) => ModelDef> = {
+  hq: (t, lv) => {
     const b = siteB();
+    // Lv 2 (lv 1) slides a storey in under the dome, so all that stood on the roof stands this much higher;
+    // Lv 3 puts a command tower on the crown in place of the little cab
+    const up = lv >= 1 ? 0.42 : 0;
+    const tall = lv >= 1 ? 0.3 : 0; // the corner drums keep pace with it
     b.block(2.9, 0.16, 2.9, [0, 0.06, 0], GM_D, { taper: 0.03, bevel: 0.04 });
     b.block(2.3, 0.44, 2.3, [0, 0.36, 0], GM, { taper: 0.08, bevel: 0.07 });
     // team bands from the dome out to each side
@@ -671,24 +740,58 @@ const BUILDING_MODELS: Record<BuildingKind, (t: Team) => ModelDef> = {
       b.block(0.36, 0.03, 0.3, [x, 0.592, z], t.main, { rot: [0, ry, 0], bevel: 0.015 });
     for (const x of [-1.05, 1.05])
       for (const z of [-1.05, 1.05]) {
-        b.drum(0.31, 0.26, 0.74, 8, [x, 0.37, z], GM, { bevel: 0.03 });
-        b.drum(0.28, 0.24, 0.1, 8, [x, 0.79, z], t.main, { bevel: 0.03 });
-        b.drum(0.17, 0.13, 0.06, 8, [x, 0.87, z], GM_L, { bevel: 0.015 });
-        light(b, [x, 0.92, z], 0.06);
+        b.drum(0.31, 0.26, 0.74 + tall, 8, [x, (0.74 + tall) / 2, z], GM, { bevel: 0.03 });
+        b.drum(0.28 + tall * 0.2, 0.24 + tall * 0.2, 0.1, 8, [x, 0.79 + tall, z], t.main, { bevel: 0.03 });
+        b.drum(0.17, 0.13, 0.06, 8, [x, 0.87 + tall, z], GM_L, { bevel: 0.015 });
+        light(b, [x, 0.92 + tall, z], 0.06);
+        if (lv >= 1) b.drum(0.3, 0.29, 0.07, 8, [x, 0.66, z], t.main, { bevel: 0.015 });
+        if (lv >= 2) {
+          // power rings round the drums, a whip mast on each
+          b.torus(0.265, 0.03, [x, 0.9, z], t.light, { rot: [Math.PI / 2, 0, 0], seg: 12, glow: 1 });
+          b.cyl(0.012, 0.02, 0.42, 5, [x, 1.4, z], GM_D);
+          b.sphere(0.035, [x, 1.62, z], t.light, { glow: 1, w: 5, h: 4 });
+        }
       }
-    b.sphere(0.74, [0, 0.56, 0], GM_L, { w: 16, h: 7, phi: Math.PI / 2 });
-    b.torus(0.75, 0.06, [0, 0.6, 0], t.main, { rot: [Math.PI / 2, 0, 0], seg: 24 });
-    b.torus(0.55, 0.03, [0, 1.06, 0], GM_D, { rot: [Math.PI / 2, 0, 0], seg: 20 });
-    // command cab on the crown: amber windows, a team roof, the mast and beacon
-    b.drum(0.24, 0.22, 0.14, 8, [0, 1.3, 0], GM_D, { bevel: 0.02 });
-    b.drum(0.245, 0.245, 0.04, 8, [0, 1.3, 0], AMBER, { glow: 0.8, bevel: 0 });
-    b.drum(0.22, 0.16, 0.06, 8, [0, 1.4, 0], t.main, { bevel: 0.02 });
-    b.cyl(0.022, 0.04, 0.5, 6, [0, 1.68, 0], GM_D);
-    b.sphere(0.06, [0, 1.95, 0], AMBER, { glow: 1, w: 6, h: 4 });
+    if (lv >= 1) {
+      // the second storey: a row of lit windows and a team parapet on each side
+      b.block(1.8, up + 0.04, 1.8, [0, 0.58 + up / 2, 0], GM, { taper: 0.05, bevel: 0.06 });
+      for (const ry of [0, 1, 2, 3].map((k) => (k * Math.PI) / 2)) {
+        const at = (x: number, y: number, z: number): Vec3 => [x * Math.cos(ry) + z * Math.sin(ry), y, z * Math.cos(ry) - x * Math.sin(ry)];
+        for (const x of [-0.56, -0.28, 0, 0.28, 0.56]) b.box(0.17, 0.11, 0.03, at(x, 0.77, 0.885), AMBER, { rot: [0, ry, 0], glow: 0.9 });
+        b.block(1.36, 0.1, 0.2, at(0, 1.0, 0.76), t.main, { rot: [0, ry, 0], bevel: 0.03 });
+        // pale armoured corners: from above, a frame round the dome the first storey hasn't got
+        b.block(0.3, 0.16, 0.3, at(0.76, 1.01, 0.76), PLATE, { rot: [0, ry, 0], bevel: 0.04, edge: 1.2 });
+      }
+    }
+    b.sphere(0.74, [0, 0.56 + up, 0], GM_L, { w: 16, h: 7, phi: Math.PI / 2 });
+    b.torus(0.75, 0.06, [0, 0.6 + up, 0], t.main, { rot: [Math.PI / 2, 0, 0], seg: 24 });
+    b.torus(0.55, 0.03, [0, 1.06 + up, 0], GM_D, { rot: [Math.PI / 2, 0, 0], seg: 20 });
+    let top = 1.95 + up;
+    if (lv < 2) {
+      // command cab on the crown: amber windows, a team roof, the mast and beacon
+      b.drum(0.24, 0.22, 0.14, 8, [0, 1.3 + up, 0], GM_D, { bevel: 0.02 });
+      b.drum(0.245, 0.245, 0.04, 8, [0, 1.3 + up, 0], AMBER, { glow: 0.8, bevel: 0 });
+      b.drum(0.22, 0.16, 0.06, 8, [0, 1.4 + up, 0], t.main, { bevel: 0.02 });
+      b.cyl(0.022, 0.04, 0.5, 6, [0, 1.68 + up, 0], GM_D);
+      b.sphere(0.06, [0, top, 0], AMBER, { glow: 1, w: 6, h: 4 });
+    } else {
+      // the command tower: a shaft with two lit floors, a wide glazed deck, a team roof, the mast
+      const y = 1.2 + up;
+      b.drum(0.44, 0.36, 0.5, 8, [0, y + 0.2, 0], GM, { bevel: 0.02 });
+      for (const dy of [0.12, 0.3]) b.drum(0.425 - dy * 0.12, 0.415 - dy * 0.12, 0.06, 8, [0, y + dy, 0], AMBER, { glow: 0.9, bevel: 0 });
+      b.drum(0.42, 0.56, 0.1, 8, [0, y + 0.5, 0], GM_D, { bevel: 0 });
+      b.drum(0.54, 0.54, 0.11, 8, [0, y + 0.6, 0], AMBER, { glow: 0.9, bevel: 0 });
+      b.drum(0.6, 0.46, 0.1, 8, [0, y + 0.7, 0], t.main, { bevel: 0.03 });
+      b.torus(0.4, 0.028, [0, y + 0.76, 0], t.light, { rot: [Math.PI / 2, 0, 0], seg: 16, glow: 1 });
+      b.drum(0.2, 0.15, 0.1, 8, [0, y + 0.8, 0], GM_L, { bevel: 0.02 });
+      b.cyl(0.022, 0.04, 0.34, 6, [0, y + 1.0, 0], GM_D);
+      top = y + 1.2;
+      b.sphere(0.07, [0, top, 0], t.light, { glow: 1, w: 6, h: 4 });
+    }
     // comms dish on the north-east roof
-    b.cyl(0.03, 0.05, 0.16, 6, [0.66, 0.66, -0.66], GM_D);
-    b.sphere(0.24, [0.66, 0.92, -0.7], GM_L, { w: 10, h: 3, phi: 0.9, rot: [Math.PI - 0.6, 0.7, 0] });
-    b.sphere(0.025, [0.66, 0.86, -0.66], AMBER, { glow: 1, w: 5, h: 3 });
+    b.cyl(0.03, 0.05, 0.16 + up * 0.2, 6, [0.66, 0.66 + up, -0.66], GM_D);
+    b.sphere(0.24, [0.66, 0.92 + up, -0.7], GM_L, { w: 10, h: 3, phi: 0.9, rot: [Math.PI - 0.6, 0.7, 0] });
+    b.sphere(0.025, [0.66, 0.86 + up, -0.66], AMBER, { glow: 1, w: 5, h: 3 });
     for (const [x, z, ry] of [[0, 1.16, 0], [0, -1.16, 0], [1.16, 0, Math.PI / 2], [-1.16, 0, Math.PI / 2]] as Vec3[])
       b.box(1.0, 0.17, 0.025, [x, 0.4, z], t.main, { rot: [0, ry, 0] });
     for (const [x, z, ry] of [[0, -1.17, 0], [1.17, 0, Math.PI / 2], [-1.17, 0, Math.PI / 2]] as Vec3[])
@@ -698,10 +801,10 @@ const BUILDING_MODELS: Record<BuildingKind, (t: Team) => ModelDef> = {
     b.box(0.62, 0.035, 0.02, [0, 0.44, 1.2], AMBER, { glow: 1 });
     b.box(0.82, 0.04, 0.38, [0, 0.12, 1.36], GM_L, { rot: [0.22, 0, 0] });
     for (const x of [-0.43, 0.43]) b.box(0.06, 0.05, 0.38, [x, 0.125, 1.36], HAZ, { rot: [0.22, 0, 0] });
-    b.block(0.3, 0.12, 0.2, [-0.75, 0.64, 0.55], GM_D, { bevel: 0.02 });
-    b.block(0.24, 0.1, 0.3, [0.7, 0.63, 0.7], GM_D, { bevel: 0.02 });
+    b.block(0.3, 0.12, 0.2, [-0.7, 0.64 + up, 0.55], GM_D, { bevel: 0.02 });
+    b.block(0.24, 0.1, 0.3, [0.7, 0.63 + up, 0.66], GM_D, { bevel: 0.02 });
     for (const x of [-1.38, 1.38]) for (const z of [-1.38, 1.38]) light(b, [x, 0.15, z], 0.05);
-    return { hull: b.build(), mount: [0, 0, 0], muzzle: [0, 1.1, 0], rotors: [], height: 2.0 };
+    return { hull: b.build(), mount: [0, 0, 0], muzzle: [0, 1.1, 0], rotors: [], height: top + 0.05 };
   },
 
   "fab-plant": (t) => {
@@ -1287,12 +1390,14 @@ function def(key: string, make: () => ModelDef): ModelDef {
   return d;
 }
 
-export function unitDef(kind: UnitKind, f: Faction): ModelDef {
-  return def(`u/${f}/${kind}`, () => UNIT_MODELS[kind](TEAMS[f]));
+/** A unit's model at upgrade level `level` (0-3). */
+export function unitDef(kind: UnitKind, f: Faction, level = 0): ModelDef {
+  return def(`u/${f}/${kind}/${level}`, () => UNIT_MODELS[kind](TEAMS[f], level));
 }
 
-export function buildingDef(kind: BuildingKind, f: Faction): ModelDef {
-  return def(`b/${f}/${kind}`, () => BUILDING_MODELS[kind](TEAMS[f]));
+/** A building's model at upgrade level `level` (0-3; an HQ's 0-2: its Lv 1-3). */
+export function buildingDef(kind: BuildingKind, f: Faction, level = 0): ModelDef {
+  return def(`b/${f}/${kind}/${level}`, () => BUILDING_MODELS[kind](TEAMS[f], level));
 }
 
 export function uplinkDef(): ModelDef {
@@ -1372,6 +1477,21 @@ export function modelMesh(geo: THREE.BufferGeometry, shadows = true): THREE.Mesh
   m.castShadow = shadows;
   m.receiveShadow = shadows;
   return m;
+}
+
+/** Give a standing instance another level's shapes (same moving parts: see UnitBuilder), its pose and looks untouched. */
+export function reskin(m: ModelInstance, d: ModelDef): void {
+  const set = (o: THREE.Object3D | null | undefined, geo: THREE.BufferGeometry | undefined) => {
+    if (o && geo) (o as THREE.Mesh).geometry = geo;
+  };
+  // (instance() puts each pivot's own mesh in first)
+  set(m.body.children[0], d.hull);
+  set(m.turret?.children[0], d.turret);
+  m.rotors.forEach((r, i) => set(r.obj, d.rotors[i]?.geo));
+  set(m.cargo, d.cargo);
+  set(m.ramp?.children[0], d.ramp?.geo);
+  for (const [name, p] of Object.entries(d.parts ?? {})) set(m.parts[name]?.children[0], p.geo);
+  m.def = d;
 }
 
 /** Build a scene-graph instance of a model (geometry shared). */

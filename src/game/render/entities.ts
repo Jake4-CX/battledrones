@@ -5,7 +5,7 @@ import { liftedBy } from "../../sim/lift";
 import type { Building, BuildingKind, Faction, FxEvent, Unit, UnitKind, WeaponFx, World } from "../../sim/types";
 import { baySeats, RIDER_SCALE, SquadRig, type BotKind, type Footprint } from "../three/infantry";
 import { discMat, eliteUniform, setVariant, type Variant } from "../three/materials";
-import { CRAWLER_LEGS, buildingDef, instance, unitDef, unitScale, type ModelDef, type ModelInstance } from "../three/models";
+import { CRAWLER_LEGS, buildingDef, instance, reskin, unitDef, unitScale, type ModelDef, type ModelInstance } from "../three/models";
 import { AIR_H, HOVER_H, type P3, type View } from "../three/view";
 import { Ease } from "../three/tween";
 import type { Fx } from "./fx";
@@ -15,11 +15,13 @@ import { isStunned } from "../../sim/powers";
 import { buildingMaxHp, siteProgress } from "../../sim/world";
 import type { GroundGfx } from "../three/ground-gfx";
 import { FlashClock, JUICE } from "../juice";
-import { carryOf } from "../../sim/upgrades";
+import { carryOf, levelOf, trackOf } from "../../sim/upgrades";
 
 interface UnitView {
   kind: "unit";
   m: ModelInstance;
+  /** The upgrade level its model shows. */
+  level: number;
   air: boolean;
   hover: boolean;
   face: number;
@@ -83,6 +85,8 @@ interface CondorView {
 interface BuildingView {
   kind: "building";
   m: ModelInstance;
+  /** The upgrade level its model shows: as last seen. */
+  level: number;
   bkind: BuildingKind;
   faction: Faction;
   face: number;
@@ -672,13 +676,14 @@ export class EntityRenderer {
     if (isInfantry(u.kind)) return this.createSquad(u);
     if (u.goliath) return this.createGoliath(u);
     const stats = UNITS[u.kind];
-    const m = instance(unitDef(u.kind, u.faction));
+    const level = this.levelFor(u.kind, u.faction);
+    const m = instance(unitDef(u.kind, u.faction, level));
     m.body.rotation.order = "YXZ";
     this.group.add(m.root);
     const scale = unitScale(u.kind);
     m.root.scale.setScalar(scale);
     const v: UnitView = {
-      kind: "unit", m, air: stats.domain === "air", hover: !!stats.hover,
+      kind: "unit", m, level, air: stats.domain === "air", hover: !!stats.hover,
       face: u.facing, aim: u.aim, recoil: 0, lastFired: u.firedTick, phase: (u.id * 1.37) % (Math.PI * 2), dustT: 0,
       gx: u.x, gy: u.y, bh: 0, pitch: 0, roll: 0, bank: 0, visible: true, variant: "normal",
       // units that arrive ranked (Last Stand waves) don't pop their chevrons
@@ -707,18 +712,19 @@ export class EntityRenderer {
 
   /** A robot squad: its rig stands in for a model instance (root and body are the rig's root). */
   private createSquad(u: Unit): UnitView {
-    const rig = new SquadRig(u.kind as BotKind, u.faction, u.id, squadAlive(u));
+    const level = this.levelFor(u.kind, u.faction);
+    const rig = new SquadRig(u.kind as BotKind, u.faction, u.id, squadAlive(u), level);
     rig.onImpact = (p, kind) => {
       if (!this.visibleAt(p.x, p.z)) return;
       const at = { x: p.x, y: p.z, h: p.y };
       if (kind === "fall") this.fx.robotDown(at);
       else this.fx.landing(at);
     };
-    const def = unitDef(u.kind, u.faction);
+    const def = unitDef(u.kind, u.faction, level);
     const m: ModelInstance = { root: rig.root, body: rig.root, turret: null, rotors: [], cargo: null, ramp: null, parts: {}, def };
     this.group.add(rig.root);
     const v: UnitView = {
-      kind: "unit", m, air: false, hover: false,
+      kind: "unit", m, level, air: false, hover: false,
       face: u.facing, aim: u.facing, recoil: 0, lastFired: u.firedTick, phase: 0, dustT: 0,
       gx: u.x, gy: u.y, bh: this.v.terrain.groundAt(u.x, u.y), pitch: 0, roll: 0, bank: 0, visible: true, variant: "normal",
       rank: u.rank, chevronPop: 1, top: def.height, scale: 1, squad: rig, condor: null, goliath: null, sx: u.x, sy: u.y
@@ -752,13 +758,31 @@ export class EntityRenderer {
     const m: ModelInstance = { root: gv.root, body: gv.rig.j.body, turret: null, rotors: [], cargo: null, ramp: null, parts: {}, def };
     this.group.add(gv.root);
     const v: UnitView = {
-      kind: "unit", m, air: false, hover: false,
+      kind: "unit", m, level: 0, air: false, hover: false,
       face: gv.face, aim: u.aim, recoil: 0, lastFired: u.firedTick, phase: 0, dustT: 0,
       gx: gv.gx, gy: gv.gy, bh: gv.bh, pitch: 0, roll: 0, bank: 0, visible: true, variant: "normal",
       rank: u.rank, chevronPop: 1, top: gv.top, scale: gv.root.scale.x, squad: null, condor: null, goliath: gv, sx: u.x, sy: u.y
     };
     this.views.set(u.id, v);
     return v;
+  }
+
+  /** The upgrade level `f`'s `kind` is at now (its model's: unitDef, buildingDef). */
+  private levelFor(kind: UnitKind | BuildingKind, f: Faction): number {
+    const t = trackOf(kind);
+    return t ? levelOf(this.world, f, t) : 0;
+  }
+
+  /** A side's level came in: its units of that kind change where they stand. */
+  private levelUnit(u: Unit, v: UnitView): void {
+    const level = this.levelFor(u.kind, u.faction);
+    if (level === v.level) return;
+    v.level = level;
+    const def = unitDef(u.kind, u.faction, level);
+    if (v.squad) {
+      v.squad.setLevel(level);
+      v.m.def = def;
+    } else reskin(v.m, def);
   }
 
   private setVariant(v: UnitView | BuildingView, variant: Variant): void {
@@ -774,6 +798,7 @@ export class EntityRenderer {
     v.m.root.visible = visible;
     v.sx = u.x;
     v.sy = u.y;
+    if (visible && !v.goliath) this.levelUnit(u, v);
     if (v.squad) {
       this.updateSquad(u, v, gx, gy, dtMs, turnK);
       return;
@@ -1049,7 +1074,7 @@ export class EntityRenderer {
           c.bay.remove(r.rig.root);
           r.rig.dispose();
         }
-        const rig = new SquadRig(p.kind as BotKind, p.faction, p.id, squadAlive(p));
+        const rig = new SquadRig(p.kind as BotKind, p.faction, p.id, squadAlive(p), this.levelFor(p.kind, p.faction));
         rig.seat(baySeats(p.kind as BotKind, side, v.scale));
         if (this.boarded.has(p.id)) rig.popIn(300);
         c.bay.add(rig.root);
@@ -1057,6 +1082,7 @@ export class EntityRenderer {
         c.riders.set(p.id, r);
       }
       // (on their feet, facing the ramp, as it opens to drop them)
+      r.rig.setLevel(this.levelFor(p.kind, p.faction));
       r.rig.update({ dt: dtMs, speed: 0, aim: 0, pitch: 0, alive: squadAlive(p), ready: o.type === "unload" ? c.ramp : 0 });
     });
   }
@@ -1069,11 +1095,12 @@ export class EntityRenderer {
     let base = 0;
     for (const [dx, dy] of [[0, 0], [-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]] as [number, number][])
       base = Math.max(base, t.heightAt(cx + dx * size, cy + dy * size));
-    const m = instance(buildingDef(b.kind, b.faction));
+    const level = this.levelFor(b.kind, b.faction);
+    const m = instance(buildingDef(b.kind, b.faction, level));
     m.root.position.set(cx, base - 0.02, cy);
     this.group.add(m.root);
     const v: BuildingView = {
-      kind: "building", m, bkind: b.kind, faction: b.faction, face: b.facing, recoil: 0, lastFired: b.firedTick,
+      kind: "building", m, level, bkind: b.kind, faction: b.faction, face: b.facing, recoil: 0, lastFired: b.firedTick,
       smokeT: 0, steamT: 0, size, tx: b.tx, ty: b.ty, cx, cy, base, visible: true, seen: true, hp: b.hp / buildingMaxHp(b),
       variant: "normal", warmUntil: 0, top: m.def.height, roof: roofOf(b.kind, m.def, size), gantry: null,
       site: b.site ? new SiteView(m.root, size, m.def.height, base, cx, cy) : null
@@ -1109,6 +1136,13 @@ export class EntityRenderer {
     v.gantry?.update(b, dtMs, alpha, visible);
     // (a construction site's health is out of what it has built so far: a fresh one isn't "damaged")
     if (v.seen) v.hp = b.hp / buildingMaxHp(b);
+    const level = this.levelFor(b.kind, b.faction);
+    if (v.seen && level !== v.level) {
+      v.level = level;
+      reskin(v.m, buildingDef(b.kind, b.faction, level));
+      v.top = v.m.def.height;
+      v.roof = roofOf(b.kind, v.m.def, v.size);
+    }
     const ratio = v.hp;
     if (v.site && v.seen) {
       if (b.site) v.site.update(siteProgress(b), dtMs, true, (p) => this.fx.weld(p, 3));

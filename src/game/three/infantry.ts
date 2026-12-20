@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Faction } from "../../sim/types";
 import { ModelBuilder, type Vec3 } from "./builder";
 import { modelMat } from "./materials";
-import { AMBER, BARREL, CONDOR_BAY, GM, GM_D, GM_L, TEAMS, WHITE } from "./models";
+import { AMBER, BARREL, CONDOR_BAY, GM, GM_D, GM_L, PLATE, TEAMS, WHITE } from "./models";
 
 /**
  * Robot infantry: small articulated biped robots in the vehicles' painted
@@ -219,8 +219,9 @@ function arms(P: Parts, s: Spec, w: number): void {
   }
 }
 
-const PARTS: Record<BotKind, (t: Team) => Parts> = {
-  trooper: (t) => {
+/** Each kind's parts at upgrade level `lv` (what a level adds: models.ts UnitBuilder). */
+const PARTS: Record<BotKind, (t: Team, lv: number) => Parts> = {
+  trooper: (t, lv) => {
     const s = SPECS.trooper;
     const P: Parts = new Array(JOINTS).fill(null);
     let b = pb();
@@ -241,6 +242,18 @@ const PARTS: Record<BotKind, (t: Team) => Parts> = {
     // the big team shoulder pads, sloping out: the squad's colour from above
     for (const sx of [-1, 1])
       b.block(0.054, 0.03, 0.068, [sx * 0.071, 0.084, 0.002], t.main, { rot: [0, 0, -sx * 0.3], bevel: 0.01, edge: 1.45 });
+    // a pale bar over each pad; then slabs of armour that square the shoulders off; then lit rims and a power pack
+    if (lv >= 1)
+      for (const sx of [-1, 1]) b.block(0.052, 0.01, 0.036, [sx * 0.074, 0.102, 0.002], t.light, { rot: [0, 0, -sx * 0.3], bevel: 0.002 });
+    if (lv >= 2) {
+      for (const sx of [-1, 1]) b.block(0.034, 0.06, 0.094, [sx * 0.112, 0.08, 0.002], PLATE, { rot: [0, 0, -sx * 0.22], bevel: 0.007, edge: 1.4 });
+      b.block(0.09, 0.05, 0.016, [0, 0.056, -0.044], PLATE, { bevel: 0.006, edge: 1.4 });
+    }
+    if (lv >= 3) {
+      for (const sx of [-1, 1]) b.box(0.02, 0.01, 0.084, [sx * 0.108, 0.114, 0.002], t.light, { glow: 1 });
+      b.block(0.092, 0.07, 0.034, [0, 0.07, 0.082], R_DARK, { bevel: 0.008 });
+      for (const x of [-0.026, 0.026]) b.cyl(0.013, 0.013, 0.05, 6, [x, 0.106, 0.082], t.light, { glow: 1 });
+    }
     P[J.torso] = b.build();
     // head: a helmet with a wraparound amber visor, a team crest and a whip antenna
     b = pb();
@@ -250,6 +263,8 @@ const PARTS: Record<BotKind, (t: Team) => Parts> = {
     b.box(0.014, 0.006, 0.05, [0, 0.051, 0.004], t.main);
     b.cyl(0.003, 0.003, 0.04, 4, [0.021, 0.064, 0.018], GM_D);
     b.sphere(0.007, [0.021, 0.086, 0.018], AMBER, { glow: 1, w: 5, h: 3 });
+    if (lv >= 1) b.block(0.026, 0.014, 0.062, [0, 0.054, 0.004], t.main, { bevel: 0.005, edge: 1.4 });
+    if (lv >= 2) for (const sx of [-1, 1]) b.block(0.012, 0.036, 0.046, [sx * 0.032, 0.024, 0.006], R_MID, { bevel: 0.004, edge: 1.4 });
     P[J.head] = b.build();
     arms(P, s, 0.03);
     // the rifle, gripped at the gun bone's origin
@@ -261,6 +276,12 @@ const PARTS: Record<BotKind, (t: Team) => Parts> = {
     b.box(0.016, 0.024, 0.036, [0, 0.006, 0.03], GM);
     b.box(0.01, 0.008, 0.032, [0, 0.03, -0.028], t.main);
     light(b, [0, 0.034, -0.05], 0.008);
+    if (lv >= 3) {
+      // a heavy rifle: a fat shrouded barrel, a drum under it
+      b.tube(0.015, 0.07, 6, [0, 0.016, -0.11], GM_L);
+      b.tube(0.018, 0.014, 6, [0, 0.016, -0.136], t.light, { glow: 1 });
+      b.drum(0.019, 0.017, 0.026, 8, [0, -0.018, -0.045], GM_D);
+    }
     P[J.gun] = b.build();
     return P;
   },
@@ -358,23 +379,23 @@ const PARTS: Record<BotKind, (t: Team) => Parts> = {
 };
 
 const partsCache = new Map<string, Parts>();
-function partsOf(kind: BotKind, f: Faction): Parts {
-  const key = `${kind}/${f}`;
+function partsOf(kind: BotKind, f: Faction, lv: number): Parts {
+  const key = `${kind}/${f}/${lv}`;
   let p = partsCache.get(key);
   if (!p) {
-    p = PARTS[kind](TEAMS[f]);
+    p = PARTS[kind](TEAMS[f], lv);
     partsCache.set(key, p);
   }
   return p;
 }
 
-/** A squad's robots as one rigidly skinned geometry (bone = robot × JOINTS + joint), shared per kind and side. */
+/** A squad's robots as one rigidly skinned geometry (bone = robot × JOINTS + joint), shared per kind, side and level. */
 const squadGeos = new Map<string, THREE.BufferGeometry>();
-function squadGeo(kind: BotKind, f: Faction): THREE.BufferGeometry {
-  const key = `${kind}/${f}`;
+function squadGeo(kind: BotKind, f: Faction, lv: number): THREE.BufferGeometry {
+  const key = `${kind}/${f}/${lv}`;
   let geo = squadGeos.get(key);
   if (geo) return geo;
-  const parts = partsOf(kind, f);
+  const parts = partsOf(kind, f, lv);
   const list: THREE.BufferGeometry[] = [];
   for (let i = 0; i < SPECS[kind].n; i++)
     for (let j = 0; j < JOINTS; j++) {
@@ -507,7 +528,7 @@ export class SquadRig {
   private time = 0;
   private last: RigState = { dt: 0, speed: 0, aim: 0, pitch: 0, alive: 0 };
 
-  constructor(readonly kind: BotKind, readonly faction: Faction, seed = 0, alive?: number) {
+  constructor(readonly kind: BotKind, readonly faction: Faction, seed = 0, alive?: number, private level = 0) {
     const s = (this.spec = SPECS[kind]);
     const bones: THREE.Bone[] = [];
     for (let i = 0; i < s.n; i++) {
@@ -530,7 +551,7 @@ export class SquadRig {
         yaw: (hash(seed * 3.3 + i) - 0.5) * 0.7, scale: s.size * (0.96 + hash(seed * 5.1 + i * 1.7) * 0.08), pop: 1, trip: null, gone: false, px: 0, pz: 0
       });
     }
-    const mesh = new THREE.SkinnedMesh(squadGeo(kind, faction), modelMat("normal"));
+    const mesh = new THREE.SkinnedMesh(squadGeo(kind, faction, level), modelMat("normal"));
     mesh.bind(new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4())), ident);
     // a fixed bound round the formation (the bones never stray far): no per-frame recompute
     mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.15, 0), 0.75);
@@ -548,6 +569,13 @@ export class SquadRig {
         bot.b[J.root]!.scale.setScalar(1e-4);
       }
     this.update({ dt: 0, speed: 0, aim: 0, pitch: 0, alive: alive ?? s.n });
+  }
+
+  /** Kit the robots out for upgrade level `lv`, as they stand. */
+  setLevel(lv: number): void {
+    if (lv === this.level) return;
+    this.level = lv;
+    this.mesh.geometry = squadGeo(this.kind, this.faction, lv);
   }
 
   /** Robots on their feet (not falling, not gone). */
@@ -960,7 +988,7 @@ export class SquadRig {
    * gallery, a half-built robot on the Assembly Bay's cradle).
    */
   bake(robots?: number[], joints?: number[]): THREE.BufferGeometry {
-    const parts = partsOf(this.kind, this.faction);
+    const parts = partsOf(this.kind, this.faction, this.level);
     this.root.updateMatrixWorld(true);
     const inv = this.root.matrixWorld.clone().invert();
     const list: THREE.BufferGeometry[] = [];
@@ -999,8 +1027,8 @@ function backOut(k: number): number {
 }
 
 /** A squad standing at ease in formation, baked into one plain geometry (the model gallery, unitDef). */
-export function squadStatic(kind: BotKind, f: Faction): THREE.BufferGeometry {
-  return new SquadRig(kind, f, 1).bake();
+export function squadStatic(kind: BotKind, f: Faction, lv = 0): THREE.BufferGeometry {
+  return new SquadRig(kind, f, 1, undefined, lv).bake();
 }
 
 /** One robot standing at ease (or only some of its joints: a half-built one), in its own space. */

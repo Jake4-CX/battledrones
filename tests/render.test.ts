@@ -9,7 +9,8 @@ import type { SquadRig } from "../src/game/three/infantry";
 import { UNITS } from "../src/sim/balance";
 import { step } from "../src/sim/sim";
 import type { Faction, FxEvent, Unit, World } from "../src/sim/types";
-import { createWorld, spawnUnit } from "../src/sim/world";
+import { buildingDef, unitDef, type ModelInstance } from "../src/game/three/models";
+import { createWorld, spawnBuilding, spawnUnit } from "../src/sim/world";
 
 // The entity renderer headless: a real scene graph, a stubbed view (flat ground), no WebGL. Its light
 // pools want a canvas texture: a do-nothing canvas stands in for the DOM.
@@ -29,7 +30,7 @@ interface Rig {
 }
 
 /** A renderer for blue that sees only x < 20 (and draws enemy units it's shown by `shown`). */
-function setup(o: { shown?: (u: Unit) => boolean; friendly?: (f: string) => boolean } = {}): Rig {
+function setup(o: { shown?: (u: Unit) => boolean; friendly?: (f: string) => boolean; remembered?: () => boolean } = {}): Rig {
   const w = createWorld(64, 64);
   w.tick = 50;
   const fxCalls = new Map<string, number>();
@@ -55,7 +56,7 @@ function setup(o: { shown?: (u: Unit) => boolean; friendly?: (f: string) => bool
     w,
     fx as never,
     visibleAt,
-    () => false,
+    o.remembered ?? (() => false),
     o.friendly ?? ((f) => f === "blue"),
     o.shown ?? ((u) => visibleAt(u.x))
   );
@@ -363,5 +364,53 @@ describe("construction sites as drawn (CONSTRUCTION.md)", () => {
     }
     expect(revealY(-1, 1.4)).toBe(0);
     expect(revealY(2, 1.4)).toBeCloseTo(1.4, 9);
+  });
+});
+
+describe("upgrade levels on the field (VISIBLE-LEVELS.md)", () => {
+  const model = (s: Rig, id: number) => (views(s.r).get(id) as unknown as { m: ModelInstance }).m;
+
+  it("every unit of the kind changes as its level comes in, ours and an enemy in sight", () => {
+    const s = setup();
+    const ours = spawnUnit(s.w, "stinger", "blue", 8, 8);
+    const theirs = spawnUnit(s.w, "stinger", "red", 12, 8);
+    s.sync();
+    expect(model(s, ours.id).def).toBe(unitDef("stinger", "blue", 0));
+    s.w.factions.blue.upgrades.stinger = 2;
+    s.sync();
+    expect(model(s, ours.id).def).toBe(unitDef("stinger", "blue", 2));
+    expect(model(s, theirs.id).def).toBe(unitDef("stinger", "red", 0));
+    s.w.factions.red.upgrades.stinger = 3;
+    s.sync();
+    expect(model(s, theirs.id).def).toBe(unitDef("stinger", "red", 3));
+  });
+
+  it("a unit built after the research comes out at its level", () => {
+    const s = setup();
+    s.w.factions.blue.upgrades.wasp = 3;
+    const u = spawnUnit(s.w, "wasp", "blue", 8, 8);
+    s.sync();
+    expect(model(s, u.id).def).toBe(unitDef("wasp", "blue", 3));
+  });
+
+  it("a squad's robots are kitted out where they stand", () => {
+    const s = setup();
+    const u = spawnUnit(s.w, "trooper", "blue", 8, 8);
+    s.sync();
+    const before = rigOf(s.r, u.id).mesh.geometry;
+    s.w.factions.blue.upgrades.trooper = 1;
+    s.sync();
+    expect(rigOf(s.r, u.id).mesh.geometry).not.toBe(before);
+  });
+
+  it("an enemy HQ grows before our eyes, but out of sight it keeps the level we last saw", () => {
+    const s = setup({ remembered: () => true });
+    const near = spawnBuilding(s.w, "hq", "red", 8, 8);
+    const far = spawnBuilding(s.w, "hq", "red", 40, 40);
+    s.sync();
+    s.w.factions.red.upgrades.hq = 1;
+    s.sync();
+    expect(model(s, near.id).def).toBe(buildingDef("hq", "red", 1));
+    expect(model(s, far.id).def).toBe(buildingDef("hq", "red", 0));
   });
 });
