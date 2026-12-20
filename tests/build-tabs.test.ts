@@ -4,6 +4,7 @@ import { IdleWatch, ADVISOR } from "../src/game/advisor";
 import { buildView, pickProducer } from "../src/game/controller";
 import { startResearch } from "../src/sim/upgrades";
 import { createSkirmishWorld } from "../src/sim/map";
+import { createMapWorld } from "../src/sim/maps";
 import { tickFog } from "../src/sim/fog";
 import { hqOf, spawnBuilding, spawnUnit } from "../src/sim/world";
 import { CommandUi } from "../src/ui/command";
@@ -63,9 +64,16 @@ describe("upgradeButton", () => {
   it("says what an HQ level brings, and what it unlocked", () => {
     expect(hqBrings(2)).toEqual(["the Tech Lab", "Lv 2 upgrades", "2 buildings going up at once", "every building 30% tougher"]);
     expect(hqBrings(3)).toEqual(["the Gantry", "Lv 3 upgrades", "3 buildings going up at once", "every building 60% tougher"]);
-    expect(hqBrings(3, 0.1)[3]).toBe("every building 20% tougher");
     expect(researchedNote("hq", 1)).toBe("HQ Lv 2: the Tech Lab and Lv 2 upgrades unlocked");
     expect(researchedNote("stinger", 2)).toBe("Research complete: Stinger Lv 2");
+    // on an island map; with no Gantry to unlock; and in an op, where nothing was locked
+    expect(hqBrings(3, createMapWorld("archipelago"), "blue")[3]).toBe("every building 20% tougher");
+    const air = createMapWorld("riverlands", { mutators: ["airwar"] });
+    expect(hqBrings(3, air, "blue")).toEqual(["Lv 3 upgrades", "3 buildings going up at once", "every building 60% tougher"]);
+    expect(researchedNote("hq", 2, air, "blue")).toBe("HQ Lv 3: Lv 3 upgrades unlocked");
+    const op = createMapWorld("frostbite", { op: "iron-tide" });
+    expect(hqBrings(2, op, "blue")).toEqual(["2 buildings going up at once", "every building 30% tougher"]);
+    expect(researchedNote("hq", 1, op, "blue")).toBe("HQ Lv 2: 2 buildings going up at once, every building 30% tougher");
   });
 
   it("names every track", () => {

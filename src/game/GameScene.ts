@@ -1234,7 +1234,7 @@ export class GameScene {
       }
       case "researched": {
         if (ev.faction !== PLAYER || gameMode.spectator) return;
-        this.hud.notify(researchedNote(ev.track, ev.level), "good");
+        this.hud.notify(researchedNote(ev.track, ev.level, w), "good");
         sfx.play("ready", 0.6);
         const b = w.buildings.get(ev.buildingId);
         if (b) {

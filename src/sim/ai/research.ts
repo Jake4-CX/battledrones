@@ -33,6 +33,9 @@ export const RESEARCH_AI = {
   hqHarvesters: 3,
   /** …nor with less army than this: every scrap goes to units until then (a level bought at 0:33 got it overrun). */
   hqArmy: 1300,
+  /** …until this game time (s; Easy the second): an AI that keeps losing its army still goes up. */
+  hqArmyUntil: 240,
+  easyHqArmyUntil: 360,
   /** Most scrap its units leave alone while it saves for an HQ level. */
   hqReserve: 600,
   /** A kind is worth upgrading with this many times the price in the field. */

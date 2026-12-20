@@ -357,7 +357,7 @@ export function buildingCard(kind: BuildingKind, { id = true } = {}): string {
     builds.length ? `<div class="beats"><h4>Builds</h4>${builds.map(U_NAME).join(", ")}</div>` : "",
     unlocks.length ? `<div class="beats"><h4>Unlocks</h4>${unlocks.map(U_NAME).join(", ")}</div>` : "",
     b.requires || b.requiresAll
-      ? `<div class="fears"><h4>Needs</h4>${b.requires ? b.requires.map(B_NAME).join(" or ") : b.requiresAll!.map(B_NAME).join(", ")}</div>`
+      ? `<div class="fears"><h4>Needs</h4>${hqNeed ? `HQ Lv ${hqNeed}, ` : ""}${b.requires ? b.requires.map(B_NAME).join(" or ") : b.requiresAll!.map(B_NAME).join(", ")}</div>`
       : ""
   ].filter(Boolean);
   return `<article${id ? ` id="${kind}"` : ""}>

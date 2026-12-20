@@ -480,7 +480,8 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   // (the build order waits for the HQ's next level: saved for like a building, HQ-LEVELS.md)
   const levelDue = next === "hq";
   const wanted = levelDue ? null : next;
-  const levelSaving = levelDue && armyValue >= RESEARCH_AI.hqArmy;
+  const armyFirst = w.tick / TICK_RATE < (s.difficulty === "easy" ? RESEARCH_AI.easyHqArmyUntil : RESEARCH_AI.hqArmyUntil);
+  const levelSaving = levelDue && (!armyFirst || armyValue >= RESEARCH_AI.hqArmy);
   if (roomless) noteNoRoom(w, s); // (the base Goliath may move on to build more: ai/goliath.ts)
   // construction (CONSTRUCTION.md): a site goes down only while a crew is free, so no blueprints pile up
   const busy = sitesOf(w, faction).length >= f.crews;

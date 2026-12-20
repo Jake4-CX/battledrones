@@ -60,14 +60,17 @@ export const levelOf = (w: World, f: Faction, t: Track): number => w.factions[f]
 export const hqLevel = (w: World, f: Faction): number => shownLevel("hq", levelOf(w, f, "hq"));
 
 /**
- * "Needs HQ Lv 2" while `f`'s HQ is short of `need`, else null. Nothing is
- * locked where a side has no HQ to level up (Nomads, Goliath Armada), nor in
- * the hand-tuned ops.
+ * Do HQ levels lock anything here? Not where a side has no HQ to level up
+ * (Nomads, Goliath Armada), nor in the hand-tuned ops.
  */
-export function hqGate(w: World, f: Faction, need: number): string | null {
+export function hqLocks(w: World): boolean {
   const r = rulesOf(w);
-  return hqLevel(w, f) >= need || r.nomads || r.armada || w.ops ? null : `Needs HQ Lv ${need}`;
+  return !r.nomads && !r.armada && !w.ops;
 }
+
+/** "Needs HQ Lv 2" while `f`'s HQ is short of `need`, else null. */
+export const hqGate = (w: World, f: Faction, need: number): string | null =>
+  hqLevel(w, f) >= need || !hqLocks(w) ? null : `Needs HQ Lv ${need}`;
 
 /** `f`'s level on the track that upgrades `kind` (0 without one). */
 function kindLevel(w: World, f: Faction, kind: UnitKind | BuildingKind): number {

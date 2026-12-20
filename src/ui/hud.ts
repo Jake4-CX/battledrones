@@ -6,9 +6,9 @@ import { Vis } from "../sim/fog";
 import { anchorBlocker, modeProgress, unitCost, weaponReady } from "../sim/goliath";
 import { isTransport, squadAlive, squadSize, unitSeenBy } from "../sim/infantry";
 import { liftedBy } from "../sim/lift";
-import { goliathBase } from "../sim/rules";
+import { bannedBy, goliathBase } from "../sim/rules";
 import type { BuildingKind, Faction, GoliathWeapon, PerSide, QueueItem, Track, Unit, UnitKind, World } from "../sim/types";
-import { TRACKS, hqGate, hqTough, levelOf, maxLevel, pickResearchSite, researchPaused, researchShare, researchedAt, researching, shownLevel, trackBlocker, trackCost, trackOf } from "../sim/upgrades";
+import { TRACKS, hqGate, hqLocks, hqTough, levelOf, maxLevel, pickResearchSite, researchPaused, researchShare, researchedAt, researching, shownLevel, trackBlocker, trackCost, trackOf } from "../sim/upgrades";
 import { hasBuilding, siteProgress, siteStatus, sitesOf } from "../sim/world";
 import { sfx } from "../game/audio";
 import { mapThumbUrl } from "../game/assets";
@@ -181,21 +181,30 @@ export function siteNote(s: { share: number; inLine: number }): string {
 export const trackName = (t: Track): string =>
   t in BUILDINGS ? BUILDINGS[t as BuildingKind].name : UNITS[t as UnitKind].name;
 
-/** What reaching HQ level `n` brings (HQ-LEVELS.md), in short phrases; `tough`: the map's share a level (hqTough). */
-export function hqBrings(n: number, tough: number = HQ_LEVELS.tough): string[] {
-  const unlocked = BUILDABLE.filter((k) => HQ_LEVELS.needs[k] === n).map((k) => BUILDINGS[k].name);
-  return [
-    ...unlocked.map((name) => `the ${name}`),
-    `Lv ${n} upgrades`,
-    `${n} buildings going up at once`,
-    `every building ${Math.round(tough * (n - 1) * 100)}% tougher`
-  ];
+/** What reaching HQ level `n` unlocks (HQ-LEVELS.md), in short phrases: for `f` in this match, given a world. */
+function hqUnlocks(n: number, w?: World, f: Faction = PLAYER): string[] {
+  if (w && !hqLocks(w)) return [];
+  const banned = (k: BuildingKind) => !!w && !!(bannedBy(w, k, f) ?? (k === "gantry" ? bannedBy(w, "goliath", f) : null));
+  return [...BUILDABLE.filter((k) => HQ_LEVELS.needs[k] === n && !banned(k)).map((k) => `the ${BUILDINGS[k].name}`), `Lv ${n} upgrades`];
 }
 
+/** Everything HQ level `n` brings. */
+export function hqBrings(n: number, w?: World, f: Faction = PLAYER): string[] {
+  return [...hqUnlocks(n, w, f), ...hqGives(n, w)];
+}
+
+/** …and what it gives whatever it unlocks. */
+const hqGives = (n: number, w?: World): string[] => [
+  `${n} buildings going up at once`,
+  `every building ${Math.round((w ? hqTough(w) : HQ_LEVELS.tough) * (n - 1) * 100)}% tougher`
+];
+
 /** "Stinger Lv 2 researched", or an HQ level and what it unlocked. */
-export function researchedNote(track: Track, level: number): string {
+export function researchedNote(track: Track, level: number, w?: World, f: Faction = PLAYER): string {
   const n = shownLevel(track, level);
-  return track === "hq" ? `HQ Lv ${n}: ${hqBrings(n).slice(0, 2).join(" and ")} unlocked` : `Research complete: ${trackName(track)} Lv ${n}`;
+  if (track !== "hq") return `Research complete: ${trackName(track)} Lv ${n}`;
+  const unlocked = hqUnlocks(n, w, f);
+  return `HQ Lv ${n}: ${unlocked.length ? `${unlocked.join(" and ")} unlocked` : hqGives(n, w).join(", ")}`;
 }
 
 /**
@@ -640,7 +649,7 @@ export function createHud(api: HudApi): Hud {
         rows.push(`<tr><td>Needs</td><td colspan="3" class="needs">${hqNeed(kind as BuildingKind)}${b.requiresAll
           .map((k) => (hasBuilding(w, PLAYER, k) ? `<span class="have">✓ ${BUILDINGS[k].name}</span>` : `<span>${BUILDINGS[k].name}</span>`))
           .join(" ")}</td></tr>`);
-      else if (HQ_LEVELS.needs[kind as BuildingKind]) rows.push(`<tr><td>Needs</td><td colspan="3" class="needs">${hqNeed(kind as BuildingKind)}</td></tr>`);
+      else if (hqNeed(kind as BuildingKind)) rows.push(`<tr><td>Needs</td><td colspan="3" class="needs">${hqNeed(kind as BuildingKind)}</td></tr>`);
       if (kind === "recycler") {
         rows.push(`<tr><td>Makes</td><td colspan="3">${Math.round(recyclerRate(w, PLAYER))} scrap a minute, for ever</td></tr>`);
         rows.push(`<tr><td>Limit</td><td colspan="3">${RECYCLER.max} per side · pays ${RECYCLER.bounty * b.cost} to whoever wrecks it</td></tr>`);
@@ -672,10 +681,10 @@ export function createHud(api: HudApi): Hud {
     });
   }
 
-  /** The HQ level a building waits for, ticked off once reached ("" for one without). */
+  /** The HQ level a building waits for, ticked off once reached ("" for one without, or where nothing is locked). */
   function hqNeed(kind: BuildingKind): string {
     const n = HQ_LEVELS.needs[kind];
-    return !n ? "" : hqGate(w, PLAYER, n) ? `<span>HQ Lv ${n}</span> ` : `<span class="have">✓ HQ Lv ${n}</span> `;
+    return !n || !hqLocks(w) ? "" : hqGate(w, PLAYER, n) ? `<span>HQ Lv ${n}</span> ` : `<span class="have">✓ HQ Lv ${n}</span> `;
   }
 
   /** The card's upgrade line: the level we have, and what each one gives. */
@@ -689,10 +698,10 @@ export function createHud(api: HudApi): Hud {
   function showHqCard(): void {
     const s = upgradeButton(w, PLAYER, "hq", api.ctrl.view());
     const next = s.next === null ? "" : `
-      <table><tr><td>Lv ${s.next}</td><td colspan="3">Brings ${hqBrings(s.next, hqTough(w)).join(", ")}</td></tr>
+      <table><tr><td>Lv ${s.next}</td><td colspan="3">Brings ${hqBrings(s.next, w).join(", ")}</td></tr>
       <tr><td>Price</td><td colspan="3">${s.cost} scrap, ${HQ_LEVELS.secs[s.next - 2]} s${s.next >= UPGRADES.techLevel ? ", needs a Tech Lab" : ""}<br><small>No Harvesters are built meanwhile.</small></td></tr></table>`;
     cardEl.innerHTML = `
-      <div class="ch"><img src="${icon("hq")}" alt="" /><div><b>HQ · Lv ${s.level}</b><p>${s.next === null ? "As high as it goes." : "Level it up to unlock more."}</p></div>
+      <div class="ch"><img src="${icon("hq")}" alt="" /><div><b>HQ · Lv ${s.level}</b><p>${s.next === null ? "As high as it goes." : hqLocks(w) ? "Level it up to unlock more." : "Level it up for a tougher base."}</p></div>
       <button class="x" id="card-x">✕</button></div>${next}`;
     cardEl.hidden = false;
     layout.refresh(true);
@@ -1176,14 +1185,20 @@ export function createHud(api: HudApi): Hud {
     } else if (stage === 2 && armySize() >= 3 && secs > 30) {
       msg = "Long-press any build button to see what it counters. ⚔ Select army grabs everyone.";
       next = 3;
-    } else if (stage === 3 && secs > 150) {
+    } else if (stage >= 3 && secs > 150) {
       // (one already stands: nothing left to teach)
       if (mine("tech-lab")) return advance(99);
-      msg = hqGate(w, PLAYER, HQ_LEVELS.needs["tech-lab"]!)
-        ? "Tap your HQ, then ⬆ Upgrades: HQ Lv 2 unlocks the Tech Lab and tougher buildings."
-        : "Build a Tech Lab to unlock Mastodons, Lancers, Mortars, Hornets and Snipers.";
-      still = () => !mine("tech-lab");
-      next = 99;
+      // first the HQ's level that opens it, then the Lab
+      const locked = () => hqGate(w, PLAYER, HQ_LEVELS.needs["tech-lab"]!) !== null;
+      if (!locked()) {
+        msg = "Build a Tech Lab to unlock Mastodons, Lancers, Mortars, Hornets and Snipers.";
+        still = () => !mine("tech-lab");
+        next = 99;
+      } else if (stage === 3 && !researching(w, PLAYER, "hq")) {
+        msg = "Tap your HQ, then ⬆ Upgrades: HQ Lv 2 unlocks the Tech Lab and tougher buildings.";
+        still = () => locked() && !researching(w, PLAYER, "hq");
+        next = 4;
+      }
     }
     if (!msg) return;
     hints.offer({

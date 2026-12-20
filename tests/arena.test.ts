@@ -282,6 +282,15 @@ describe("orders", () => {
     expect(help).toMatch(/- HQ levels:[^\n]*Lv 2 \(400 scrap, 45 s\) unlocks the tech-lab[^\n]*Lv 3 \(900 scrap, 75 s/);
   });
 
+  it("the briefing says what the HQ's levels lock, and nothing of them where they lock nothing", () => {
+    const row = (text: string, k: string) => text.split("\n").find((l) => l.startsWith(`${k} | `))!;
+    const help = industry().briefing("blue");
+    expect(row(help, "tech-lab")).toContain("HQ Lv 2, fab-plant or airpad or assembly-bay");
+    expect(row(help, "gantry")).toContain("HQ Lv 3, fab-plant, airpad, tech-lab, assembly-bay");
+    const nomads = new Arena({ map: "riverlands", seed: 1, seats: { blue: parseSeat("agent"), red: parseSeat("agent") }, mutators: ["nomads"] }).briefing("blue");
+    expect(nomads).not.toMatch(/HQ Lv|HQ levels/);
+  });
+
   it("a Recycler: in the briefing, placed and upgraded like the rest, its scrap in the news", () => {
     const a = industry();
     a.w.factions.blue.scrap = 3000;
@@ -340,6 +349,9 @@ describe("a whole match with no model", () => {
     expect(r1.turns).toEqual(r2.turns);
     expect(r1.hashes).toEqual(r2.hashes);
     expect(r1.hashes.length).toBeGreaterThan(10);
+    // (its Tech Lab waits for the HQ it levelled up)
+    const built = r1.turns.flatMap(([, side, cmds]) => (side === "blue" ? cmds.flatMap((c) => (c.type === "build" ? [c.building] : [])) : []));
+    expect(built).toContain("tech-lab");
     expect(r1.income).toEqual({ red: 0.75 }); // the Easy AI's handicap, so the replay matches without it
     const res = replay(r1);
     expect(res.divergedAt).toBeNull();
@@ -555,8 +567,8 @@ describe("the showcase battles", () => {
 });
 
 describe("upgrading a record to newer sim code", () => {
-  const record = (): BattleRecord => {
-    const a = new Arena({ map: "proving-grounds", seed: 11, seats: { blue: parseSeat("scripted"), red: parseSeat("ai:rush:easy") }, maxTicks: 8 * 600 });
+  const record = (mins = 8): BattleRecord => {
+    const a = new Arena({ map: "proving-grounds", seed: 11, seats: { blue: parseSeat("scripted"), red: parseSeat("ai:rush:easy") }, maxTicks: mins * 600 });
     while (!a.over) {
       playScripted(a, "blue", DEFAULT_SCRIPT);
       a.advance();
@@ -580,7 +592,7 @@ describe("upgrading a record to newer sim code", () => {
   });
 
   it("plays on with the standing orders when no HQ has fallen by the old ending", () => {
-    const r = record();
+    const r = record(25); // (long enough for an HQ to fall)
     expect(r.end?.reason).toBe("hq");
     // an old ending a minute earlier than this sim gets there
     const early: BattleRecord = { ...r, end: { ...r.end!, tick: r.end!.tick - 600 } };

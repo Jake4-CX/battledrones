@@ -78,6 +78,48 @@ describe("the commander", () => {
     expect(cmds.some((c) => c.type === "produce" && c.unit !== "harvester")).toBe(true);
   });
 
+  it("stops waiting for the army in the end: one that keeps losing it still levels up and builds on", () => {
+    for (const [strategy, difficulty] of [["balanced", "normal"], ["rush", "easy"]] as const) {
+      const w = createMapWorld("riverlands", { seed: 4 });
+      const s = createAiState(strategy, difficulty, 3);
+      for (let t = 0; t < 12 * 60 * TICK_RATE && !w.winner; t++) {
+        step(w, tickAi(w, "red", s));
+        // never more than 1,000 of army: the newest go
+        const army = [...w.units.values()].filter((u) => u.faction === "red" && UNITS[u.kind].dps > 0);
+        for (let v = army.reduce((a, u) => a + UNITS[u.kind].cost, 0); v > 1000; ) {
+          const u = army.pop()!;
+          v -= UNITS[u.kind].cost;
+          w.units.delete(u.id);
+        }
+      }
+      expect(hqLevel(w, "red"), `${strategy} ${difficulty}`).toBeGreaterThan(1);
+      expect([...w.buildings.values()].some((b) => b.faction === "red" && b.kind === "tech-lab"), `${strategy} ${difficulty}`).toBe(true);
+    }
+  }, 60_000);
+
+  it("plays on when its HQ falls halfway to a level and a Goliath is all it has", () => {
+    const w = createMapWorld("riverlands", { seed: 4 });
+    const hq = hqOf(w, "red")!;
+    w.factions.red.scrap = 3000;
+    spawnUnit(w, "goliath", "red", hq.tx - 6, hq.ty + 6);
+    step(w, [{ type: "research", faction: "red", buildingId: hq.id, track: "hq" }]);
+    expect(hq.research?.track).toBe("hq");
+    const s = createAiState("balanced", "normal", 3);
+    for (let t = 0; t < 20 * TICK_RATE; t++) step(w, tickAi(w, "red", s));
+    expect(hq.research?.track).toBe("hq");
+    hq.hp = -1000; // (more than its Menders put back)
+    let placed = 0;
+    for (let t = 0; t < 180 * TICK_RATE; t++) {
+      const cmds = tickAi(w, "red", s);
+      placed += cmds.filter((c) => c.type === "build" || c.type === "produce").length;
+      step(w, cmds);
+    }
+    expect(hqOf(w, "red")).toBeFalsy();
+    expect(w.winner).not.toBe("blue"); // (it may well win with the Goliath)
+    expect(hqLevel(w, "red")).toBe(1); // (the research went with it)
+    expect(placed).toBeGreaterThan(0);
+  }, 30_000);
+
   it("isn't stuck when it can't: raided, it goes on down its order", () => {
     const { built, levels } = pass(["fab-plant", "turret"], 1500, (w) => {
       const hq = hqOf(w, "red")!;
@@ -88,7 +130,7 @@ describe("the commander", () => {
     expect(built.length).toBe(1);
   });
 
-  it("gets every personality to Lv 2 and a Tech Lab, every order a good one", () => {
+  it("gets every personality to Lv 2, every order a good one", () => {
     const names = Object.keys(STRATEGIES) as StrategyName[];
     for (let i = 0; i < names.length; i += 2) {
       const w = createMapWorld("riverlands", { seed: 7 + i });

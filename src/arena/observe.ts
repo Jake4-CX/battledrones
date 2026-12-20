@@ -26,7 +26,7 @@ import type { BuildingKind, Faction, Track, Unit, UnitKind, World } from "../sim
 import { Terrain } from "../sim/types";
 import { hqOf, siteProgress, sitesOf } from "../sim/world";
 import { clock, enemyOf, frameOf, type Frame } from "./frame";
-import { TRACKS, carryOf, hqGate, hqLevel, hqTough, levelOf, researchShare, researchTicks, shownLevel } from "../sim/upgrades";
+import { TRACKS, carryOf, hqLocks, hqTough, levelOf, researchShare, researchTicks, shownLevel } from "../sim/upgrades";
 
 export interface OwnUnit {
   id: number;
@@ -527,12 +527,15 @@ export function unitTable(): string {
   return [head, ...rows].join("\n");
 }
 
-export function buildingTable(): string {
+/** `hqLocked`: HQ levels lock things in this match (HQ-LEVELS.md). */
+export function buildingTable(hqLocked = true): string {
   const head = "building | cost | hp | size | build time (s) | needs | weapon | notes";
   const rows = (Object.keys(BUILDINGS) as BuildingKind[]).map((k) => {
     const b = BUILDINGS[k];
+    const level = hqLocked && HQ_LEVELS.needs[k];
+    const needs = [level ? `HQ Lv ${level}` : "", b.requires?.join(" or ") ?? "", b.requiresAll?.join(", ") ?? ""].filter(Boolean).join(", ");
     const weapon = b.dps ? `${b.dps} dps vs ${b.targets}, range ${b.range}` : "-";
-    return [k, b.cost || "-", b.hp, `${b.size}x${b.size}`, b.buildTime || "-", b.requires?.join(" or ") ?? "-", weapon, `${yes(b.dropOff) ? "harvesters unload here; " : ""}${b.role}`].join(" | ");
+    return [k, b.cost || "-", b.hp, `${b.size}x${b.size}`, b.buildTime || "-", needs || "-", weapon, `${yes(b.dropOff) ? "harvesters unload here; " : ""}${b.role}`].join(" | ");
   });
   return [head, ...rows].join("\n");
 }
@@ -588,7 +591,7 @@ export function briefing(w: World, side: Faction, opts: BriefingOptions): string
     `- Recycler (${BUILDINGS.recycler.cost}, needs a Tech Lab): makes ${RECYCLER.perMinute} scrap a minute for ever, no field or harvesters needed; ${RECYCLER.max} at most. Research "recycler" at one for +${RECYCLER.perLevel * 100}% a level (${RECYCLER.cost.join("/")}). It has only ${BUILDINGS.recycler.hp} HP, and whoever destroys one is paid ${RECYCLER.bounty * BUILDINGS.recycler.cost} scrap at once.`,
     `- Production: each building queues up to ${ECONOMY.maxQueue} units, paid when queued; new units roll out next to it, then go to its rally point if it has one (attack-moving there).`,
     `- Research: every unit kind (not the Goliath) and the turret, sam-site and radar can be upgraded to Lv 3, for all you have and will build, on top of veteran ranks. Each level: armed units, turrets and SAM sites deal ${UPGRADES.dmg * 100}% more damage; everything upgraded is ${UPGRADES.tough * 100}% tougher (damage taken is divided by 1 + ${UPGRADES.tough} x level). Harvesters also carry ${UPGRADES.carry * 100}% more and mine ${UPGRADES.mine * 100}% faster, Menders repair ${UPGRADES.repair * 100}% faster, Condors fly ${UPGRADES.condorSpeed * 100}% faster, Scouts see ${UPGRADES.scoutSight} tile farther, Radars ${UPGRADES.radarSight}. A unit is researched where it is trained, turret/sam-site/radar at the Tech Lab; Lv 3 needs a Tech Lab. Level n costs the unit's price x (n + ${UPGRADES.costBase}) (radar ${UPGRADES.radarCost.join("/")}) and takes ${[1, 2, 3].map((n) => researchTicks("stinger", n) / TICK_RATE).join("/")} s; the building's training queue waits meanwhile. Cancelling refunds it all; losing the building loses it.`,
-    hqGate(w, side, 3) !== null || hqLevel(w, side) > 1
+    hqLocks(w)
       ? `- HQ levels: your HQ starts at Lv 1 and is researched at itself ({"research": "hq"}). Lv 2 (${HQ_LEVELS.cost[0]} scrap, ${HQ_LEVELS.secs[0]} s) unlocks the tech-lab and Lv 2 upgrades; Lv 3 (${HQ_LEVELS.cost[1]} scrap, ${HQ_LEVELS.secs[1]} s, needs a Tech Lab) the gantry and Lv 3 upgrades. Each also lets one more construction site go up at a time and makes all your buildings ${hqTough(w) * 100}% tougher. The HQ trains no harvesters meanwhile.`
       : "",
     `- Combat: units auto-fire at enemies in range. Damage depends on damage type vs armor (table below); infantry in woods take ${INFANTRY.woodsCover * 100}% damage. Units gain veterancy ranks (★1-★3, +${15}% damage each) from kills. Destroyed combat units leave wrecks worth 30% of their cost for the first ground unit (either side) that drives over them.`,
@@ -647,7 +650,7 @@ export function briefing(w: World, side: Faction, opts: BriefingOptions): string
     }),
     ``,
     `BUILDINGS`,
-    buildingTable(),
+    buildingTable(hqLocks(w)),
     ``,
     damageTable(),
     ``,
