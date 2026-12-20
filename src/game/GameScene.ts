@@ -203,6 +203,8 @@ export class GameScene {
   private border!: BorderView;
   private objPill: ObjectivePill | null = null;
   private gest!: GestureRecognizer;
+  /** The last key the HUD took (Hud.hotkey): its repeats are its too. */
+  private hudKey = "";
   private boxRect: { x0: number; y0: number; x1: number; y1: number } | null = null;
   /** This frame's order waypoints (one per shared target), reused: no per-frame garbage. */
   private waypoints: { key: number; x: number; y: number; col: number }[] = [];
@@ -1409,8 +1411,9 @@ export class GameScene {
       g.fillStyle(mk.col, 0.9).fillCircle(mk.x, mk.y, 2.5 * px);
     }
 
-    const sb = this.ctrl.selectedBuilding !== null ? w.buildings.get(this.ctrl.selectedBuilding) : null;
-    if (sb) {
+    for (const id of this.ctrl.selectedBuildings) {
+      const sb = w.buildings.get(id);
+      if (!sb) continue;
       const size = BUILDINGS[sb.kind].size;
       g.lineStyle(2.5, 0x7ef29b, 1).strokeRect(sb.tx + 0.03, sb.ty + 0.03, size - 0.06, size - 0.06);
       const st = BUILDINGS[sb.kind];
@@ -1474,7 +1477,7 @@ export class GameScene {
       const bw = Math.min(150, Math.max(36, (size * 0.8) / rig.worldPerPx(p.x, p.y)));
       // (none on an enemy building we only remember: its health is out of sight)
       const ratio = this.entities.shownHp(b.id);
-      if (ratio !== null && (ratio < 1 || this.ctrl.selectedBuilding === b.id)) {
+      if (ratio !== null && (ratio < 1 || this.ctrl.selectedBuildings.has(b.id))) {
         const s = rig.project(p.x, p.y, p.top + 0.1);
         if (!s.behind) this.juice.healthBar(ctx, b.id, s.x - bw / 2, s.y - 11, bw, ratio, b.faction === PLAYER, 5);
       }
@@ -1627,16 +1630,27 @@ export class GameScene {
     const rig = this.stage.rig;
     /** Shift was held on the click that fires a tap (it adds or removes a unit), or ends a box (it adds the box). */
     let shift = false;
+    /** The last tap went to a ghost or an armed calldown: a second one on its heels isn't a double-tap on what's there. */
+    let taken = false;
     this.gest = new GestureRecognizer({
       onTap: (sx, sy, type) => {
+        taken = true;
         if (this.place.tap(sx, sy, type, shift)) return; // placing: move the ghost / build (Shift: and another)
         const p = this.worldAt(sx, sy);
         if (this.powerUi?.tapWorld(p.x, p.y)) return; // an armed calldown fires here
+        taken = false;
         this.ctrl.tapWorld(p.x, p.y, this.pick(sx, sy), shift);
       },
       onDoubleTap: (sx, sy) => {
         if (this.place.tap(sx, sy)) return; // 2nd tap lands on the ghost it just moved: build
+        const q = this.worldAt(sx, sy);
+        if (this.powerUi?.tapWorld(q.x, q.y) || taken) return; // (a calldown still armed takes this one too)
         const hit = this.pick(sx, sy);
+        if (hit.kind === "ownBuilding") {
+          // (quick Shift+clicks each toggle one, as with units; else the first tap selected it: now all of its kind on screen)
+          if (shift) return this.ctrl.tapWorld(q.x, q.y, hit, true);
+          return this.ctrl.selectAlike(hit.id, (x, y) => rig.onScreen(x, y));
+        }
         if (hit.kind !== "ownUnit") return;
         if (shift) return this.ctrl.toggleUnit(hit.id); // quick Shift+clicks each toggle a unit
         const kind = this.world.units.get(hit.id)?.kind;
@@ -1824,7 +1838,18 @@ export class GameScene {
         this.ctrl.clearSelection();
         return;
       }
-      if (this.finale || e.repeat) return; // (the cinematic: no zoom, squads or jumps)
+      if (this.finale) return; // (the cinematic: no zoom, squads or jumps)
+      if (e.repeat) {
+        if (e.code === this.hudKey) e.preventDefault(); // (Tab held down doesn't wander off through the page)
+        return;
+      }
+      this.hudKey = "";
+      // the open menu's keys, Tab, N and H (MULTI-SELECT.md)
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && this.hud.hotkey(e.code, e.shiftKey)) {
+        this.hudKey = e.code;
+        e.preventDefault();
+        return;
+      }
       if (e.key === "+" || e.key === "=") this.zoomBy(1.3);
       else if (e.key === "-" || e.key === "_") this.zoomBy(1 / 1.3);
       else if ((e.key === "p" || e.key === " ") && !this.holdStart) {
@@ -1833,7 +1858,10 @@ export class GameScene {
       } else if (e.key === "q") this.ctrl.selectArmy();
       else if (e.key === "u") this.ctrl.unloadSelected();
       else if (e.key === "g") this.ctrl.toggleAnchor(); // selected Goliaths anchor, or pack up
-      else if (e.key === "Delete") this.ctrl.sellSelected();
+      else if (e.key === "Delete") {
+        if (this.ctrl.selectedBuildings.size > 1) this.powerUi?.cancel(); // (an armed calldown's chips hide the question)
+        this.ctrl.sellSelected();
+      }
       else if (e.key === "." && !this.interactive) this.aware.cycleSpeed(); // (a duel runs at one speed)
       else if (e.key === "j") this.aware.jump();
       else if (e.key === "c") this.toggleCine();

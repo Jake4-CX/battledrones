@@ -14,7 +14,8 @@ import { hasBuilding, siteProgress, siteStatus, sitesOf } from "../sim/world";
 import { sfx } from "../game/audio";
 import { mapThumbUrl } from "../game/assets";
 import type { BuildView, Controller } from "../game/controller";
-import { PLAYER, isArmyUnit, isProducer, isRooted, pickProducer } from "../game/controller";
+import { PLAYER, isArmyUnit, isProducer, isRooted, pickProducer, pickResearcher } from "../game/controller";
+import { keyLabel, menuSlot, nextFactory, nextPage } from "./hotkeys";
 import { onAnnounce, type Announcement } from "../game/announce";
 import { radioCue } from "../game/announcer";
 import { mountAudioToggles } from "./audio-panel";
@@ -22,7 +23,7 @@ import { createSurvivalHud } from "./survival";
 import { NAMED_RANK, heroLine, killsLabel, stars } from "../game/heroes";
 import { addReportSection, showReport } from "./report";
 import { markBanned, pauseRulesHtml } from "./career";
-import { ALL_UNITS, BUILDABLE, menuFor, queueStrip, type Menu, type PageId, type StripItem } from "./menus";
+import { ALL_UNITS, BUILDABLE, cancelAt, groupWork, keepsTab, menuFor, queueStrip, type Menu, type PageId, type StripItem } from "./menus";
 import { rematchToken } from "../game/mode";
 import { createOpsHud } from "./ops";
 import { mountHudLayout } from "./layout";
@@ -136,6 +137,8 @@ export interface Hud {
   /** A free-for-all player knocked out: the build dock and the ⚡ panel go, as a spectator sees the battle. */
   watchOnly(): void;
   togglePause(): void;
+  /** A key pressed (KeyboardEvent.code): the open menu's button or tab, or the way to a building (MULTI-SELECT.md). False: not one of ours now. */
+  hotkey(code: string, shift: boolean): boolean;
   destroy(): void;
 }
 
@@ -476,6 +479,8 @@ export function createHud(api: HudApi): Hud {
   let menu: Menu | null = null;
   let page: PageId = "build";
   const buttons = new Map<string, HTMLButtonElement>();
+  /** What each button does: its tap, or its key. */
+  const taps = new Map<string, () => void>();
   /** Cached child elements of each build button (no per-frame DOM queries), and the price its label shows. */
   const parts = new Map<string, { prog: HTMLElement; lock: HTMLElement; badge: HTMLElement; cost: HTMLElement; price: number }>();
 
@@ -483,12 +488,17 @@ export function createHud(api: HudApi): Hud {
   const pageKeys = () => menu?.pages.find((p) => p.id === page)?.keys ?? [];
   /** Follow the selection: its menu, on its first page when it is someone else's. Redrawn only when it changes. */
   let menuKey = "";
+  /** The buildings the menu was last opened on: adding to them, or taking one out, keeps its page. */
+  let menuOn: ReadonlySet<number> = new Set();
   function syncMenu(): void {
     const ctrl = api.ctrl;
     const next = ctrl.spectator ? null : menuFor(w, PLAYER, { building: ctrl.selectedBuilding, units: ctrl.selectedUnits });
     const key = next ? `${next.id}|${next.pages.map((p) => `${p.id}:${p.keys.join(",")}`).join("|")}` : "";
+    const now = ctrl.selectedBuildings;
+    const same = !!next && keepsTab(menu, next, menuOn, now);
+    menuOn = now;
     if (key === menuKey) return;
-    if (next && (next.id !== menu?.id || !next.pages.some((p) => p.id === page))) page = next.pages[0]!.id;
+    if (next && (!same || !next.pages.some((p) => p.id === page))) page = next.pages[0]!.id;
     menuKey = key;
     menu = next;
     renderGrid();
@@ -504,7 +514,8 @@ export function createHud(api: HudApi): Hud {
       <span class="cost">${cost}</span>
       <span class="badge" hidden></span>
       <span class="prog" hidden></span>
-      <span class="lock" hidden>🔒</span>`;
+      <span class="lock" hidden>🔒</span>
+      <kbd class="hk"></kbd>`;
     // long-press (touch) or right-click (mouse) opens the info card
     let timer = 0;
     let longFired = false;
@@ -532,6 +543,7 @@ export function createHud(api: HudApi): Hud {
       onTap();
     });
     buttons.set(key, b);
+    taps.set(key, onTap);
     parts.set(key, {
       prog: b.querySelector<HTMLElement>(".prog")!,
       lock: b.querySelector<HTMLElement>(".lock")!,
@@ -567,8 +579,9 @@ export function createHud(api: HudApi): Hud {
         radioCue("no-scrap");
         return toast("Not enough scrap");
       }
-      // (infantry: a selected anchored Goliath first, else the shortest queue, Bays and Goliaths alike)
-      const at = pickProducer(w, kind, api.ctrl.selectedUnits, view);
+      // (infantry: a selected anchored Goliath first, else the shortest queue, Bays and Goliaths alike;
+      // several buildings selected: the shortest of theirs)
+      const at = pickProducer(w, kind, api.ctrl.selectedUnits, view, api.ctrl.selectedBuildings);
       if (!at) return toast(kind === "goliath" ? "Gantry busy" : "Production queue full");
       api.ctrl.enqueue({ type: "produce", faction: PLAYER, buildingId: at.id, unit: kind });
       sfx.play("click");
@@ -585,7 +598,7 @@ export function createHud(api: HudApi): Hud {
         radioCue("no-scrap");
         return toast("Not enough scrap");
       }
-      const at = pickResearchSite(w, PLAYER, track, api.ctrl.selectedBuilding, (id) => view.busy(id))!;
+      const at = pickResearcher(w, track, api.ctrl.selectedBuildings, view)!;
       api.ctrl.enqueue({ type: "research", faction: PLAYER, buildingId: at.id, track });
       toast(track === "hq" ? `Taking the HQ to Lv ${s.next}` : `Researching ${trackName(track)} Lv ${s.next} at the ${BUILDINGS[at.kind].name}`);
       sfx.play("click");
@@ -599,7 +612,11 @@ export function createHud(api: HudApi): Hud {
     gridEl.innerHTML = "";
     tabsEl.innerHTML = "";
     const keys = pageKeys();
-    for (const k of keys) gridEl.appendChild(buttons.get(k)!);
+    keys.forEach((k, i) => {
+      const b = buttons.get(k)!;
+      b.querySelector(".hk")!.textContent = keyLabel(i);
+      gridEl.appendChild(b);
+    });
     // (portrait: more than a row of thumb-sized buttons takes two)
     gridEl.classList.toggle("two", keys.length > 7);
     for (const p of menu?.pages ?? []) {
@@ -609,16 +626,56 @@ export function createHud(api: HudApi): Hud {
       t.innerHTML = `<span class="ti">${PAGES[p.id].icon}</span><span class="tl2">${PAGES[p.id].label}</span><span class="tbadge" hidden></span>`;
       t.addEventListener("click", () => {
         sfx.play("click", 0.5);
-        if (page === p.id) return;
-        page = p.id;
-        api.ctrl.placing = null;
-        renderGrid();
+        openPage(p.id);
       });
       tabsEl.appendChild(t);
     }
     cardEl.hidden = true;
   }
+  function openPage(id: PageId): void {
+    if (page === id) return;
+    page = id;
+    api.ctrl.placing = null;
+    renderGrid();
+  }
   renderGrid();
+
+  /** Hud.hotkey. */
+  function hotkey(code: string, shift: boolean): boolean {
+    const ctrl = api.ctrl;
+    if (ctrl.spectator || over || !endEl.hidden || w.winner || api.busy?.()) return false;
+    syncMenu(); // (a click this very frame may have changed the selection)
+    const slot = menuSlot(code);
+    if (menu && slot >= 0) {
+      // (paused, or past the last button: still the menu's key, so Q never grabs the army out of it)
+      const key = ctrl.paused ? undefined : pageKeys()[slot];
+      if (key) {
+        const b = buttons.get(key)!;
+        b.classList.add("hit");
+        window.setTimeout(() => b.classList.remove("hit"), 110);
+        taps.get(key)!();
+      }
+      return true;
+    }
+    if (ctrl.paused) return false; // (the pause menu: Tab walks its buttons)
+    if (code === "Tab" && menu) {
+      if (menu.pages.length > 1) sfx.play("click", 0.5);
+      openPage(nextPage(menu.pages, page, shift));
+      return true;
+    }
+    const none = ctrl.selectedUnits.size === 0 && ctrl.selectedBuilding === null;
+    if (code === "KeyN" || (code === "Tab" && none)) {
+      const id = nextFactory(w, PLAYER, ctrl.selectedBuilding, shift, ctrl.view().closed);
+      if (id !== null) openAt(id, true);
+      return id !== null || code === "KeyN";
+    }
+    if (code === "KeyH") {
+      const base = queueStrip(w, PLAYER, ctrl.view()).find((i) => i.key === "at:hq" || i.key === "at:goliath");
+      if (base) openAt(base.ids[0]!, true);
+      return true;
+    }
+    return false;
+  }
 
   // ------------------------------------------------------------ info card ---
   function showCard(kind: UnitKind | BuildingKind): void {
@@ -733,22 +790,23 @@ export function createHud(api: HudApi): Hud {
     const was = openId();
     const i = was === null ? -1 : ids.indexOf(was);
     const id = ids[(i + 1) % ids.length]!;
+    openAt(id, i >= 0);
+    // (a unit in training opens the Units page: the HQ's Harvesters aren't on its first)
+    if (item.type === "train" && w.buildings.has(id) && menu?.pages.some((p) => p.id === "train")) openPage("train");
+  }
+  /** Select building (or Goliath) `id` and open its menu; `fly`: take the camera there. */
+  function openAt(id: number, fly: boolean): void {
     sfx.play("click", 0.5);
     api.ctrl.placing = null;
     const b = w.buildings.get(id);
     const u = w.units.get(id);
     if (b) {
       api.ctrl.selectBuilding(id);
-      // (a unit in training opens the Units page: the HQ's Harvesters aren't on its first)
       syncMenu();
-      if (item.type === "train" && page !== "train" && menu?.pages.some((p) => p.id === "train")) {
-        page = "train";
-        renderGrid();
-      }
-      if (i >= 0) api.centerCamera(b.tx + BUILDINGS[b.kind].size / 2, b.ty + BUILDINGS[b.kind].size / 2);
+      if (fly) api.centerCamera(b.tx + BUILDINGS[b.kind].size / 2, b.ty + BUILDINGS[b.kind].size / 2);
     } else if (u) {
       api.ctrl.selectUnits([id]);
-      if (i >= 0) api.centerCamera(u.x, u.y);
+      if (fly) api.centerCamera(u.x, u.y);
     }
   }
   const STRIP_SAYS = { at: "", train: "Training", research: "Researching", site: "Building" } as const;
@@ -758,7 +816,8 @@ export function createHud(api: HudApi): Hud {
     stripEl.hidden = items.length === 0;
     const advice = api.advice?.();
     const marked = new Set<string>();
-    const open = openId();
+    const open = new Set(api.ctrl.selectedBuildings);
+    if (open.size === 0 && openId() !== null) open.add(openId()!);
     for (const item of items) {
       let s = stripEls.get(item.key);
       if (!s) {
@@ -781,7 +840,7 @@ export function createHud(api: HudApi): Hud {
       if (s.count.textContent !== n) s.count.textContent = n;
       const width = `${Math.round((item.share ?? 0) * 100)}%`;
       if (s.bar.style.width !== width) s.bar.style.width = width;
-      s.el.classList.toggle("open", open !== null && item.ids.includes(open) && (item.type === "at" || item.type === "site"));
+      s.el.classList.toggle("open", item.ids.some((id) => open.has(id)) && (item.type === "at" || item.type === "site"));
       // the advisor's marks go on a building kind's first item
       const first = item.home !== "goliath" && !marked.has(item.home);
       marked.add(item.home);
@@ -891,7 +950,7 @@ export function createHud(api: HudApi): Hud {
   let selModeEl: HTMLElement | null = null;
   /** A research's progress bar (a CSS width). */
   let selResEl: HTMLElement | null = null;
-  type Live = { hp: string; head: string; mode?: string; research?: string };
+  type Live = { hp: string; head: string; /** (several buildings: one per kind they train) */ heads?: string[]; mode?: string; research?: string };
 
   /** " · Lv 2" after the name of what `f` has upgraded, else nothing. */
   const lvTag = (f: Faction, kind: UnitKind | BuildingKind) => {
@@ -947,12 +1006,42 @@ export function createHud(api: HudApi): Hud {
     return { key, html, live };
   }
 
+  /**
+   * Several buildings of a kind (MULTI-SELECT.md): how many, what they train
+   * between them (a tap cancels one, from the longest queue) and the research
+   * furthest along. Rebuilt only when that changes, as the others are.
+   */
+  function groupPanel(ids: number[]): { key: string; html: string; live: Live } {
+    const b = w.buildings.get(ids[0]!)!;
+    const g = groupWork(w, ids);
+    const tag = lvTag(b.faction, b.kind);
+    const top = g.research[0];
+    const paused = top ? researchPaused(w, w.buildings.get(top.id)!) : null;
+    const more = g.research.length > 1 ? ` · ${g.research.length - 1} more` : "";
+    const hp = ids.reduce((s, id) => s + (w.buildings.get(id)?.hp ?? 0), 0);
+    const live: Live = { hp: `${Math.ceil(hp)} / ${BUILDINGS[b.kind].hp * ids.length}`, head: "0%", heads: g.queue.map((q) => `${Math.round(q.share * 100)}%`), research: top && `${Math.round(researchShare(top.r) * 100)}%` };
+    const key = `m${ids.join(",")}:${tag}:${g.queue.map((q) => q.kind + q.n).join(",")}:${top ? `${top.id}${top.r.track}${top.r.level}` : ""}:${paused}:${more}`;
+    const research = top
+      ? `<div class="resrow"><img src="${icon(top.r.track, b.faction)}" alt=""/><div><span class="hint">${trackName(top.r.track)} Lv ${shownLevel(top.r.track, top.r.level)}${more}${paused ? ` <span class="stall">${paused}</span>` : ""}</span>
+        <span class="sitebar"><span class="rbar" style="width:${live.research}"></span></span></div><button class="rx" data-b="${top.id}" title="Cancel (full refund)">✕</button></div>`
+      : "";
+    const queue = g.queue.length
+      ? `<div class="queue">${g.queue
+          .map((q) => `<button class="qi" data-kind="${q.kind}" title="Cancel one"><img src="${icon(q.kind, b.faction)}" alt=""/><span class="qp" style="height:0%"></span><b class="qx">${q.n}</b></button>`)
+          .join("")}</div>`
+      : "";
+    const html = `<img class="pi" src="${icon(b.kind, b.faction)}" alt=""/><div class="pt"><b>${BUILDINGS[b.kind].name} ×${ids.length}${tag}</b>
+      <span class="hp">${live.hp}</span>${research || queue ? `<div class="work many">${research}${queue}</div>` : `<span class="hint">${isProducer(b.kind) ? "One rally point and one menu for all" : "One menu for all"}</span>`}</div>`;
+    return { key, html, live };
+  }
+
   function renderSelection(): void {
     const ctrl = api.ctrl;
     let html = "";
     let key = "";
     let live: Live | null = null;
-    if (ctrl.selectedBuilding !== null) {
+    if (ctrl.selectedBuildings.size > 1) ({ key, html, live } = groupPanel([...ctrl.selectedBuildings]));
+    else if (ctrl.selectedBuilding !== null) {
       const b = w.buildings.get(ctrl.selectedBuilding);
       if (b) {
         const st = BUILDINGS[b.kind];
@@ -1052,25 +1141,30 @@ export function createHud(api: HudApi): Hud {
       selHeadEl = live ? selEl.querySelector<HTMLElement>(".qi .qp") : null;
       selModeEl = live?.mode !== undefined ? selEl.querySelector<HTMLElement>(".gmode") : null;
       selResEl = selEl.querySelector<HTMLElement>(".rbar");
-      selEl.querySelector(".rx")?.addEventListener("click", () => {
-        if (ctrl.selectedBuilding === null) return;
-        ctrl.enqueue({ type: "cancelResearch", faction: PLAYER, buildingId: ctrl.selectedBuilding });
+      const rx = selEl.querySelector<HTMLElement>(".rx");
+      rx?.addEventListener("click", () => {
+        // (several selected: the button names whose research it is)
+        const at = rx.dataset.b ? Number(rx.dataset.b) : ctrl.selectedBuilding;
+        if (at === null) return;
+        ctrl.enqueue({ type: "cancelResearch", faction: PLAYER, buildingId: at });
         sfx.play("sell", 0.5);
       });
       // (each button names its producer: a building, or an anchored Goliath)
       selEl.querySelectorAll<HTMLButtonElement>(".qi").forEach((el) =>
         el.addEventListener("click", () => {
           if (ctrl.spectator) return;
-          ctrl.enqueue({
-            type: "cancelProduce", faction: PLAYER, buildingId: Number(el.dataset.p), unit: el.dataset.kind as UnitKind
-          });
+          const unit = el.dataset.kind as UnitKind;
+          const at = el.dataset.p ? Number(el.dataset.p) : cancelAt(w, ctrl.selectedBuildings, unit, ctrl.view());
+          if (at === null) return;
+          ctrl.enqueue({ type: "cancelProduce", faction: PLAYER, buildingId: at, unit });
           sfx.play("sell", 0.5);
         })
       );
     }
     if (live) {
       if (selHpEl && selHpEl.textContent !== live.hp) selHpEl.textContent = live.hp;
-      if (selHeadEl && selHeadEl.style.height !== live.head) selHeadEl.style.height = live.head;
+      if (live.heads) selEl.querySelectorAll<HTMLElement>(".qi .qp").forEach((el, i) => (el.style.height = live!.heads![i] ?? "0%"));
+      else if (selHeadEl && selHeadEl.style.height !== live.head) selHeadEl.style.height = live.head;
       if (selResEl && live.research !== undefined && selResEl.style.width !== live.research) selResEl.style.width = live.research;
       if (selModeEl && live.mode !== undefined && selModeEl.textContent !== live.mode) selModeEl.textContent = live.mode;
     }
@@ -1491,6 +1585,7 @@ export function createHud(api: HudApi): Hud {
       chips.push({ id: "clear", label: "✕", on: () => ctrl.clearSelection() });
     } else if (ctrl.selectedBuilding !== null && !ctrl.spectator) {
       const b = w.buildings.get(ctrl.selectedBuilding);
+      const n = ctrl.selectedBuildings.size;
       if (b?.site && b.faction === PLAYER) {
         // a construction site is called off, not sold: in full before work starts, half after (economy.ts cancelSite)
         const cost = BUILDINGS[b.kind].cost;
@@ -1505,10 +1600,13 @@ export function createHud(api: HudApi): Hud {
       } else if (b && b.faction === PLAYER && ctrl.rallying) {
         chips.push({ id: "rally", label: "⚑ Tap the map", cls: "info", active: true, on: () => (ctrl.rallying = false) });
       } else if (b && b.kind !== "hq") {
-        chips.push({ id: "sell", label: `$ Sell +${sellValue(b)}`, cls: "warn", on: () => ctrl.sellSelected() });
+        // (several: a first tap asks, so they aren't lost to one slip)
+        const worth = [...ctrl.selectedBuildings].reduce((s, id) => s + (w.buildings.has(id) ? sellValue(w.buildings.get(id)!) : 0), 0);
+        const label = n === 1 ? `$ Sell +${worth}` : ctrl.sellAsked ? `Sell all ${n}?` : `$ Sell ${n} +${worth}`;
+        chips.push({ id: "sell", label, cls: n > 1 && ctrl.sellAsked ? "warn ask" : "warn", on: () => ctrl.sellSelected() });
       }
       if (b && !b.site && b.faction === PLAYER && !ctrl.rallying && isProducer(b.kind))
-        chips.push({ id: "rally", label: narrow ? "⚑" : "⚑ Rally", on: () => (ctrl.rallying = true) });
+        chips.push({ id: "rally", label: narrow || (n > 1 && window.innerWidth < 740) ? "⚑" : n > 1 ? `⚑ Rally all ${n}` : "⚑ Rally", on: () => (ctrl.rallying = true) });
       chips.push({ id: "clear", label: "✕", on: () => ctrl.clearSelection() });
     } else if (!ctrl.spectator) {
       // (anchored Goliaths stay put: they're neither the army ⚔ grabs nor idle)
@@ -1858,6 +1956,7 @@ export function createHud(api: HudApi): Hud {
       toast(msg, undefined, tone ?? "", tone === "bad" ? 2200 : 4200);
     },
     togglePause,
+    hotkey,
     destroy() {
       offAnnounce();
       offMute();
@@ -1888,7 +1987,7 @@ export const HELP_HTML = `
   <h3>Ops</h3><p>A short campaign of handcrafted missions with a twist — hold a bridge, deliver scrap under air raids, decapitate a base with a strike group, fight with no income. Each has a goal pill under the clock (tap it for the objectives) and three stars: complete it, plus two harder conditions. The first three are open; every op you complete opens the next.</p>
   <h3>Career, Daily Op and mutators</h3><p>Wins, Last Stand waves and medals earn XP toward ten ranks; each map and difficulty has three stars (win, win under 8:00 — 12:00 on the Archipelago — and win without losing a building). The <b>Daily Op</b> is one seeded match a day, the same for everyone, and keeps a win streak. <b>Mutators</b> twist a skirmish's rules for both sides (no stars). Under a <b>Ceasefire</b> nothing does damage and nobody crosses the amber line until the countdown by the clock runs out: an attack order given meanwhile waits at the line. Tap your rank on the menu for medals and records.</p>
   <h3>Economy</h3><p>Harvesters mine scrap piles and glowing crystals (worth more) and haul them to your HQ, a Depot or an anchored Goliath. More harvesters, more scrap. Destroyed units leave glinting <b>wrecks</b> worth 30% of their cost (a Last Stand wave's only 5%) for a minute: roll any ground unit over one to salvage it.</p>
-  <h3>Menus and the queue</h3><p>Tap a building to open what it offers: the <b>HQ</b> puts up buildings, with Harvesters on its <b>Units</b> tab, the <b>Fab Plant</b> trains vehicles, the <b>Assembly Bay</b> infantry, the <b>Airpad</b> aircraft, and each has an <b>⬆ Upgrades</b> tab for its own. A <b>Turret</b>, <b>SAM Site</b> or <b>Radar</b> opens its upgrade too. Training goes to whichever building of that kind has the shortest queue. Tapping a building opens it whatever you have selected (right-click, or <b>➜ Move only</b>, sends troops to it instead). Tap the map or <b>✕</b> to close it. The row at the <b>top left</b> shows everything being trained, researched and built, your HQ and any free factory (flashing when it has stood idle): tap an item to open its building from anywhere, again to fly there. <b>⚑ Rally</b> then a tap on the map (or a right-click) says where a factory's new units go.</p>
+  <h3>Menus and the queue</h3><p>Tap a building to open what it offers: the <b>HQ</b> puts up buildings, with Harvesters on its <b>Units</b> tab, the <b>Fab Plant</b> trains vehicles, the <b>Assembly Bay</b> infantry, the <b>Airpad</b> aircraft, and each has an <b>⬆ Upgrades</b> tab for its own. A <b>Turret</b>, <b>SAM Site</b> or <b>Radar</b> opens its upgrade too. Training goes to whichever building of that kind has the shortest queue. <b>Double-tap</b> a building to select every one of its kind on screen (with a mouse, Shift+click adds or removes one): they share one rally point and one menu, and what you train goes to the shortest queue among them. Tapping a building opens it whatever you have selected (right-click, or <b>➜ Move only</b>, sends troops to it instead). Tap the map or <b>✕</b> to close it. The row at the <b>top left</b> shows everything being trained, researched and built, your HQ and any free factory (flashing when it has stood idle): tap an item to open its building from anywhere, again to fly there. <b>⚑ Rally</b> then a tap on the map (or a right-click) says where a factory's new units go.</p>
   <h3>Building</h3><p>Tap your <b>HQ</b> and tap a structure: a ghost appears on a free spot near your base. Tap the map (or drag the ghost) to move it, then tap the ghost or <b>✓ Place</b>. With a mouse, just click the spot (Shift+click to place another). You pay at once, and it goes up where you put it: a blueprint while it waits its turn, then scaffolding as it's built, one at a time in the order you placed them (more with a higher HQ). A building going up can be attacked and does nothing until it's finished; select it to <b>✕ Cancel</b> (full refund before work starts, half after). Build buttons marked ⚔ counter enemies you've seen, and so does a ⚔ in the queue at the top: that building has the answer.</p>
   <h3>Recycler</h3><p>Fields run dry; a <b>Recycler</b> doesn't. With a Tech Lab (HQ Lv 2), build it from the HQ (${RECYCLER.max} at most) and it makes ${RECYCLER.perMinute} scrap a minute for ever, with no Harvesters. Select it to upgrade them all (${Math.round(RECYCLER.perLevel * 100)}% more a level). It is lightly built, and wrecking one pays the attacker ${RECYCLER.bounty * BUILDINGS.recycler.cost} scrap: guard yours, and raid the enemy's.</p>
   <h3>Upgrades</h3><p>Tap a building, then its <b>⬆ Upgrades</b> tab. Every unit but the Goliath, plus Turrets, SAM Sites and the Radar, goes up to <b>Lv 3</b>: more damage and toughness for fighters, bigger and faster loads for Harvesters, and so on (hold a button for details). A level counts at once for <b>every</b> unit of that kind, on the field or still to be built, on top of its veteran stars. Research is paid up front and takes ${UPGRADES.baseS + UPGRADES.perLevelS}–${UPGRADES.baseS + 3 * UPGRADES.perLevelS} s where the unit is trained, and that building trains nothing meanwhile; defences are researched at the Tech Lab, which every Lv 3 needs too. No upgrade goes higher than your HQ. Select the building to follow it or <b>✕</b> cancel it (full refund).</p>
@@ -1903,5 +2002,6 @@ export const HELP_HTML = `
   <h3>Counters</h3><p>Stingers beat Flak · Flak beats aircraft · Wasps beat tanks · Raptors hunt aircraft · Mastodons crush ground armies · Mortars and Hornets smash bases and squads · Rocket Squads beat Mastodons · Snipers beat infantry · Rocket Squads, Wasps, Lancers and Hornets bring down Goliaths. Long-press any build button for details.</p>
   <h3>Terrain</h3><p>Roads are fast and mud is slow. No vehicle gets through woods, Lancers and Goliaths included: they go round, while infantry walk straight in and take cover. Water blocks tanks — Lancers hover across, aircraft fly over everything; the open sea round the Archipelago's islands stops Lancers too. Infantry walk through woods and mud at full speed but can't cross water or rock.</p>
   <h3>Camera</h3><p>Drag to pan, pinch to zoom, tap the minimap to jump. Pulsing arrows at the screen edge point at fights you can't see (red: you're being hit) — tap one to fly there, or tap ⚡ to cycle through them. Watching AI vs AI, the 🎥 cinematic camera (key C) follows the action by itself; pan or zoom and it hands the camera to you, taking it back a few seconds later.</p>
+  <h3>Keyboard</h3><p>With a building selected, <b>Q E R T F</b> and <b>Z X C V B</b> press its menu's buttons in order (each shows its key), and <b>Tab</b> changes tab. <b>H</b> goes to your HQ, <b>N</b> to your next factory (Shift+N: the one before). <b>Q</b> selects your army when no menu is open, and <b>1–3</b> your squads. <b>W A S D</b> or the arrows move the camera, <b>+</b> and <b>−</b> zoom, <b>Space</b> or <b>P</b> pauses, <b>Delete</b> sells the building selected (several ask first) and <b>Esc</b> cancels.</p>
   <h3>Speed</h3><p>Tap the <b>1×</b> chip by the clock for 1.5× or 2×; hold the clock to fast-forward at 3×.</p>`;
 

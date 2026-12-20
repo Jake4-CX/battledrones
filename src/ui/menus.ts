@@ -8,7 +8,7 @@
 import { UNITS, TICK_RATE } from "../sim/balance";
 import type { BuildView } from "../game/controller";
 import { anchoredGoliaths, goliathsOf, isAnchored, trainableAt } from "../sim/goliath";
-import type { Building, BuildingKind, Faction, Track, UnitKind, World } from "../sim/types";
+import type { Building, BuildingKind, Faction, Research, Track, UnitKind, World } from "../sim/types";
 import { TRACKS, researchShare, researchedAt, trackOf } from "../sim/upgrades";
 import { hasBuilding, siteProgress, sitesOf } from "../sim/world";
 
@@ -24,7 +24,7 @@ export const TRAINS: Partial<Record<BuildingKind, UnitKind[]>> = {
 };
 export const ALL_UNITS: UnitKind[] = Object.values(TRAINS).flat();
 /** The factories, in the order the queue strip lists them. */
-const FACTORIES: BuildingKind[] = ["fab-plant", "assembly-bay", "airpad", "gantry"];
+export const FACTORIES: BuildingKind[] = ["fab-plant", "assembly-bay", "airpad", "gantry"];
 
 export type PageId = "build" | "train" | "upgrade";
 /** One tab of a menu: its buttons, as "b:turret" (build), "u:stinger" (train), "r:stinger" (research). */
@@ -68,6 +68,53 @@ export function menuFor(w: World, f: Faction, sel: { building: number | null; un
   }
   if (dugIn || !hasBuilding(w, f, "hq")) pages.push({ id: "build", keys: BUILDABLE.map((k) => `b:${k}`) });
   return pages.length > 0 ? { id: `g${gs.map((u) => u!.id).join(",")}`, pages } : null;
+}
+
+/**
+ * Does the menu stay on its open tab as the selection goes from buildings
+ * `was` to `now`? The same menu, or one opened on some of the same buildings
+ * (one added, one taken out); any other starts on its first tab, and so does
+ * a site's on finishing: it had none till then.
+ */
+export const keepsTab = (open: Pick<Menu, "id"> | null, next: Pick<Menu, "id">, was: ReadonlySet<number>, now: ReadonlySet<number>): boolean =>
+  !!open && (open.id === next.id || [...now].some((id) => was.has(id)));
+
+/** What several selected buildings are doing between them, for their panel (MULTI-SELECT.md). */
+export interface GroupWork {
+  /** What they train, by kind: how many, and how far the one furthest along is (0..1). */
+  queue: { kind: UnitKind; n: number; share: number }[];
+  /** Their researches, the furthest along first. */
+  research: { id: number; r: Research }[];
+}
+
+export function groupWork(w: World, ids: Iterable<number>): GroupWork {
+  const queue = new Map<UnitKind, { kind: UnitKind; n: number; share: number }>();
+  const research: GroupWork["research"] = [];
+  for (const id of ids) {
+    const b = w.buildings.get(id);
+    if (!b) continue;
+    b.queue.forEach((q, i) => {
+      const e = queue.get(q.kind) ?? { kind: q.kind, n: 0, share: 0 };
+      e.n++;
+      if (i === 0) e.share = Math.max(e.share, 1 - q.remaining / (UNITS[q.kind].buildTime * TICK_RATE));
+      queue.set(q.kind, e);
+    });
+    if (b.research) research.push({ id, r: b.research });
+  }
+  return { queue: [...queue.values()], research: research.sort((a, b) => researchShare(b.r) - researchShare(a.r) || a.id - b.id) };
+}
+
+/** Which of these buildings gives up a `kind` when one is cancelled: the longest queue that has one (null: none has). */
+export function cancelAt(w: World, ids: Iterable<number>, kind: UnitKind, view: BuildView): number | null {
+  let best: number | null = null;
+  let most = 0;
+  for (const id of ids) {
+    const q = w.buildings.get(id)?.queue;
+    if (!q || q.filter((x) => x.kind === kind).length + view.extra(id, kind) <= 0) continue;
+    const n = q.length + view.extra(id);
+    if (n > most) [best, most] = [id, n];
+  }
+  return best;
 }
 
 /** One entry of the queue strip. */
