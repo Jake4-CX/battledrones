@@ -18,7 +18,7 @@
  * commanders' radio lines go to the ticker and the announcer; a panel shows
  * each side's orders and notes round by round.
  */
-import { setupWorld, worldHash, type BattleRecord, type RoundLog } from "../arena/record";
+import { recordSetup, setupWorld, worldHash, type BattleRecord, type RoundLog } from "../arena/record";
 import { TICK_RATE } from "../sim/balance";
 import { isKnownMapId } from "../sim/maps";
 import { OPENERS, isOpenerId } from "../sim/openers";
@@ -67,7 +67,7 @@ export class ReplayFeed implements MatchFeed {
   /** `url`: where the record came from, if it has a link (follow: re-read it from there). */
   constructor(record: BattleRecord, readonly url: string | null, readonly follow: boolean) {
     this.record = record;
-    this.world = setupWorld(record);
+    this.world = setupWorld(recordSetup(record));
     this.keyframes.set(0, structuredClone(this.world));
     // (the sides that played: blue and red, and a four-player map's other two)
     this.labels = Object.fromEntries(FACTIONS.filter((f) => record.seats[f]).map((f) => [f, this.label(f)])) as PerSide<string>;

@@ -105,3 +105,63 @@ describe("the career", () => {
     expect(starsFor({ ...won, partial: true })).toBe(0);
   });
 });
+
+describe("after the review", () => {
+  const rec = (seats: string[]) => ({
+    v: 1, commit: null, sim: null, created: "", map: "ring-of-fire", mutators: [], seed: 5, round: 10, maxTicks: 60, openers: {},
+    seats: Object.fromEntries(seats.map((f) => [f, { player: "ai" }])), frames: "own", turns: [], radio: [], hashes: [], log: [], tick: 20
+  });
+
+  it("every way of rebuilding a record seats the sides it had: the battle viewer's too", async () => {
+    const { recordSetup } = await import("../src/arena/record");
+    expect(sidesOf(setupWorld(recordSetup(rec(["blue", "red", "green"]) as never)))).toEqual(["blue", "red", "green"]);
+    expect(isMulti(setupWorld(recordSetup(rec(["blue", "red"]) as never)))).toBe(false);
+    const src = (await import("../src/game/replay.ts?raw")).default as string;
+    expect(src).toContain("setupWorld(recordSetup(");
+  });
+
+  it("the end screen says why a match with a corner empty earned no stars or medals", async () => {
+    const { applyResult, emptyCareer } = await import("../src/game/career");
+    const { careerBlockHtml } = await import("../src/ui/career");
+    const won: MatchResult = { kind: "skirmish", mapId: "ring-of-fire", difficulty: "hard", won: true, secs: 300, buildingsLost: 0, medals: [], mutators: [], daily: null, partial: true };
+    const { career, s } = applyResult(emptyCareer(), won);
+    const html = careerBlockHtml(s, "");
+    expect(html).toContain("A corner left empty: no map stars or medals");
+    expect(html).not.toContain("No medals this time");
+    // (and it sets no best time for the map)
+    expect(Object.values(career.records).every((r) => r.bestSecs === null)).toBe(true);
+  });
+
+  it("a style the mutators can't play gives way to one they can", async () => {
+    const { STRATEGIES } = await import("../src/sim/ai/commander");
+    const { MUTATOR_IDS, makeRules, strategyFits } = await import("../src/sim/rules");
+    const { seatStrategy } = await import("../src/game/meta");
+    const { gameMode } = await import("../src/game/mode");
+    const pair = MUTATOR_IDS.flatMap((m) => (Object.keys(STRATEGIES) as (keyof typeof STRATEGIES)[]).filter((st) => !strategyFits(STRATEGIES[st], makeRules([m]))).map((st) => [m, st] as const))[0];
+    expect(pair).toBeDefined();
+    const [m, style] = pair!;
+    Object.assign(gameMode, { mode: "skirmish", mapId: "riverlands", mutators: [m], daily: null, op: null });
+    const seat = { on: true, difficulty: "match" as const, style };
+    const got = seatStrategy(seat, "normal");
+    expect(got).not.toBe(style);
+    expect(strategyFits(STRATEGIES[got!], makeRules([m]))).toBe(true);
+    gameMode.mutators = [];
+    expect(seatStrategy(seat, "normal")).toBe(style);
+  });
+
+  it("Last Stand and the Daily Op keep all four corners whatever the menu says", async () => {
+    const { gameMode, matchOptions } = await import("../src/game/mode");
+    Object.assign(gameMode, { mapId: "ring-of-fire", mode: "skirmish", daily: null, op: null, mutators: [], opponents: opp({ purple: { on: false } }) });
+    expect(matchOptions().sides).toEqual(["blue", "red", "green"]);
+    gameMode.mode = "survival";
+    expect(matchOptions().sides).toBeUndefined();
+    gameMode.mode = "skirmish";
+    gameMode.daily = { seed: 1, mutators: [] } as never;
+    expect(matchOptions().sides).toBeUndefined();
+    gameMode.daily = null;
+  });
+
+  it("the summary names a style as the panel does", () => {
+    expect(opponentsLine(two, opp({ red: { style: "airswarm" } }), "normal")).toBe("🤖 Normal Air Swarm");
+  });
+});

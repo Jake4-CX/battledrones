@@ -3334,7 +3334,7 @@ button {
 .oppsheet .opp-rows { display: flex; flex-direction: column; gap: 8px; }
 .opp-row {
   display: grid;
-  grid-template-columns: minmax(84px, 1fr) auto minmax(0, 1.1fr) minmax(0, 1.3fr);
+  grid-template-columns: minmax(84px, 1fr) 76px minmax(0, 1.1fr) minmax(0, 1.3fr);
   align-items: center;
   gap: 6px;
   padding: 8px 10px;
@@ -3365,7 +3365,7 @@ button {
 }
 /* narrow phones: the name over its three choices */
 @media (max-width: 480px) {
-  .opp-row { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); }
+  .opp-row { grid-template-columns: 76px minmax(0, 1fr) minmax(0, 1fr); }
   .opp-row .opp-who { grid-column: 1 / -1; }
   .opp-who small { margin-left: auto; }
 }

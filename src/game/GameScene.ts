@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { DIFFICULTY, createAiState, tickAi, type AiState } from "../sim/ai/commander";
+import { DIFFICULTY, createAiState, tickAi, type AiState, type Difficulty } from "../sim/ai/commander";
 import { BUILDINGS, GOLIATH, TICK_RATE, UNITS } from "../sim/balance";
 import { canPlaceBuilding, nearestReachableResource } from "../sim/economy";
 import { isExplored, isVisible, tickFog } from "../sim/fog";
@@ -454,6 +454,11 @@ export class GameScene {
         const f = nearestReachableResource(this.world, u.x, u.y, u.faction);
         if (f) this.ctrl.enqueue({ type: "harvest", faction: PLAYER, unitIds: [u.id], x: f.x + 0.5, y: f.y + 0.5 });
       }
+    /** The rival AIs' difficulty: one word for them all when they agree, "mixed" when not (OPPONENTS.md). */
+    const rivalsDifficulty = (): string => {
+      const ds = new Set([...this.ais].filter(([f]) => f !== PLAYER).map(([, a]) => a.difficulty));
+      return ds.size === 1 ? [...ds][0]! : ds.size === 0 ? gameMode.difficulty : "mixed";
+    };
     this.hud = createHud({
       world: this.world,
       ctrl: this.ctrl,
@@ -495,10 +500,7 @@ export class GameScene {
       enemy: {
         strategy: multi ? listNames([...this.ais.values()].map((a) => a.strategy.label)) : this.ai?.strategy.label ?? "Last Stand",
         // (each AI's own: one word for them all when they agree, "mixed" when not)
-        difficulty: (() => {
-          const ds = new Set([...this.ais].filter(([f]) => f !== PLAYER).map(([, a]) => a.difficulty));
-          return ds.size === 1 ? [...ds][0]! : ds.size === 0 ? gameMode.difficulty : "mixed";
-        })()
+        difficulty: rivalsDifficulty()
       },
       cardNote: (k) => this.command?.cardNote(k) ?? null,
       advice: () => this.command?.advice ?? { idle: new Set(), counter: new Set() },
@@ -564,9 +566,11 @@ export class GameScene {
     if (this.world.ops) this.ops = new OpsPresenter(this.world, { notify: (m, t, x, y) => this.hud.notice(m, t, x, y) });
     if (focus && !gameMode.op) this.frameStart(); // an op opens on its own focus point
     if (this.holdStart) {
+      const d = rivalsDifficulty();
+      const rivalsLabel = () => (d in DIFFICULTY ? DIFFICULTY[d as Difficulty].label : "mixed difficulty");
       const rivals = multi ? `${this.ais.size} AIs` : this.ai ? `${this.ai.strategy.label} AI` : "the waves";
       const picker = showOpenerPicker({
-        context: `${uncharted ? "Uncharted" : mapById(gameMode.mapId).name} · vs ${rivals} (${DIFFICULTY[gameMode.difficulty].label})`,
+        context: `${uncharted ? "Uncharted" : mapById(gameMode.mapId).name} · vs ${rivals} (${rivalsLabel()})`,
         onPick: (id) => this.startWithOpener(id),
         blocked: (id) => openerBlocked(this.world, PLAYER, id),
         // islands are taken by troops and defended from the air: the Airpad matters most there

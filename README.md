@@ -76,7 +76,7 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
   microphones (🔊 Duel a friend (sound), SOUND-DUEL.md), but the link is a
   constant high-pitched noise that many people find unpleasant.
 - **Four-player free-for-all** on [Compass Rose](#battle-up-to-three-friends-online) and Ring of Fire:
-  against three AIs, four AIs to watch, or up to four people online with AI
+  against one to three AIs (each with its own difficulty and style), four AIs to watch, or up to four people online with AI
   commanders in the empty seats. Each AI picks a rival to go after, and
   turns on whoever raids its base.
 - **Pick an opener, play from second one**: every match starts on three

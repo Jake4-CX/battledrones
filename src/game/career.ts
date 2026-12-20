@@ -295,7 +295,7 @@ export function applyResult(c0: CareerData, r: MatchResult, day = todayIndex(), 
     const rec = c.records[key] ?? { w: 0, l: 0, bestSecs: null };
     if (r.won) {
       rec.w++;
-      if (r.mutators.length === 0 && r.daily === null) rec.bestSecs = rec.bestSecs === null ? r.secs : Math.min(rec.bestSecs, r.secs);
+      if (r.mutators.length === 0 && r.daily === null && !r.partial) rec.bestSecs = rec.bestSecs === null ? r.secs : Math.min(rec.bestSecs, r.secs);
     } else if (!r.drawn) rec.l++;
     c.records[key] = rec;
     const add = starsFor(r);

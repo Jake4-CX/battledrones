@@ -65,6 +65,13 @@ export function mountOpponents(menu: HTMLElement, changed: () => void): MenuOppo
     );
     const host = wrap.querySelector<HTMLElement>(".opp-rows")!;
     const redraw = () => (host.innerHTML = rows());
+    /** One row brought up to date where it is (a whole redraw would take the keyboard's focus away mid-choice). */
+    const update = (r: Rival) => {
+      const row = host.querySelector<HTMLElement>(`.opp-row[data-r="${r}"]`)!;
+      const on = r === "red" || gameMode.opponents[r].on;
+      row.classList.toggle("off", !on);
+      row.querySelectorAll<HTMLSelectElement>('select:not([data-k="on"])').forEach((el) => (el.disabled = !on));
+    };
     host.addEventListener("change", (e) => {
       const el = e.target as HTMLSelectElement;
       const r = el.closest<HTMLElement>(".opp-row")?.dataset.r as Rival | undefined;
@@ -74,7 +81,7 @@ export function mountOpponents(menu: HTMLElement, changed: () => void): MenuOppo
       if (el.dataset.k === "difficulty") seat.difficulty = el.value as Seat["difficulty"];
       if (el.dataset.k === "style") seat.style = el.value as Seat["style"];
       sfx.play("click", 0.5);
-      redraw();
+      update(r);
       sync();
       changed();
     });

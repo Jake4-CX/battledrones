@@ -29,5 +29,8 @@ is and how each plays. Teams come next and will add a column here.
 - A style the match's mutators can't play falls back to one that can.
 - **Career:** a match counts at its easiest opponent's difficulty. Map stars and
   medals need every corner filled (one Easy AI on Ring of Fire isn't three).
+- A four-player map played as a duel has a duel's objectives: three Uplinks of
+  Ring of Fire's five (the centre and the two between the duelling corners), and
+  crates two at a time.
 - Online battles, sound duels, the Daily Op, ops and Last Stand keep their own
   seats and AIs. Replays rebuild a match with the sides it had.

@@ -95,6 +95,7 @@ export function matchOptions(): MatchOptions {
   if (gameMode.op) return { seed: (Math.random() * 0x7fffffff) | 0, op: gameMode.op.id };
   const mutators = activeMutators();
   const survival = gameMode.mode === "survival";
+  const seated = seatedSides(mapById(gameMode.mapId), gameMode.opponents);
   return {
     seed: (Math.random() * 0x7fffffff) | 0,
     // Uplinks and supply drops: skirmish (and the Daily Op); Last Stand has its waves
@@ -103,7 +104,7 @@ export function matchOptions(): MatchOptions {
     ...(mutators.length ? { mutators } : {}),
     ...(gameMode.daily ? { seed: gameMode.daily.seed } : {}),
     // (a four-player map's corners left empty: not the Daily Op's, nor Last Stand's)
-    ...(!survival && !gameMode.daily && seatedSides(mapById(gameMode.mapId), gameMode.opponents) ? { sides: seatedSides(mapById(gameMode.mapId), gameMode.opponents) } : {})
+    ...(seated && !survival && !gameMode.daily ? { sides: seated } : {})
   };
 }
 
@@ -131,7 +132,7 @@ export function loadSettings(): void {
 export function saveSettings(): void {
   if (gameMode.daily || gameMode.op) return; // the Daily Op's / an op's map and difficulty are not the player's picks
   try {
-    localStorage.setItem(KEY, JSON.stringify({ mapId: gameMode.mapId, difficulty: gameMode.difficulty, mode: gameMode.mode, mutators: gameMode.mutators, opId: gameMode.opId, uncharted: gameMode.uncharted , opponents: gameMode.opponents}));
+    localStorage.setItem(KEY, JSON.stringify({ mapId: gameMode.mapId, difficulty: gameMode.difficulty, mode: gameMode.mode, mutators: gameMode.mutators, opId: gameMode.opId, uncharted: gameMode.uncharted, opponents: gameMode.opponents}));
   } catch {
     /* ignore */
   }

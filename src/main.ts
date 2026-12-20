@@ -1,6 +1,7 @@
 import { DIFFICULTY, type Difficulty } from "./sim/ai/commander";
 import { MAPS, isKnownMapId, mapById } from "./sim/maps";
 import { mountOpponents } from "./ui/opponents";
+import { seatedSides } from "./game/opponents";
 import { BIOMES, RANDOM_MAP_SIZE, RANDOM_PREFIX, isRandomMapId, parseRandomMapId, randomMapId, rollRandomMapId, seedCode, seedFromText } from "./sim/mapgen";
 import type { Biome } from "./sim/types";
 import { sfx } from "./game/audio";
@@ -557,7 +558,7 @@ function showMenu(linkedMap?: string | null): void {
       ? "Short missions with a twist. Three stars each — can you take them all?"
       : survival
         ? "Hold your base against endless, themed waves. How long can you last?"
-        : four
+        : four && (seatedSides(m, gameMode.opponents)?.length ?? 4) > 2
           ? "Four commanders, one survivor. Knock out every rival's HQ and Goliaths."
           : "Mine scrap. Build your swarm. Destroy the enemy HQ and its Goliaths.";
     // a four-player map: no sound duel (two phones only), and online seats up to four

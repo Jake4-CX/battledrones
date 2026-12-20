@@ -47,13 +47,11 @@ export const careerDifficulty = (def: MapDef, o: Opponents, menu: Difficulty): D
 /** Every corner filled (map stars and medals ask for that). */
 export const isFullMatch = (def: MapDef, o: Opponents): boolean => def.players !== 4 || playing(def, o).length === 3;
 
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
 /** "🤖 Hard Ironclad · 🤖 Normal · empty": one entry per rival corner of this map. */
 export function opponentsLine(def: MapDef, o: Opponents, menu: Difficulty): string {
   const rivals = def.players === 4 ? RIVALS : (["red"] as const);
   return rivals
-    .map((r) => (r !== "red" && !o[r].on ? "empty" : `🤖 ${DIFFICULTY[seatDifficulty(o[r], menu)].label}${o[r].style === "any" ? "" : ` ${cap(o[r].style)}`}`))
+    .map((r) => (r !== "red" && !o[r].on ? "empty" : `🤖 ${DIFFICULTY[seatDifficulty(o[r], menu)].label}${o[r].style === "any" ? "" : ` ${STRATEGIES[o[r].style].label}`}`))
     .join(" · ");
 }
 

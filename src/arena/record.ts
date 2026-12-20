@@ -16,7 +16,7 @@ import type { Command, Faction, World } from "../sim/types";
 // setup and hashing live in the sim, shared with sound duels (SOUND-DUEL.md)
 export { setupWorld } from "../sim/setup";
 export { worldHash } from "../sim/checksum";
-import { setupWorld } from "../sim/setup";
+import { setupWorld, type MatchSetup } from "../sim/setup";
 import { worldHash } from "../sim/checksum";
 
 export const HASH_EVERY = 100;
@@ -136,8 +136,11 @@ export interface ReplayResult {
 /** The sides a record's match had: on a four-player map, those with a seat (a corner can be left empty, OPPONENTS.md). */
 export const seatedOf = (r: Pick<BattleRecord, "seats">): Faction[] => FACTIONS.filter((f) => r.seats[f] !== undefined);
 
+/** What setupWorld needs to rebuild a record's match, with the sides it had: every reader of a record goes through this. */
+export const recordSetup = (r: BattleRecord): MatchSetup => ({ ...r, sides: seatedOf(r) });
+
 export function replay(r: BattleRecord, opts: { until?: number; onTick?: (w: World) => void } = {}): ReplayResult {
-  const w = setupWorld({ ...r, sides: seatedOf(r) });
+  const w = setupWorld(recordSetup(r));
   const byTick = new Map<number, Command[]>();
   for (const [tick, , cmds] of r.turns) byTick.set(tick, [...(byTick.get(tick) ?? []), ...cmds]);
   const hashes = new Map(r.hashes);
@@ -172,7 +175,7 @@ export function replay(r: BattleRecord, opts: { until?: number; onTick?: (w: Wor
  * keeps what the record said before, its ending included.
  */
 export function resimulate(r: BattleRecord, code: { commit: string | null; sim: string | null }): BattleRecord {
-  const w = setupWorld({ ...r, sides: seatedOf(r) });
+  const w = setupWorld(recordSetup(r));
   const byTick = new Map<number, Command[]>();
   for (const [tick, , cmds] of r.turns) byTick.set(tick, [...(byTick.get(tick) ?? []), ...cmds]);
   // (a draw on time stays a draw on time; a finished battle plays on until an HQ falls; an unfinished one as far as it went)
