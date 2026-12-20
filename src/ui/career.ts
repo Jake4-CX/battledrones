@@ -154,7 +154,7 @@ export function mountMenuCareer(menu: HTMLElement, hooks: { playDaily(op: DailyO
   const op = dailyOp(today());
   const badge = menu.querySelector<HTMLElement>("#rankbadge");
   const daily = menu.querySelector<HTMLElement>("#dailyop");
-  const mutBtns = [...menu.querySelectorAll<HTMLElement>(".mutbtn")];
+  const mutBtns = [...menu.querySelectorAll<HTMLElement>(".mutbtn:not(.oppbtn)")];
 
   const sync = () => {
     career = loadCareer();
@@ -356,13 +356,14 @@ export function careerBlockHtml(s: Settlement, rules: string): string {
   const lines = s.lines.map((l) => `<span>${esc(l.label)} <b>+${l.xp}</b></span>`).join("");
   const medals = s.medals.length
     ? `<div class="cr-medals">${s.medals.map((id, i) => medalChip(id, i, s.firstMedals.includes(id))).join("")}</div>`
-    : res.kind === "op"
-      ? "" // ops earn stars, not medals
+    : res.kind === "op" || res.partial
+      ? "" // ops earn stars, not medals; a match with a corner empty neither (below)
       : `<p class="cr-none">${noMedalLine(s)}</p>`;
   let stars = "";
   if (res.kind === "skirmish") {
     const where = `${mapName(res.mapId)} · ${diffName(res.difficulty)}`;
-    if (res.mutators.length > 0 || res.daily !== null) stars = `<p class="cr-stars dim">Mutated match: no map stars</p>`;
+    if (res.partial) stars = `<p class="cr-stars dim">A corner left empty: no map stars or medals</p>`;
+    else if (res.mutators.length > 0 || res.daily !== null) stars = `<p class="cr-stars dim">Mutated match: no map stars</p>`;
     else if (isRandomMapId(res.mapId)) stars = `<p class="cr-stars dim">${esc(where)} · generated map: no map stars</p>`;
     else {
       const gained = s.starsAfter & ~s.starsBefore;

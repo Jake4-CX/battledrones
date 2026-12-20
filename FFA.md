@@ -5,7 +5,7 @@
 Built. **Compass Rose** and **Ring of Fire** (NEW-MAPS.md) are four-player maps
 with four-way rotational symmetry. On them you can:
 
-- play a free-for-all against three AI commanders (**▶ Play**);
+- play a free-for-all against two or three AI commanders (**▶ Play**; a corner can be left empty, OPPONENTS.md), or a duel against one;
 - watch four AIs fight it out (**🤖 Watch AI vs AI**);
 - battle up to three friends online, over the same WebSocket relay the online
   duel uses (**🌐 Battle friends online (up to 4)**). Seats nobody takes go

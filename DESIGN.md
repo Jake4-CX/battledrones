@@ -2150,7 +2150,9 @@ Reasons to come back between matches. Spectated games never count.
   settleCareer`).
 - **Menu** (`ui/career.ts`): rank badge with XP bar under the logo (tap: the
   Career sheet — medals, star grid, Last Stand bests, rank ladder), the Daily
-  Op card, a mutator picker, ☆☆☆ on each map card for the chosen difficulty.
+  Op card, a mutator picker, the 🤖 Opponents row (each rival's difficulty and
+  style, and empty corners on a four-player map: OPPONENTS.md), ☆☆☆ on each map
+  card for the chosen difficulty.
   Landscape puts these in a column over the key art.
 - **End screen**: a career block heads the after-action report (and the Last
   Stand screen): XP counts up and the bar fills, a promotion swaps the

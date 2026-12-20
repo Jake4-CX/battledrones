@@ -26,6 +26,8 @@ export interface MatchSetup {
   survival?: SurvivalOptions;
   /** Ops: the scenario (ops.ts), with its own setup. No openers, no objectives. */
   op?: string;
+  /** A four-player map with corners left empty: the sides that play (MatchOptions.sides). */
+  sides?: readonly Faction[];
 }
 
 export function setupWorld(r: MatchSetup): World {
@@ -34,7 +36,8 @@ export function setupWorld(r: MatchSetup): World {
     objectives: true,
     ...(r.mutators.length ? { mutators: r.mutators } : {}),
     ...(r.survival ? { survival: r.survival } : {}),
-    ...(r.op ? { op: r.op } : {})
+    ...(r.op ? { op: r.op } : {}),
+    ...(r.sides ? { sides: r.sides } : {})
   });
   for (const f of sidesOf(w)) {
     const o = r.openers[f];

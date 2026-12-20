@@ -5,6 +5,8 @@ import type { Faction, World } from "../sim/types";
 import { announce } from "./announce";
 import { settleMatch, type Settlement } from "./career";
 import { activeMutators, gameMode } from "./mode";
+import { careerDifficulty, isFullMatch, type Seat } from "./opponents";
+import { mapById } from "../sim/maps";
 
 /**
  * Glue between the match and the meta layer (mutators, Daily Op, career):
@@ -24,6 +26,17 @@ export function aiStrategy(difficulty: Difficulty): StrategyName | undefined {
   const rules = makeRules(muts);
   const pool = DIFFICULTY[difficulty].pool.filter((n) => strategyFits(STRATEGIES[n], rules));
   return pool.length ? pool[Math.floor(Math.random() * pool.length)] : "balanced";
+}
+
+/**
+ * The personality for a rival corner's AI (OPPONENTS.md): the one picked on
+ * the menu if the match's mutators let it play its plan, else as aiStrategy
+ * picks. The Daily Op's is fixed.
+ */
+export function seatStrategy(seat: Seat, difficulty: Difficulty): StrategyName | undefined {
+  if (gameMode.daily || seat.style === "any") return aiStrategy(difficulty);
+  const muts = activeMutators();
+  return muts.length === 0 || strategyFits(STRATEGIES[seat.style], makeRules(muts)) ? seat.style : aiStrategy(difficulty);
 }
 
 /** Seed for the AI's tie-breaks: the Daily Op's (same match for everyone) or random. */
@@ -61,7 +74,9 @@ export function settleCareer(w: World, pov: Faction): Settlement | null {
   const d = gameMode.daily;
   return settleMatch(w, {
     pov,
-    difficulty: w.survival?.difficulty ?? gameMode.difficulty,
-    daily: d ? { day: d.day, number: d.number } : null
+    // (a skirmish counts at its easiest opponent, and with a corner left empty earns no stars: OPPONENTS.md)
+    difficulty: w.survival?.difficulty ?? (w.ops || d ? gameMode.difficulty : careerDifficulty(mapById(w.mapId), gameMode.opponents, gameMode.difficulty)),
+    daily: d ? { day: d.day, number: d.number } : null,
+    ...(!w.ops && !w.survival && !isFullMatch(mapById(w.mapId), gameMode.opponents) ? { partial: true } : {})
   });
 }

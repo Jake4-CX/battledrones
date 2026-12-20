@@ -6,6 +6,7 @@ import { opById, type OpDef } from "../sim/ops";
 import type { Faction } from "../sim/types";
 import { setLocalSide } from "./controller";
 import type { DailyOp } from "./daily";
+import { DEFAULT_OPPONENTS, parseOpponents, seatedSides, type Opponents } from "./opponents";
 
 /** Skirmish (vs an AI commander), Last Stand (survive endless waves) or the Ops campaign. */
 export type GameType = "skirmish" | "survival" | "ops";
@@ -30,7 +31,9 @@ export const gameMode = {
    * or preview on the menu, and nothing of it shows in the match until it's
    * scouted. Render/UI only: the sim and replays don't change.
    */
-  uncharted: false
+  uncharted: false,
+  /** Who sits in each rival corner, and how each AI plays (OPPONENTS.md; saved). */
+  opponents: structuredClone(DEFAULT_OPPONENTS) as Opponents
 };
 
 /** Is the coming match on a generated map played Uncharted (not when watching AI vs AI, an op or the Daily)? */
@@ -92,13 +95,16 @@ export function matchOptions(): MatchOptions {
   if (gameMode.op) return { seed: (Math.random() * 0x7fffffff) | 0, op: gameMode.op.id };
   const mutators = activeMutators();
   const survival = gameMode.mode === "survival";
+  const seated = seatedSides(mapById(gameMode.mapId), gameMode.opponents);
   return {
     seed: (Math.random() * 0x7fffffff) | 0,
     // Uplinks and supply drops: skirmish (and the Daily Op); Last Stand has its waves
     ...(survival ? { survival: { difficulty: gameMode.difficulty } } : { objectives: true }),
     // mutators, and the Daily Op's date seed (everyone plays the same match)
     ...(mutators.length ? { mutators } : {}),
-    ...(gameMode.daily ? { seed: gameMode.daily.seed } : {})
+    ...(gameMode.daily ? { seed: gameMode.daily.seed } : {}),
+    // (a four-player map's corners left empty: not the Daily Op's, nor Last Stand's)
+    ...(seated && !survival && !gameMode.daily ? { sides: seated } : {})
   };
 }
 
@@ -117,6 +123,7 @@ export function loadSettings(): void {
     if (typeof s.opId === "string" && opById(s.opId)) gameMode.opId = s.opId;
     if (Array.isArray(s.mutators)) gameMode.mutators = s.mutators.filter(isMutatorId);
     gameMode.uncharted = s.uncharted === true;
+    gameMode.opponents = parseOpponents(s.opponents);
   } catch {
     /* storage unavailable — defaults are fine */
   }
@@ -125,7 +132,7 @@ export function loadSettings(): void {
 export function saveSettings(): void {
   if (gameMode.daily || gameMode.op) return; // the Daily Op's / an op's map and difficulty are not the player's picks
   try {
-    localStorage.setItem(KEY, JSON.stringify({ mapId: gameMode.mapId, difficulty: gameMode.difficulty, mode: gameMode.mode, mutators: gameMode.mutators, opId: gameMode.opId, uncharted: gameMode.uncharted }));
+    localStorage.setItem(KEY, JSON.stringify({ mapId: gameMode.mapId, difficulty: gameMode.difficulty, mode: gameMode.mode, mutators: gameMode.mutators, opId: gameMode.opId, uncharted: gameMode.uncharted, opponents: gameMode.opponents}));
   } catch {
     /* ignore */
   }
