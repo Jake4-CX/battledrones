@@ -75,7 +75,7 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
   also duel with no network at all. They talk through their speakers and
   microphones (🔊 Duel a friend (sound), SOUND-DUEL.md), but the link is a
   constant high-pitched noise that many people find unpleasant.
-- **Four-player free-for-all** on [Compass Rose](#battle-up-to-three-friends-online):
+- **Four-player free-for-all** on [Compass Rose](#battle-up-to-three-friends-online) and Ring of Fire:
   against three AIs, four AIs to watch, or up to four people online with AI
   commanders in the empty seats. Each AI picks a rival to go after, and
   turns on whoever raids its base.
@@ -159,9 +159,12 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
   airlift it, each one costs 25% more for every Goliath you already have,
   and a side is beaten only when its HQ and every Goliath are gone. A dead
   one topples and scatters its scrap in piles across the battlefield.
-- **7 maps in 5 biomes** — the classic Proving Grounds, Riverlands, Dune
-  Sea, Frostbite, Ashlands, the four-player **Compass Rose** and the big
-  tropical **Archipelago** — with
+- **10 maps in 5 biomes** — the classic Proving Grounds, Riverlands, Dune
+  Sea, Frostbite, Ashlands, the big tropical **Archipelago**, the four-player
+  **Compass Rose** and **Ring of Fire** (a lake of lava with riches on its
+  island), and two bigger duels (NEW-MAPS.md): **Blackwood**, where tanks keep
+  to the roads and squads come through the trees, and **Highgate**, walled bases
+  with two gates each — with
   terrain that matters: roads, mud, woods (only infantry get in), fords, bridges,
   water/lava that only hover and air units cross, open sea that only
   aircraft cross, and rich crystal fields. On a phone the map row fades and

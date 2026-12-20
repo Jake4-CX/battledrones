@@ -76,6 +76,10 @@ didn't finish as built, 24 with no Harvester limit and 17 with no army limit.
 Harvesters at 4 / 6 / 8 left 11, but the side ahead at 4:00 then won 90%
 (70% as built). Left as it is.
 
+(Found later, 2026-12-20: these panels give only blue and red an AI. On Compass
+Rose green and purple stand idle and must still be knocked out, so its unfinished
+matches say little about real play.)
+
 Last Stand (Normal, 14 runs): the AI defender's median is 17 waves (19
 before), the scripted person's 8 (9). Scripted people against the AI: the
 beginner on Easy wins 81% (84%), the decent player on Normal 13% (10%).

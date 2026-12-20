@@ -10,7 +10,7 @@ import { dropPoint, stowAboard } from "./transport";
 import { setupLifeline } from "./lifeline";
 import { nomadStart } from "./goliath";
 import { armadaStart } from "./lift";
-import { hypot } from "./fmath";
+import { cos, hypot, sin } from "./fmath";
 import { isRandomMapId, randomMapDef } from "./mapgen";
 import { FACTIONS, QUARTER, perSide, turnPoint, turnTile } from "./sides";
 
@@ -357,6 +357,89 @@ export const MAPS: MapDef[] = [
     }
   },
   {
+    id: "blackwood",
+    name: "Blackwood",
+    biome: "temperate",
+    size: 84,
+    hq: [6, 74],
+    seed: 131,
+    starSecs: 720,
+    blurb: "Deep woods, a few roads. Tanks keep to the tracks; squads come through the trees.",
+    uplinks: [[42, 42], [17, 18]],
+    dropSites: [[27.5, 42.5], [33.5, 72.5], [13.5, 33.5]],
+    paint(p) {
+      p.rect(0, 0, 83, 83, Terrain.Forest);
+      const glade = (x: number, y: number, r: number, w = 0.22) => p.blob(x, y, r, G, w, [Terrain.Forest]);
+      const track = (pts: Pt[], w = 4.6) => {
+        p.stroke(pts, w, G, 0.3, [Terrain.Forest]);
+        p.stroke(pts, 1.9, Terrain.Road, 0, OPEN);
+      };
+      // the base, its two expansions, the corner glades and the heart of the wood
+      glade(11, 73, 12); glade(33, 73, 7.5); glade(11, 49, 7.5); glade(17, 18, 8); glade(27, 43, 6); glade(42, 42, 9, 0.15);
+      // the straight way, through two glades to the centre
+      track([[15, 68], [21, 60], [24, 52], [27, 44], [34, 42], [42, 42]]);
+      // the western way: past an expansion to the corner glade, then along the top to red's expansion
+      track([[9, 70], [10, 60], [11, 49], [14, 34], [17, 19], [33, 13], [51, 11]]);
+      // to the southern expansion, and a short cut from it to the straight way
+      track([[13, 76], [24, 76], [33, 73]]); track([[33, 70], [32, 60], [28, 50], [27, 45]], 3.8);
+      // a cross track between the two expansions' ways
+      track([[12, 46], [20, 43], [27, 43]], 3.6);
+      // standing stones, pools and mud in the clearings
+      p.blob(38.5, 38.5, 1.5, Terrain.Rock, 0.4, OPEN);
+      p.blob(20, 14, 1.6, Terrain.Rock, 0.4, OPEN);
+      p.blob(37, 69, 1.3, Terrain.Rock, 0.4, OPEN);
+      p.blob(21, 32, 3, Terrain.Water, 0.3, [Terrain.Forest]);
+      p.blob(40, 60, 2.6, Terrain.Water, 0.3, [Terrain.Forest]);
+      p.blob(31, 46, 1.6, Terrain.Rough, 0.4, [G]);
+      p.blob(14, 52, 1.8, Terrain.Rough, 0.4, [G]);
+      p.blob(17, 68, 2.1, Terrain.Scrap, 0.25);
+      p.blob(35, 75, 2, Terrain.Scrap, 0.25);
+      p.blob(8, 48, 1.9, Terrain.Scrap, 0.25);
+      p.blob(26, 38.5, 1.7, Terrain.Crystal, 0.2, LAND);
+      p.blob(19, 79, 1.8, Terrain.Scrap, 0.25);
+      p.blob(14, 15, 1.9, Terrain.Scrap, 0.25);
+    }
+  },
+  {
+    id: "highgate",
+    name: "Highgate",
+    biome: "desert",
+    size: 84,
+    hq: [6, 74],
+    seed: 157,
+    starSecs: 720,
+    blurb: "Walled bases with two gates each. The crystals are outside.",
+    uplinks: [[42, 42], [20, 21]],
+    dropSites: [[30.5, 47.5], [16.5, 36.5], [47.5, 66.5]],
+    paint(p) {
+      // the great wall round the base, scree at its foot, and its two gates
+      const wall: Pt[] = [[-2, 47], [9, 47], [19, 50], [28, 56], [34, 65], [36, 75], [36, 86]];
+      p.stroke(wall, 7, Terrain.Rough, 0.3, [G]);
+      p.stroke(wall, 4.4, Terrain.Rock, 0.28, OPEN);
+      p.stroke([[14, 54], [14, 42]], 6.5, G, 0, LAND);
+      p.stroke([[29, 71], [42, 71]], 6.5, G, 0, LAND);
+      // mesas out in the sands: one before each gate, a pair guarding the middle
+      for (const [x, y, r] of [[22, 37, 3.4], [47, 60, 3.2], [7, 30, 2.6], [33, 33, 2.8], [30, 10, 3.2], [13, 8, 2.2]] as const) {
+        p.blob(x, y, r + 1.3, Terrain.Rough, 0.3, [G]);
+        p.blob(x, y, r, Terrain.Rock, 0.3, OPEN);
+      }
+      // palms round two springs
+      p.blob(4, 14, 3.4, Terrain.Forest, 0.35, [G]);
+      p.blob(3, 13, 1.8, Terrain.Water, 0.3);
+      p.blob(40, 52, 2.2, Terrain.Forest, 0.4, [G]);
+      // roads: out of each gate, and on to the middle
+      p.stroke([[9, 72], [13, 62], [14, 50], [15, 42], [23, 44], [33, 43], [42, 42]], 2, Terrain.Road, 0, OPEN);
+      p.stroke([[11, 76], [22, 73], [33, 71], [41, 70], [42, 60], [42.5, 50], [42, 42]], 2, Terrain.Road, 0, OPEN);
+      // two fields inside the walls; the rest, and every crystal, outside
+      p.blob(17, 67, 2.2, Terrain.Scrap, 0.25);
+      p.blob(25, 79, 2, Terrain.Scrap, 0.25);
+      p.blob(8, 38, 1.9, Terrain.Scrap, 0.25);
+      p.blob(36, 48, 1.9, Terrain.Crystal, 0.2, LAND);
+      p.blob(20, 14, 1.8, Terrain.Crystal, 0.2, LAND);
+      p.scatter(24, 20, 50, 34, 4, 1.5, Terrain.Rough, [G]);
+    }
+  },
+  {
     id: "compass-rose",
     name: "Compass Rose",
     biome: "arctic",
@@ -407,6 +490,59 @@ export const MAPS: MapDef[] = [
       p.blob(14, 60, 2.1, Terrain.Scrap, 0.25);
       p.blob(6, 45, 1.8, Terrain.Scrap, 0.25);
       p.blob(24.5, 45.5, 1.4, Terrain.Crystal, 0.2);
+    }
+  },
+  {
+    id: "ring-of-fire",
+    name: "Ring of Fire",
+    biome: "volcanic",
+    size: 88,
+    hq: [6, 78],
+    players: 4,
+    seed: 173,
+    starSecs: 900,
+    blurb: "Four players round a lake of lava. Four bridges lead to the riches on its island.",
+    uplinks: [[44, 44], [16.5, 44.5]],
+    dropSites: [[29.5, 58.5], [36.5, 66.5], [14.5, 55.5]],
+    lastStand: false,
+    bannedMutators: ["robotlove"],
+    banReason: "Robot Love needs exactly two sides",
+    paint(p) {
+      const C = 44;
+      // blue's quarter of a circle round the lake (from due south to due west; the Painter turns it onto the rest)
+      const ring = (r: number): Pt[] =>
+        Array.from({ length: 9 }, (_, i): Pt => {
+          const a = Math.PI / 2 + (i / 8) * (Math.PI / 2);
+          return [C + r * cos(a), C + r * sin(a)];
+        });
+      // the lake, its scorched shore, the island
+      p.blob(C, C, 17.5, Terrain.Rough, 0.2, [G]);
+      p.blob(C, C, 15.5, Terrain.Water, 0.14);
+      p.blob(C, C, 7, G, 0.12, [Terrain.Water]);
+      // a tongue of lava in from each edge, bridged out by the rim
+      p.stroke([[-2, 44], [5, 45], [11, 43.8]], 3.6, Terrain.Water, 0.25);
+      p.stroke([[-2, 44], [5, 45], [11, 43.8]], 6, Terrain.Rough, 0.35, [G]);
+      p.stroke([[5, 40.5], [5, 49.5]], 2.4, Terrain.Bridge, 0, [Terrain.Water]);
+      p.stroke([[5, 40], [5, 50]], 2, Terrain.Road, 0, OPEN);
+      // the bridge to the island, the ring road, and the road home
+      p.stroke([[44, 61.5], [44, 49]], 2.6, Terrain.Bridge, 0, [Terrain.Water]);
+      p.stroke([[44, 64], [44, 47.5]], 2, Terrain.Road, 0, OPEN);
+      p.stroke(ring(20.5), 2.2, Terrain.Road, 0, OPEN);
+      p.stroke([[11, 77], [19, 69], [26, 62], [29.5, 58.5]], 2, Terrain.Road, 0, OPEN);
+      p.stroke([[8, 74], [6, 62], [5, 50]], 2, Terrain.Road, 0, OPEN);
+      // obsidian spires and dead woods
+      p.blob(22, 56, 2.2, Terrain.Rock, 0.4, OPEN);
+      p.blob(34, 72, 2.4, Terrain.Rock, 0.4, OPEN);
+      p.blob(12, 62, 2, Terrain.Rock, 0.4, OPEN);
+      p.blob(27, 77, 3, Terrain.Forest, 0.45, OPEN);
+      p.blob(3, 66, 2.4, Terrain.Forest, 0.45, OPEN);
+      p.blob(17, 51, 2.2, Terrain.Forest, 0.4, OPEN);
+      // home, an expansion each side, riches on the island
+      p.blob(17, 75, 2.2, Terrain.Scrap, 0.25);
+      p.blob(9, 56, 1.9, Terrain.Scrap, 0.25);
+      p.blob(38, 80, 1.9, Terrain.Scrap, 0.25);
+      p.blob(26, 66, 1.4, Terrain.Crystal, 0.2, LAND);
+      p.rect(40, 47, 41, 48, Terrain.Crystal);
     }
   },
   {

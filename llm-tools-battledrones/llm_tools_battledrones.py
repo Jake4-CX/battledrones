@@ -486,7 +486,7 @@ def _opts(pairs) -> dict:
 
 def battle_options(f):
     for opt in reversed([
-        click.option("--map", "map_", default="riverlands", show_default=True, help="Map id (riverlands, proving-grounds, dune-sea, frostbite, ashlands, archipelago), or a generated map: random-<biome>-<code>, e.g. random-volcanic-k3x9a"),
+        click.option("--map", "map_", default="riverlands", show_default=True, help="Map id (riverlands, proving-grounds, dune-sea, frostbite, ashlands, blackwood, highgate, archipelago), or a generated map: random-<biome>-<code>, e.g. random-volcanic-k3x9a"),
         click.option("--mutators", default="", help="Comma-separated mutators"),
         click.option("--round", "round_secs", type=float, default=5, show_default=True, help="Seconds of game time per round"),
         click.option("--max-minutes", type=float, default=20, show_default=True, help="Game minutes before the battle is a draw"),
@@ -543,7 +543,7 @@ def register_commands(cli):
     @battle_options
     def series(a, b, a_options, b_options, maps, seeds, first_seed, map_, mutators, round_secs, max_minutes, chain_limit, tool_calls, output_tokens, timeout, out, repo, both_options, verbose):
         """Mirror pairs: each seed on each map twice, with the sides swapped."""
-        all_maps = ["proving-grounds", "riverlands", "dune-sea", "frostbite", "ashlands", "archipelago"]
+        all_maps = ["proving-grounds", "riverlands", "dune-sea", "frostbite", "ashlands", "blackwood", "highgate", "archipelago"]
         map_list = all_maps if maps == "all" else maps.split(",")
         base = _opts(both_options)
         opts = {a: {**base, **_opts(a_options)}, b: {**base, **_opts(b_options)}}
