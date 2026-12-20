@@ -44,3 +44,38 @@ While it saves for a Goliath it keeps the room for one.
 - Both counts by the scrap: "⚔ 12/15" and "⛏ 2/3", amber when full.
 - A full unit button is locked and says why: "Army full: HQ Lv 2 raises it to 35".
 - The HQ's card lists the limits its next level brings.
+
+## Results
+
+AI vs AI, the same 420 matches before and after (`tools/pacing.ts`):
+
+| | before | with the limit |
+|---|---|---|
+| Decided match, median | 14:17 | 13:37 |
+| Over in under 8 minutes | 13% | 16% |
+| Side ahead at 4:00 won | 72% | 71% |
+| Winner was once 800+ behind | 63% | 57% |
+| Three big fights or more | 85% | 88% |
+| Unfinished at 25:00 | 5% | 8% |
+| Won by Balanced / Rush / Skyforce / Boom / Ironclad / Air Swarm | 64 / 24 / 41 / 68 / 51 / 36% | 61 / 29 / 39 / 59 / 47 / 39% |
+
+Ceasefire and Ludicrous Fields together, 120 matches on four maps:
+
+| | before | with the doubled limit |
+|---|---|---|
+| Decided match, median | 5:40 | 7:38 |
+| Over in under 8 minutes | 94% | 53% |
+| Destroyed in the biggest battle | 37,160 | 48,160 |
+| Most destroyed in 30 s | 29,020 | 22,055 |
+| Unfinished at 25:00 | 0 | 6 |
+
+**Unfinished matches.** The extra ones are on Compass Rose (13 of 60, 4 before)
+and Dune Sea (8 of 60, 1 before), most with Skyforce, both sides at HQ Lv 3 and
+still fighting. No one limit is behind it: of 120 matches on those two maps 20
+didn't finish as built, 24 with no Harvester limit and 17 with no army limit.
+Harvesters at 4 / 6 / 8 left 11, but the side ahead at 4:00 then won 90%
+(70% as built). Left as it is.
+
+Last Stand (Normal, 14 runs): the AI defender's median is 17 waves (19
+before), the scripted person's 8 (9). Scripted people against the AI: the
+beginner on Easy wins 81% (84%), the decent player on Normal 13% (10%).
