@@ -3,7 +3,7 @@
 // special: the cards on the vehicles page (vehicles.html) and the 3D models
 // page (models.html).
 import {
-  BUILDINGS, DAMAGE_VS, ECONOMY, GOLIATH, INFANTRY, OBJECTIVES, RECYCLER, UNITS, shotDamage,
+  BUILDINGS, DAMAGE_VS, ECONOMY, GOLIATH, HQ_LEVELS, INFANTRY, OBJECTIVES, RECYCLER, UNITS, shotDamage,
   type ArmedStats, type GoliathWeaponStats
 } from "./sim/balance";
 import { COUNTERS } from "./game/advisor";
@@ -275,6 +275,7 @@ const BUILDING_FEATURES: Record<BuildingKind, string[]> = {
     "Every side starts with one, and it can't be built: the heart of your base.",
     `Builds Harvesters and takes their scrap, and salvages ${ECONOMY.hqTrickle} scrap a second on its own, so a broke side is never stuck.`,
     "Its point-defence gun swats early drone raids. It can't hit ground units: leave those to real defences.",
+    `Level it up: Lv 2 unlocks the Tech Lab, Lv 3 the Gantry, and each makes every building ${HQ_LEVELS.tough * 100}% tougher.`,
     "Lose it and every Goliath, and you lose the game."
   ],
   "fab-plant": [
@@ -294,12 +295,12 @@ const BUILDING_FEATURES: Record<BuildingKind, string[]> = {
   ],
   "tech-lab": [
     "Research, not production: it unlocks the heavier units at the other factories.",
-    "Needs a Fab Plant, an Airpad or an Assembly Bay first.",
+    "Needs your HQ at Lv 2, and a Fab Plant, an Airpad or an Assembly Bay first.",
     "Lose it and those units can't be built again until you rebuild it."
   ],
   gantry: [
     `Builds the Goliath, one at a time over ${UNITS.goliath.buildTime} s: the mech goes up on its cradle in stages, the crane swinging armour plates on.`,
-    "Needs every other factory and the Tech Lab. One per side.",
+    "Needs your HQ at Lv 3, every other factory and the Tech Lab. One per side.",
     "The enemy can always see it, and the Goliath taking shape on it: expect them to come for it."
   ],
   depot: [
@@ -339,6 +340,7 @@ const U_NAME = (k: UnitKind): string => `<a href="#${k}">${UNITS[k].name}</a>`;
 export function buildingCard(kind: BuildingKind, { id = true } = {}): string {
   const b = BUILDINGS[kind];
   const kinds = Object.keys(UNITS) as UnitKind[];
+  const hqNeed = HQ_LEVELS.needs[kind];
   const builds = kinds.filter((k) => UNITS[k].builtAt === kind);
   const unlocks = kinds.filter((k) => UNITS[k].requires === kind);
   const tags = [
@@ -346,6 +348,7 @@ export function buildingCard(kind: BuildingKind, { id = true } = {}): string {
     b.dropOff ? `<span class="tag">Scrap drop-off</span>` : "",
     b.unique ? `<span class="tag">One per side</span>` : "",
     b.alwaysVisible ? `<span class="tag">Always visible</span>` : "",
+    hqNeed ? `<span class="tag tech">Needs HQ Lv ${hqNeed}</span>` : "",
     b.requires ? `<span class="tag tech">Needs ${b.requires.map((k) => BUILDINGS[k].name).join(" or ")}</span>` : "",
     b.requiresAll ? `<span class="tag tech">Needs ${b.requiresAll.map((k) => BUILDINGS[k].name).join(", ")}</span>` : ""
   ].join("");
@@ -354,7 +357,7 @@ export function buildingCard(kind: BuildingKind, { id = true } = {}): string {
     builds.length ? `<div class="beats"><h4>Builds</h4>${builds.map(U_NAME).join(", ")}</div>` : "",
     unlocks.length ? `<div class="beats"><h4>Unlocks</h4>${unlocks.map(U_NAME).join(", ")}</div>` : "",
     b.requires || b.requiresAll
-      ? `<div class="fears"><h4>Needs</h4>${b.requires ? b.requires.map(B_NAME).join(" or ") : b.requiresAll!.map(B_NAME).join(", ")}</div>`
+      ? `<div class="fears"><h4>Needs</h4>${hqNeed ? `HQ Lv ${hqNeed}, ` : ""}${b.requires ? b.requires.map(B_NAME).join(" or ") : b.requiresAll!.map(B_NAME).join(", ")}</div>`
       : ""
   ].filter(Boolean);
   return `<article${id ? ` id="${kind}"` : ""}>

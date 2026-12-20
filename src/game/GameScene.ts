@@ -39,7 +39,7 @@ import { WreckRenderer } from "./render/wrecks";
 import { PowerRenderer } from "./render/powers";
 import { BorderView } from "./render/border";
 import { ObjectiveRenderer } from "./render/objectives";
-import { createHud, type DuelHud, type EndOpts, type Hud, trackName } from "../ui/hud";
+import { createHud, type DuelHud, type EndOpts, type Hud, researchedNote } from "../ui/hud";
 import { PlacementView } from "./placement-view";
 import { CommandUi } from "../ui/command";
 import { showOpenerPicker } from "../ui/openers";
@@ -1234,7 +1234,7 @@ export class GameScene {
       }
       case "researched": {
         if (ev.faction !== PLAYER || gameMode.spectator) return;
-        this.hud.notify(`Research complete: ${trackName(ev.track)} Lv ${ev.level}`, "good");
+        this.hud.notify(researchedNote(ev.track, ev.level, w), "good");
         sfx.play("ready", 0.6);
         const b = w.buildings.get(ev.buildingId);
         if (b) {

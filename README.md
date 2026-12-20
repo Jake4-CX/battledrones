@@ -117,9 +117,12 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
 - **Upgrades** (UPGRADES.md): each building's ⬆ tab researches its own
   kinds. Every unit kind has its own three levels (tougher, harder-hitting
   fighters; Harvesters that dig faster and carry more), as do Turrets, SAM
-  Sites and the Radar, and Construction Crews put up two and then three
-  buildings at once. A level counts for everything of its kind, already out
+  Sites and the Radar. A level counts for everything of its kind, already out
   or still to come, on top of veteran stars. The AI researches too.
+- **HQ levels** (HQ-LEVELS.md): level up your HQ to unlock the rest, as with
+  Age of Empires' ages. Lv 2 opens the Tech Lab, Lv 3 the Gantry; each lets
+  your upgrades go a level higher, puts up one more building at a time and
+  makes your whole base tougher.
 - **Recyclers** (RECYCLER.md): fields run dry, a Recycler doesn't. Up to
   three (they need a Tech Lab) make scrap for ever, more with each upgrade, but they are lightly
   built and pay whoever wrecks one: guard yours, raid theirs.

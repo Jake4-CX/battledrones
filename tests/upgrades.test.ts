@@ -31,36 +31,36 @@ describe("the track table", () => {
     expect(TRACKS.length).toBe(20);
     expect(new Set(TRACKS).size).toBe(20);
     expect(TRACKS).not.toContain("goliath");
-    expect(TRACKS.slice(-5)).toEqual(["turret", "sam-site", "radar", "crews", "recycler"]);
+    expect(TRACKS.slice(-5)).toEqual(["turret", "sam-site", "radar", "hq", "recycler"]);
     expect(trackOf("goliath")).toBeNull();
-    expect(trackOf("hq")).toBeNull();
+    expect(trackOf("hq")).toBe("hq");
     expect(trackOf("fab-plant")).toBeNull();
     expect(trackOf("stinger")).toBe("stinger");
     expect(trackOf("sam-site")).toBe("sam-site");
-    expect(maxLevel("crews")).toBe(2);
+    expect(maxLevel("hq")).toBe(2);
     expect(maxLevel("sniper")).toBe(3);
   });
 
-  it("prices a level at the kind's cost × (n + 0.5), to the nearest 25; the Radar and Crews have their own", () => {
+  it("prices a level at the kind's cost × (n + 0.5), to the nearest 25; the Radar and the HQ have their own", () => {
     const prices = (t: Parameters<typeof trackCost>[0]) => Array.from({ length: maxLevel(t) }, (_, i) => trackCost(t, i + 1));
     expect(prices("stinger")).toEqual([225, 375, 525]);
     expect(prices("trooper")).toEqual([150, 250, 350]);
     expect(prices("mastodon")).toEqual([725, 1200, 1675]);
     expect(trackCost("turret", 1)).toBe(350);
     expect(prices("radar")).toEqual([200, 350, 500]);
-    expect(prices("crews")).toEqual([400, 700]);
+    expect(prices("hq")).toEqual([400, 900]);
   });
 
   it("takes 30, 40 and 50 seconds", () => {
-    expect([1, 2, 3].map(researchTicks)).toEqual([300, 400, 500]);
+    expect([1, 2, 3].map((n) => researchTicks("stinger", n))).toEqual([300, 400, 500]);
   });
 
-  it("is researched where the unit is trained; defences at the Tech Lab, Crews at the HQ", () => {
+  it("is researched where the unit is trained; defences at the Tech Lab, the HQ's level at the HQ", () => {
     expect(researchedAt("stinger")).toBe("fab-plant");
     expect(researchedAt("wasp")).toBe("airpad");
     expect(researchedAt("trooper")).toBe("assembly-bay");
     expect(researchedAt("harvester")).toBe("hq");
-    expect(researchedAt("crews")).toBe("hq");
+    expect(researchedAt("hq")).toBe("hq");
     for (const t of ["turret", "sam-site", "radar"] as const) expect(researchedAt(t)).toBe("tech-lab");
   });
 });
@@ -100,7 +100,7 @@ describe("a side's levels", () => {
     const b = createSkirmishWorld();
     b.factions.blue.crews = 2;
     const c = createSkirmishWorld();
-    hqOf(c, "blue")!.research = { track: "crews", level: 1, remaining: 10 };
+    hqOf(c, "blue")!.research = { track: "hq", level: 1, remaining: 10 };
     const d = createSkirmishWorld();
     d.factions.red.upgrades.stinger = 1;
     const hashes = [base, ...[a, b, c, d].map(worldHash)];
@@ -292,7 +292,9 @@ describe("research", () => {
     expect(w.fx.filter((e) => e.type === "researched")).toEqual([
       { type: "researched", faction: "blue", track: "stinger", level: 1, buildingId: fab.id }
     ]);
-    // and on to the next level
+    // and on to the next level (the HQ's comes first)
+    expect(startResearch(w, "blue", fab.id, "stinger")).toBe(false);
+    f.upgrades.hq = 1;
     expect(startResearch(w, "blue", fab.id, "stinger")).toBe(true);
     expect(fab.research).toEqual({ track: "stinger", level: 2, remaining: 400 });
   });
@@ -321,7 +323,8 @@ describe("research", () => {
     expect(startResearch(w, "blue", fab2.id, "stinger")).toBe(false);
     expect(why("flak-crawler", fab)).toBe("Busy");
     expect(why("flak-crawler", fab2)).toBeNull();
-    // Lv 3 needs a Tech Lab; a fourth level there isn't
+    // Lv 3 needs an HQ at Lv 3 and a Tech Lab; a fourth level there isn't
+    f.upgrades.hq = 2;
     f.upgrades.mastodon = 2;
     expect(why("mastodon", fab2)).toBe("Needs a Tech Lab");
     spawnBuilding(w, "tech-lab", "blue", 28, 20);
@@ -404,7 +407,7 @@ describe("research", () => {
 
     const fab2 = spawnBuilding(w, "fab-plant", "blue", 24, 20);
     const tech = spawnBuilding(w, "tech-lab", "blue", 28, 20);
-    f.upgrades.mastodon = 2;
+    Object.assign(f.upgrades, { mastodon: 2, hq: 2 });
     expect(startResearch(w, "blue", fab2.id, "mastodon")).toBe(true);
     tech.hp = 0;
     step(w, []);
@@ -416,11 +419,11 @@ describe("research", () => {
     expect(fab2.research!.remaining).toBe(left - 1);
   });
 
-  it("Construction Crews: one more site goes up at a time", () => {
+  it("an HQ level: one more site goes up at a time", () => {
     const { w, hq, f } = lab();
-    step(w, [research(hq.id, "crews")]);
-    run(w, 300);
-    expect(levelOf(w, "blue", "crews")).toBe(1);
+    step(w, [research(hq.id, "hq")]);
+    run(w, 450);
+    expect(levelOf(w, "blue", "hq")).toBe(1);
     expect(f.crews).toBe(2);
     expect(w.factions.red.crews).toBe(1);
     const sites = [24, 28].map((x) => {
@@ -435,9 +438,9 @@ describe("research", () => {
   it("is each side's own, with four sides too", () => {
     const w = createMapWorld("compass-rose");
     w.factions.green.scrap = 5000;
-    step(w, [{ type: "research", faction: "green", buildingId: hqOf(w, "green")!.id, track: "crews" }]);
-    run(w, 300);
-    expect((["blue", "red", "green", "purple"] as const).map((s) => [levelOf(w, s, "crews"), w.factions[s].crews])).toEqual([
+    step(w, [{ type: "research", faction: "green", buildingId: hqOf(w, "green")!.id, track: "hq" }]);
+    run(w, 450);
+    expect((["blue", "red", "green", "purple"] as const).map((s) => [levelOf(w, s, "hq"), w.factions[s].crews])).toEqual([
       [0, 1], [0, 1], [1, 2], [0, 1]
     ]);
   });
@@ -448,14 +451,14 @@ describe("research", () => {
       const at: Record<number, Command[]> = {
         3: [research(fab.id, "stinger"), research(hq.id, "harvester")],
         40: [{ type: "cancelResearch", faction: "blue", buildingId: hq.id }],
-        60: [research(hq.id, "crews")]
+        60: [research(hq.id, "hq")]
       };
       const hashes: string[] = [];
-      for (let i = 0; i < 400; i++) {
+      for (let i = 0; i < 550; i++) {
         step(w, at[i] ?? []);
         hashes.push(worldHash(w));
       }
-      expect([levelOf(w, "blue", "stinger"), levelOf(w, "blue", "harvester"), levelOf(w, "blue", "crews")]).toEqual([1, 0, 1]);
+      expect([levelOf(w, "blue", "stinger"), levelOf(w, "blue", "harvester"), levelOf(w, "blue", "hq")]).toEqual([1, 0, 1]);
       return hashes;
     };
     expect(play()).toEqual(play());

@@ -7,6 +7,7 @@ import { pickAiOpener } from "../src/sim/openers";
 import { rulesOf, type MutatorId } from "../src/sim/rules";
 import { step } from "../src/sim/sim";
 import type { Faction, FxEvent, PerSide, UnitKind } from "../src/sim/types";
+import { shownLevel } from "../src/sim/upgrades";
 import { buildingCenter, hqOf } from "../src/sim/world";
 import { perSide } from "../src/sim/sides";
 
@@ -137,7 +138,7 @@ export function playMatch(map: string, blue: StrategyName, red: StrategyName, se
     if (opts.timing) worstTick = Math.max(worstTick, performance.now() - tickStart);
     const t = w.tick / TICK_RATE;
     for (const ev of w.fx as FxEvent[]) {
-      if (ev.type === "researched") m.research![ev.faction].push(`${ev.track} ${ev.level}@${(w.tick / TICK_RATE / 60).toFixed(1)}`);
+      if (ev.type === "researched") m.research![ev.faction].push(`${ev.track} ${shownLevel(ev.track, ev.level)}@${(w.tick / TICK_RATE / 60).toFixed(1)}`);
       if (ev.type === "built" && w.buildings.get(ev.id)?.kind === "recycler") m.recyclers![ev.faction].push(Math.round(t / 6) / 10);
       if (ev.type === "death") {
         window += ev.unitKind ? UNITS[ev.unitKind].cost : BUILDINGS[ev.buildingKind!].cost || 500;

@@ -1,4 +1,4 @@
-import { BUILDINGS, ECONOMY, GOLIATH, OBJECTIVES, UNITS } from "../balance";
+import { BUILDINGS, ECONOMY, GOLIATH, HQ_LEVELS, OBJECTIVES, UNITS } from "../balance";
 import { TICK_RATE } from "../balance";
 import { buildingBlocker, canPlaceBuilding, nearestReachableResource, nearestScrapTile, unitBlocker } from "../economy";
 import { isVisible, knownBuildings } from "../fog";
@@ -69,8 +69,9 @@ import {
   tileIndex
 } from "../world";
 import { ceasefireLeft, openTo } from "../ceasefire";
+import { hqGate, levelOf, trackBlocker } from "../upgrades";
 import { wantRecycler } from "./recycler";
-import { planResearch } from "./research";
+import { RESEARCH_AI, planHqLevel, planResearch } from "./research";
 
 export type AiMode = "buildup" | "harass" | "assault";
 export type Difficulty = "easy" | "normal" | "hard";
@@ -475,12 +476,17 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
     if (!ok) roomless = true;
     return ok;
   };
-  const wanted = nextBuilding(w, faction, myBuildings, s, gantryWanted, hq ? undefined : fits);
+  const next = nextBuilding(w, faction, myBuildings, s, gantryWanted, hq ? undefined : fits, threatened);
+  // (the build order waits for the HQ's next level: saved for like a building, HQ-LEVELS.md)
+  const levelDue = next === "hq";
+  const wanted = levelDue ? null : next;
+  const armyFirst = w.tick / TICK_RATE < (s.difficulty === "easy" ? RESEARCH_AI.easyHqArmyUntil : RESEARCH_AI.hqArmyUntil);
+  const levelSaving = levelDue && (!armyFirst || armyValue >= RESEARCH_AI.hqArmy);
   if (roomless) noteNoRoom(w, s); // (the base Goliath may move on to build more: ai/goliath.ts)
   // construction (CONSTRUCTION.md): a site goes down only while a crew is free, so no blueprints pile up
   const busy = sitesOf(w, faction).length >= f.crews;
   // scrap for when the fields are gone (ai/recycler.ts), once the base's next building is down
-  let recycle = wantRecycler(w, faction, s, threatened) && wanted === null;
+  let recycle = wantRecycler(w, faction, s, threatened) && next === null;
   /** What the site put down this pass costs: spent before anything below. */
   let placed = 0;
   if (!busy) {
@@ -527,8 +533,11 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   cmds.push(...goliathFields.cmds);
   const wantHarvesters = Math.max(1, s.strategy.harvesters + diff.extraHarvesters + depots + goliathFields.extra);
   // (Nomads: no HQ ever — the dug-in Goliath builds them, goliath.ts trainableAt)
+  const harvesterDue = !!hq && (hq.queue.length > 0 || (fieldsLeft && harvesters.length < wantHarvesters));
+  const level = planHqLevel(w, faction, s, { due: levelSaving, threatened, harvesterDue, harvesters: harvesters.length, scrap: f.scrap - placed });
+  cmds.push(...level.cmds);
   const yard = hq ? { id: hq.id, queue: hq.queue } : baseGoliath && trainableAt(w, "harvester") ? { id: baseGoliath.id, queue: baseGoliath.goliath!.queue } : null;
-  if (yard && fieldsLeft && harvesters.length < wantHarvesters && yard.queue.length === 0 && f.scrap >= UNITS.harvester.cost)
+  if (yard && !level.spent && fieldsLeft && harvesters.length < wantHarvesters && yard.queue.length === 0 && f.scrap >= UNITS.harvester.cost)
     cmds.push({ type: "produce", faction, buildingId: yard.id, unit: "harvester" });
   for (const h of harvesters) {
     if (goliathFields.keep.has(h.id)) continue; // (working a Goliath's field)
@@ -547,7 +556,7 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   // --- production: adaptive counters to the enemy composition -------------
   // reserve scrap while an important building (or a Recycler) is still wanted
   const reserve =
-    placed > 0 ? placed : busy ? 0 : recycle ? BUILDINGS.recycler.cost : wanted === null ? 0 : wanted === "turret" || wanted === "radar" ? 0 : Math.min(400, BUILDINGS[wanted].cost);
+    level.spent > 0 ? level.spent + placed : levelSaving ? Math.min(RESEARCH_AI.hqReserve, HQ_LEVELS.cost[levelOf(w, faction, "hq")]!) : placed > 0 ? placed : busy ? 0 : recycle ? BUILDINGS.recycler.cost : wanted === null ? 0 : wanted === "turret" || wanted === "radar" ? 0 : Math.min(400, BUILDINGS[wanted].cost);
   // the Goliath savings: a share of income set aside while the Gantry waits for one (ai/goliath.ts)
   const gantry = myBuildings.find((b) => b.kind === "gantry") ?? null;
   // (a Gantry site counts: the savings start as it goes up)
@@ -584,7 +593,7 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   // --- research (ai/research.ts): paid before more units
   const study = planResearch(w, faction, s, {
     threatened, airShort: ownAA < Math.ceil(s.seenAir * 0.6), spendable, army, harvesters: harvesters.length,
-    harvesterDue: !!yard && (yard.queue.length > 0 || (fieldsLeft && harvesters.length < wantHarvesters))
+    harvesterDue: levelDue || (!!yard && (yard.queue.length > 0 || (fieldsLeft && harvesters.length < wantHarvesters)))
   });
   for (const c of study.cmds) {
     cmds.push(c);
@@ -1155,6 +1164,9 @@ function observeEnemy(s: AiState, seen: Unit[], gantryBuilds = 0): void {
  * `gantry` (ai/goliath.ts wantGantry): a Gantry after the build order, with
  * whatever it still needs of its four prerequisites first. Outposts (built
  * in a Goliath's ring, far from base) don't count toward the base's order.
+ * "hq": the next thing waits for the HQ's next level (HQ-LEVELS.md), which
+ * could start now; when it couldn't (busy, or the base is `threatened`), the
+ * order goes on past it.
  */
 function nextBuilding(
   w: World,
@@ -1162,7 +1174,8 @@ function nextBuilding(
   myBuildings: Building[],
   s: AiState,
   gantry = false,
-  fits?: (kind: BuildingKind) => boolean
+  fits?: (kind: BuildingKind) => boolean,
+  threatened = false
 ): BuildingKind | null {
   const have = new Map<BuildingKind, number>();
   // (with no HQ every building is an outpost: then they're the base)
@@ -1215,6 +1228,8 @@ function nextBuilding(
         continue;
       }
     }
+    const hq = hqOf(w, faction);
+    if (hq && !threatened && !bannedBy(w, kind, faction) && hqGate(w, faction, HQ_LEVELS.needs[kind] ?? 1) && !trackBlocker(w, faction, "hq", hq)) return "hq";
     if (buildingBlocker(w, faction, kind)) continue;
     if (fits && !fits(kind)) continue; // (no room for it in any ring: the next thing that fits)
     return kind;

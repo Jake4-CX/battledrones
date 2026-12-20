@@ -1,4 +1,4 @@
-import { BUILDINGS, ECONOMY, GOLIATH, RECYCLER, TERRAIN, TICK_RATE, UNITS } from "./balance";
+import { BUILDINGS, ECONOMY, GOLIATH, HQ_LEVELS, RECYCLER, TERRAIN, TICK_RATE, UNITS } from "./balance";
 import { anchoredGoliaths, goliathTrainer, goliathsOf, hasGoliath, inGoliathRing, isAnchored, overlapsGoliath, trainableAt, unitCost } from "./goliath";
 import { moveUnitToward } from "./movement";
 import { blocksObjective } from "./objectives";
@@ -43,7 +43,7 @@ import { borderMask, openTo } from "./ceasefire";
 import { applySpawnRank, bannedBy, incomeOf, rulesOf } from "./rules";
 import { atan2, hypot } from "./fmath";
 import { NEIGHBOURS, QUARTER, sidesOf, turnTile } from "./sides";
-import { cancelResearch, carryOf, levelOf, mineRateOf, startResearch, trackCost } from "./upgrades";
+import { cancelResearch, carryOf, hqGate, levelOf, mineRateOf, startResearch, trackCost } from "./upgrades";
 
 // ---------------------------------------------------------- tech rules ----
 
@@ -66,6 +66,8 @@ export function buildingBlocker(w: World, faction: Faction, kind: BuildingKind):
     if (n >= RECYCLER.max) return `${RECYCLER.max} at most`;
   }
   if (stats.unique && hasBuildingOrSite(w, faction, kind)) return "One per side";
+  const gate = hqGate(w, faction, HQ_LEVELS.needs[kind] ?? 1);
+  if (gate) return gate;
   if (stats.requires && !stats.requires.some((k) => hasBuilding(w, faction, k)))
     return `Needs ${stats.requires.map((k) => BUILDINGS[k].name).join(" or ")}`;
   const missing = (stats.requiresAll ?? []).filter((k) => !hasBuilding(w, faction, k));

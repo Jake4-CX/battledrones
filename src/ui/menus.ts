@@ -50,8 +50,8 @@ export function menuFor(w: World, f: Faction, sel: { building: number | null; un
     // (a defence offers its own upgrade, though it's the Tech Lab that researches it)
     const own = trackOf(b.kind);
     const tracks = TRACKS.filter((t) => researchedAt(t) === b.kind || t === own);
-    // (Crews first at the HQ: it's the one for the builder)
-    if (b.kind === "hq") tracks.sort((x, y) => Number(y === "crews") - Number(x === "crews"));
+    // (the HQ's own level first: the rest waits for it)
+    if (b.kind === "hq") tracks.sort((x, y) => Number(y === "hq") - Number(x === "hq"));
     else if (trains.length > 0) tracks.sort((x, y) => trains.indexOf(`u:${x}`) - trains.indexOf(`u:${y}`));
     if (tracks.length > 0) pages.push({ id: "upgrade", keys: tracks.map((t) => `r:${t}`) });
     return pages.length > 0 ? { id: `b${b.id}`, pages } : null;
@@ -72,7 +72,7 @@ export function menuFor(w: World, f: Faction, sel: { building: number | null; un
 
 /** One entry of the queue strip. */
 export interface StripItem {
-  /** "at:fab-plant" (the building itself, free), "train:stinger", "research:crews", "site:turret". */
+  /** "at:fab-plant" (the building itself, free), "train:stinger", "research:hq", "site:turret". */
   key: string;
   type: "at" | "train" | "research" | "site";
   /** Whose picture it shows. */
@@ -118,7 +118,7 @@ export function queueStrip(w: World, f: Faction, view: BuildView): StripItem[] {
     for (const b of mine)
       if (b.kind === home && b.research)
         out.push({
-          key: `research:${b.research.track}`, type: "research", kind: b.research.track === "crews" ? "hq" : b.research.track,
+          key: `research:${b.research.track}`, type: "research", kind: b.research.track,
           track: b.research.track, home, count: 1, share: researchShare(b.research), ids: [b.id]
         });
   };

@@ -29,7 +29,8 @@ export const DEFAULT_SCRIPT: Script = {
     "4": [{ build: "assembly-bay" }],
     "9": [{ produce: "harvester" }],
     "12": [{ build: "airpad" }],
-    "20": [{ build: "tech-lab" }],
+    "17": [{ research: "hq" }], // (45 s: 9 rounds)
+    "27": [{ build: "tech-lab" }],
     "30": [{ build: "turret" }]
   },
   repeat: [

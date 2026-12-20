@@ -282,7 +282,7 @@ through filters (an enemy death shows only if it was in sight), and the
 | Harvest | `{ "harvest": [3, 14], "at": [14, 43] }` |
 | Build a unit | `{ "produce": "flak-crawler" }` (at any eligible producer), or `{ "produce": "wasp", "at": 24 }`; an anchored Goliath id can train infantry, and harvesters under Nomads or Armada |
 | Build a building | `{ "build": "sam-site" }` places it at the spot the game would suggest (`suggestPlacement`), or `{ "build": "sam-site", "at": [9, 42] }` |
-| Research an upgrade | `{ "research": "stinger" }` (at a free Fab Plant), or with `"at": 10`; any unit but the Goliath, `turret`, `sam-site`, `radar` or `crews`. `{ "cancel": "research" }` calls off the newest, refunded (UPGRADES.md) |
+| Research an upgrade | `{ "research": "stinger" }` (at a free Fab Plant), or with `"at": 10`; any unit but the Goliath, `turret`, `sam-site`, `radar`, or `hq` for its next level (HQ-LEVELS.md). `{ "cancel": "research" }` calls off the newest, refunded (UPGRADES.md) |
 | Cancel, sell, rally | `{ "cancel": "flak-crawler", "at": 10 }`, `{ "sell": 72 }`, `{ "rally": 10, "to": [12, 40] }` |
 | Calldowns | `{ "calldown": "barrage", "at": [44, 9] }` |
 | Condor | `{ "board": [91, 133], "condor": 103 }`, `{ "unload": [103], "at": [11, 11] }` |
@@ -870,12 +870,12 @@ Where the build differs from, or adds to, the text above:
   (CONSTRUCTION.md), paid up front: at `"at"`, or where the built-in
   commander would put it (production by the HQ, defences toward the enemy, a
   Recycler behind the HQ, a depot by a field no drop-off serves), searched in the side's own frame. A
-  blocked spot is refused with the reason. Sites build one at a time in the
+  blocked spot is refused with the reason. Sites build one at a time (more with a higher HQ) in the
   order placed, can be attacked while they go up, and `{"cancel":
   "building"}` calls off the newest (or `"at": "#id"`, that one). The
   observation lists each site, its progress and whether it's waiting.
 - **Research.** `{"research": "stinger"}` upgrades a unit kind (or the
-  `turret`, `sam-site`, `radar`, `recycler` or `crews`) at a free building that
+  `turret`, `sam-site`, `radar`, `recycler` or the `hq`'s level) at a free building that
   researches it, one with an empty queue first, or the one in `"at"`
   (UPGRADES.md). The observation lists the side's levels (`UPGRADES`) and
   what is going on (`RESEARCH … 40%`); the news says what finished.

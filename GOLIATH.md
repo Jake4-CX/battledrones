@@ -166,7 +166,7 @@ built at a new top-of-the-tree building, the **Gantry**.
 
 ## The Gantry
 
-- **Prerequisites:** a Fab Plant, an Airpad, a Tech Lab **and** an Assembly
+- **Prerequisites:** the HQ at Lv 3 (HQ-LEVELS.md), a Fab Plant, an Airpad, a Tech Lab **and** an Assembly
   Bay. A building's `requires` list means "any one of these" today
   (`src/sim/economy.ts`); the Gantry needs "all of these".
 - **One Gantry per side.**

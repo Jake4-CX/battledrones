@@ -61,7 +61,7 @@ describe("when the AI wants a Recycler", () => {
       const { w, s } = base(have);
       w.tick = 600 * TICK_RATE;
       w.factions.blue.scrap = 5000;
-      w.factions.blue.upgrades.crews = 1;
+      w.factions.blue.upgrades.hq = 1;
       const c = planResearch(w, "blue", s, { threatened: false, airShort: false, harvesterDue: false, spendable: 5000, army: [], harvesters: 0 }).cmds[0];
       return c?.type === "research" ? c.track : null;
     };

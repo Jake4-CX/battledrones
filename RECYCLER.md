@@ -30,7 +30,7 @@ upgraded.
 
 | | |
 |---|---|
-| Built | from the HQ's Build page (after the Depot; it fills the page's ten cells), in build range like anything else; needs a Tech Lab (WOODS.md; a Fab Plant, Airpad or Assembly Bay at first) |
+| Built | from the HQ's Build page (after the Depot; it fills the page's ten cells), in build range like anything else; needs a Tech Lab (so HQ Lv 2, HQ-LEVELS.md; WOODS.md; a Fab Plant, Airpad or Assembly Bay at first) |
 | Cost, time, size | 500 scrap, 15 s, 2×2 |
 | HP | 500 (a Depot has 800, a Fab Plant 1000) |
 | Limit | 3 per side, sites counted ("3 at most") |

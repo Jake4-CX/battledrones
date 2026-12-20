@@ -286,13 +286,13 @@ describe("four-player protocol", () => {
     expect(sanitizeCommand({ type: "build", building: "castle", tx: 1, ty: 1 }, "red")).toBeNull();
     expect(sanitizeCommand({ type: "build", building: "turret", tx: 1.5, ty: 1 }, "red")).toBeNull();
     expect(sanitizeCommand({ type: "cancelBuilding" }, "red")).toBeNull();
-    expect(sanitizeCommand({ type: "research", faction: "blue", buildingId: 7, track: "crews" }, "green")).toEqual({
-      type: "research", faction: "green", buildingId: 7, track: "crews"
+    expect(sanitizeCommand({ type: "research", faction: "blue", buildingId: 7, track: "hq" }, "green")).toEqual({
+      type: "research", faction: "green", buildingId: 7, track: "hq"
     });
     expect(sanitizeCommand({ type: "research", buildingId: 7, track: "goliath" }, "red")).toBeNull();
     expect(sanitizeCommand({ type: "build", building: "recycler", tx: 3, ty: 4 }, "red")).toEqual({ type: "build", faction: "red", building: "recycler", tx: 3, ty: 4 });
     expect(sanitizeCommand({ type: "research", buildingId: 7, track: "recycler" }, "red")).toEqual({ type: "research", faction: "red", buildingId: 7, track: "recycler" });
-    expect(sanitizeCommand({ type: "research", track: "crews" }, "red")).toBeNull();
+    expect(sanitizeCommand({ type: "research", track: "hq" }, "red")).toBeNull();
     expect(sanitizeCommand({ type: "cancelResearch", buildingId: 7 }, "red")).toEqual({ type: "cancelResearch", faction: "red", buildingId: 7 });
     expect(sanitizeCommand({ type: "cancelResearch" }, "red")).toBeNull();
     expect(sanitizeCommand({ type: "startBuilding", building: "turret" }, "red")).toBeNull();

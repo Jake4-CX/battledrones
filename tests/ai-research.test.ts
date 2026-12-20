@@ -10,7 +10,7 @@ import { createWorld, hqOf, spawnBuilding, spawnUnit } from "../src/sim/world";
 
 describe("planResearch", () => {
   /** Blue's base (an HQ, a Fab Plant, an Airpad, a Tech Lab) at `secs`, with an army of `kinds`. */
-  function base(secs: number, kinds: Partial<Record<UnitKind, number>> = {}, difficulty: Difficulty = "normal", strategy: StrategyName = "balanced", crews = 1) {
+  function base(secs: number, kinds: Partial<Record<UnitKind, number>> = {}, difficulty: Difficulty = "normal", strategy: StrategyName = "balanced") {
     const w = createWorld(48, 48);
     spawnBuilding(w, "hq", "blue", 2, 42);
     spawnBuilding(w, "hq", "red", 43, 2);
@@ -19,7 +19,7 @@ describe("planResearch", () => {
     spawnBuilding(w, "tech-lab", "blue", 16, 42);
     w.tick = secs * TICK_RATE;
     w.factions.blue.scrap = 5000;
-    w.factions.blue.upgrades.crews = crews;
+    w.factions.blue.upgrades.hq = 1;
     const army = Object.entries(kinds).flatMap(([k, n]) => Array.from({ length: n! }, (_, i) => spawnUnit(w, k as UnitKind, "blue", 20 + i, 30)));
     const s = createAiState(strategy, difficulty, 1);
     const plan = (over: Partial<Parameters<typeof planResearch>[3]> = {}) =>
@@ -31,14 +31,13 @@ describe("planResearch", () => {
     return { w, plan, track, up: w.factions.blue.upgrades };
   }
 
-  it("starts one thing a pass: Crews first, once the mid game is here", () => {
-    const early = base(299, { stinger: 6 }, "normal", "balanced", 0);
-    expect(early.track({ harvesters: 5 })).toBeNull(); // (the opening is for an army)
-    const { plan, track, up } = base(300, { stinger: 6 }, "normal", "balanced", 0);
-    expect(plan()).toMatchObject({ cmds: [{ type: "research", track: "crews" }], spent: 400 });
+  it("starts one thing a pass, once the mid game is here", () => {
+    expect(base(299, { stinger: 6 }).track({ harvesters: 5 })).toBeNull(); // (the opening is for an army)
+    const { plan, up } = base(300, { stinger: 6, wasp: 6 });
+    expect(plan()).toMatchObject({ cmds: [{ type: "research", track: "wasp" }], spent: 300 });
     expect(plan().cmds.length).toBe(1);
-    up.crews = 1; // (one level does: then its army)
-    expect(track()).toBe("stinger");
+    Object.assign(up, { hq: 0, wasp: 1, stinger: 1 }); // (no higher than its HQ)
+    expect(plan().cmds).toEqual([]);
   });
 
   it("then what it fields most of, if there's enough of it to be worth the price", () => {
@@ -48,7 +47,7 @@ describe("planResearch", () => {
     expect(track()).toBe("stinger");
     expect(base(300, { stinger: 4 }).track()).toBeNull();
     const late = base(720, { wasp: 11 });
-    late.up.wasp = 2;
+    Object.assign(late.up, { wasp: 2, hq: 2 });
     expect(late.track()).toBe("wasp");
     // Ironclad leans on its Mastodons
     expect(base(300, { mastodon: 4, lancer: 6 }).track()).toBe("lancer");
@@ -67,11 +66,11 @@ describe("planResearch", () => {
     expect(track({ spendable: 500 })).toBe("stinger");
   });
 
-  it("the raiders (Rush, Air Swarm) leave Crews and harvesters for later: their window is early", () => {
+  it("the raiders (Rush, Air Swarm) leave harvesters for later: their window is early", () => {
     for (const raider of ["rush", "airswarm"] as const) {
-      expect(base(450, { stinger: 6 }, "normal", raider, 0).track({ harvesters: 4 })).toBe("stinger");
-      expect(base(450, {}, "normal", raider, 0).track({ harvesters: 4 })).toBeNull();
-      expect(base(480, {}, "normal", raider, 0).track({ harvesters: 4 })).toBe("crews");
+      expect(base(450, { stinger: 6 }, "normal", raider).track({ harvesters: 4 })).toBe("stinger");
+      expect(base(450, {}, "normal", raider).track({ harvesters: 4 })).toBeNull();
+      expect(base(480, {}, "normal", raider).track({ harvesters: 4 })).toBe("harvester");
     }
   });
 
@@ -88,10 +87,8 @@ describe("planResearch", () => {
   });
 
   it("nothing at the HQ while a Harvester is due there: its income comes first", () => {
-    const { track, up } = base(420, { stinger: 6 }, "normal", "balanced", 0);
-    expect(track({ harvesters: 3 })).toBe("crews");
-    expect(track({ harvesters: 3, harvesterDue: true })).toBe("stinger");
-    up.stinger = 2;
+    const { track } = base(420);
+    expect(track({ harvesters: 3 })).toBe("harvester");
     expect(track({ harvesters: 3, harvesterDue: true })).toBeNull();
   });
 
@@ -118,7 +115,6 @@ describe("how much at once", () => {
       }
       w.tick = secs * TICK_RATE;
       w.factions.blue.scrap = 5000;
-      w.factions.blue.upgrades.crews = 1;
       const army = Array.from({ length: 6 }, (_, i) => spawnUnit(w, "stinger", "blue", 20 + i, 30));
       const s = createAiState("balanced", "normal", 1);
       return planResearch(w, "blue", s, { threatened: false, airShort: false, harvesterDue: false, spendable: 5000, army, harvesters: 2 }).cmds.length;
@@ -165,10 +161,10 @@ describe("the commander", () => {
 });
 
 describe("AI against AI", () => {
-  it("researches Construction Crews and what it fights with, every order a good one", () => {
+  it("levels up its HQ and researches what it fights with, every order a good one", () => {
     // (not every side in every match: about one in five of those over 12 minutes never has scrap to spare)
     const done: Track[] = [];
-    for (const seed of [5, 6]) {
+    for (const seed of [5, 7]) {
       const w = createMapWorld("frostbite", { seed });
       const ai = { blue: createAiState("balanced", "normal", seed), red: createAiState("boom", "normal", seed + 20) };
       for (let i = 0; i < 15 * 60 * TICK_RATE && !w.winner; i++) {
@@ -184,7 +180,7 @@ describe("AI against AI", () => {
         for (const e of w.fx) if (e.type === "researched") done.push(e.track);
       }
     }
-    expect(done).toContain("crews");
+    expect(done).toContain("hq");
     expect(done.some((t) => t in UNITS && t !== "harvester")).toBe(true);
   }, 60_000);
 });
