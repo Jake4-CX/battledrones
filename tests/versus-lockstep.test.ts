@@ -7,7 +7,7 @@ import { createAiState, tickAi, type AiState, type StrategyName } from "../src/s
 import { worldHash } from "../src/sim/checksum";
 import { allowedOpener, pickAiOpener, type OpenerId } from "../src/sim/openers";
 import { hash32 } from "../src/sim/rand";
-import { rulesOf, type MutatorId } from "../src/sim/rules";
+import type { MutatorId } from "../src/sim/rules";
 import { setupWorld, type MatchSetup } from "../src/sim/setup";
 import { step } from "../src/sim/sim";
 import type { Command, Faction, World } from "../src/sim/types";
@@ -1646,8 +1646,7 @@ describe("two phones in lockstep over PacketAir, an AI on each", () => {
       const r = duel({
         map: "riverlands", seed: 8, strategies: [null, "balanced"], delay: 5, ticks: TICKS,
         prepare: (w) => {
-          // (ids 10 apart, as in a long match: red's spare scouts take the ones between, and no room in its army)
-          w.rules = { ...rulesOf(w), armyMult: 100 };
+          // (ids 10 apart, as in a long match: red's spare scouts take the ones between)
           for (let i = 0; i < 30; i++) {
             spawnUnit(w, "stinger", "blue", 8 + (i % 6), 40 + Math.floor(i / 6));
             for (let j = 0; j < 9; j++) spawnUnit(w, "scout", "red", 48, 8);
@@ -1675,7 +1674,7 @@ describe("two phones in lockstep over PacketAir, an AI on each", () => {
       // every unit hears an order at least as new as each one given within 6 s, none waiting for ever behind the
       // rest (in plain FIFO order the queue grew for as long as the orders kept coming: 20–40 s behind at 2 s)
       let worst = 0;
-      const checked = orders.filter(({ at }) => at + 50 <= end);
+      const checked = orders.filter(({ at }) => at + 60 <= end); // (as long as one may take to land, below)
       expect(checked.length).toBeGreaterThan(400 / every);
       for (const [n, { at, ids }] of checked.entries())
         for (const id of ids) {

@@ -57,9 +57,10 @@ export function troopBlocker(w: World, f: Faction, kind: UnitKind, coming?: Troo
   const room = kind === "harvester" ? 1 : roomOf(kind);
   const has = troopsOf(w, f)[which] + (coming?.[which] ?? 0);
   if (has + room <= max[which]) return null;
-  const full = has >= max[which] ? (which === "army" ? "Army full" : "Harvesters full") : `Needs room for ${room}`;
+  const full = has >= max[which];
+  const what = full ? (which === "army" ? "Army full" : "Harvesters full") : `Needs room for ${room}`;
   const level = hqLevel(w, f);
   return hqLocks(w) && level < TROOPS.army.length && hqOf(w, f)
-    ? `${full}: HQ Lv ${level + 1} raises it to ${troopLimitAt(w, level + 1)[which]}`
-    : `${full} (${max[which]})`;
+    ? `${what}: HQ Lv ${level + 1} raises ${full ? "it" : "the limit"} to ${troopLimitAt(w, level + 1)[which]}`
+    : `${what} (${full ? "" : "limit "}${max[which]})`;
 }

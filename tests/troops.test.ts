@@ -132,7 +132,7 @@ describe("at the limit", () => {
     const w = base();
     add(w, "stinger", 14);
     expect(unitBlocker(w, "blue", "stinger")).toBeNull();
-    expect(unitBlocker(w, "blue", "mastodon")).toBe("Needs room for 2: HQ Lv 2 raises it to 35");
+    expect(unitBlocker(w, "blue", "mastodon")).toBe("Needs room for 2: HQ Lv 2 raises the limit to 35");
   });
 
   it("says so plainly when no level will raise it", () => {
@@ -140,6 +140,10 @@ describe("at the limit", () => {
     w.factions.blue.upgrades.hq = 2;
     add(w, "stinger", TROOPS.army[2]!);
     expect(unitBlocker(w, "blue", "stinger")).toBe("Army full (60)");
+    [...w.units.values()].slice(0, 2).forEach((u) => w.units.delete(u.id));
+    expect(unitBlocker(w, "blue", "mastodon")).toBeNull();
+    add(w, "stinger", 1);
+    expect(unitBlocker(w, "blue", "mastodon")).toBe("Needs room for 2 (limit 60)");
     const lost = base();
     add(lost, "goliath", 3);
     hqOf(lost, "blue")!.hp = 0;

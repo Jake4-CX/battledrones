@@ -295,6 +295,8 @@ const RETREAT_ARMY_VALUE = 350;
  * and the side ahead at 4:00 won 87–90%).
  */
 const WAVE_LAUNCH = 0.75;
+/** …or of its whole army, when that is full (some of it stays on guard). */
+const FULL_LAUNCH = 0.6;
 /** No raids before this: an opener's starting units guard home while both sides settle in. */
 const OPENING_GRACE = 45 * TICK_RATE;
 /** Enemy army value at the HQ that, if it outguns the home guard, recalls everyone. */
@@ -929,7 +931,8 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
     const stagedValue = value(staged) + Math.min(goliathStaged, value(staged));
     // Air War: fragile aircraft trickling in just feed the defences, so launch one big wave
     const airWar = bannedBy(w, "fab-plant", faction) !== null && !infantryWar;
-    const launchAt = airWar ? assaultAt : Math.max(450, assaultAt * WAVE_LAUNCH);
+    // (a full army goes with most of what it has, however cheap: no more is coming, TROOP-LIMIT.md)
+    const launchAt = Math.min(airWar ? assaultAt : Math.max(450, assaultAt * WAVE_LAUNCH), armyFull(spare) ? armyValue * FULL_LAUNCH : Infinity);
 
     if (stagedValue >= launchAt) {
       const target = pickPriorityTarget(w, faction, seen, enemyHqPos, focus);

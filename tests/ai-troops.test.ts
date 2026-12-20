@@ -65,8 +65,40 @@ describe("the commander with a full army", () => {
   });
 });
 
+describe("a full army of cheap squads", () => {
+  it("goes out to fight, though its own bar for a wave is higher than it can ever reach", () => {
+    const { w, s } = pass(100, 1, FACTORIES, { trooper: 15 }, (w) => (w.factions.red.scrap = 0), "skyforce");
+    const hq = hqOf(w, "red")!;
+    let gone = false;
+    for (let t = 0; t < 90 * TICK_RATE && !gone; t++) {
+      w.factions.red.scrap = 0; // (no level, no new unit)
+      step(w, tickAi(w, "red", s));
+      gone = [...w.units.values()].filter((u) => u.faction === "red" && Math.hypot(u.x - hq.tx, u.y - hq.ty) > 20).length >= 6;
+    }
+    expect(gone).toBe(true);
+  }, 30_000);
+});
+
 describe("AI against AI", () => {
-  it("never trains past a limit, nor orders what there's no room for", () => {
+  it("fills its army without going over, with the scrap to train far more", () => {
+    const w = createMapWorld("frostbite", { seed: 5 });
+    const ai = { blue: createAiState("boom", "normal", 1), red: createAiState("balanced", "normal", 2) };
+    let full = 0;
+    for (let t = 0; t < 150 * TICK_RATE && !w.winner; t++) {
+      for (const f of ["blue", "red"] as const) w.factions[f].scrap = Math.max(w.factions[f].scrap, 3000);
+      const had = { blue: troopsOf(w, "blue").army, red: troopsOf(w, "red").army };
+      step(w, [...tickAi(w, "blue", ai.blue), ...tickAi(w, "red", ai.red)]);
+      for (const f of ["blue", "red"] as const) {
+        const [n, max] = [troopsOf(w, f).army, troopLimit(w, f)!.army];
+        // (only free units take it over: never more than it had)
+        if (n > max) expect(n, `${f} at ${w.tick}`).toBeLessThanOrEqual(had[f]);
+        if (n === max) full++;
+      }
+    }
+    expect(full).toBeGreaterThan(100);
+  }, 60_000);
+
+  it("never has too many Harvesters, nor orders what there's no room for", () => {
     const names = Object.keys(STRATEGIES) as StrategyName[];
     for (let i = 0; i < names.length; i += 2) {
       const w = createMapWorld("frostbite", { seed: 5 + i, mutators: ["ludicrous"] });
