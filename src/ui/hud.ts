@@ -23,7 +23,7 @@ import { createSurvivalHud } from "./survival";
 import { NAMED_RANK, heroLine, killsLabel, stars } from "../game/heroes";
 import { addReportSection, showReport } from "./report";
 import { markBanned, pauseRulesHtml } from "./career";
-import { ALL_UNITS, BUILDABLE, cancelAt, groupWork, menuFor, queueStrip, type Menu, type PageId, type StripItem } from "./menus";
+import { ALL_UNITS, BUILDABLE, cancelAt, groupWork, keepsTab, menuFor, queueStrip, type Menu, type PageId, type StripItem } from "./menus";
 import { rematchToken } from "../game/mode";
 import { createOpsHud } from "./ops";
 import { mountHudLayout } from "./layout";
@@ -495,7 +495,7 @@ export function createHud(api: HudApi): Hud {
     const next = ctrl.spectator ? null : menuFor(w, PLAYER, { building: ctrl.selectedBuilding, units: ctrl.selectedUnits });
     const key = next ? `${next.id}|${next.pages.map((p) => `${p.id}:${p.keys.join(",")}`).join("|")}` : "";
     const now = ctrl.selectedBuildings;
-    const same = next?.id === menu?.id || [...now].some((id) => menuOn.has(id));
+    const same = !!next && keepsTab(menu, next, menuOn, now);
     menuOn = now;
     if (key === menuKey) return;
     if (next && (!same || !next.pages.some((p) => p.id === page))) page = next.pages[0]!.id;
@@ -2002,6 +2002,6 @@ export const HELP_HTML = `
   <h3>Counters</h3><p>Stingers beat Flak · Flak beats aircraft · Wasps beat tanks · Raptors hunt aircraft · Mastodons crush ground armies · Mortars and Hornets smash bases and squads · Rocket Squads beat Mastodons · Snipers beat infantry · Rocket Squads, Wasps, Lancers and Hornets bring down Goliaths. Long-press any build button for details.</p>
   <h3>Terrain</h3><p>Roads are fast and mud is slow. No vehicle gets through woods, Lancers and Goliaths included: they go round, while infantry walk straight in and take cover. Water blocks tanks — Lancers hover across, aircraft fly over everything; the open sea round the Archipelago's islands stops Lancers too. Infantry walk through woods and mud at full speed but can't cross water or rock.</p>
   <h3>Camera</h3><p>Drag to pan, pinch to zoom, tap the minimap to jump. Pulsing arrows at the screen edge point at fights you can't see (red: you're being hit) — tap one to fly there, or tap ⚡ to cycle through them. Watching AI vs AI, the 🎥 cinematic camera (key C) follows the action by itself; pan or zoom and it hands the camera to you, taking it back a few seconds later.</p>
-  <h3>Keyboard</h3><p>With a building selected, <b>Q E R T F</b> and <b>Z X C V B</b> press its menu's buttons in order (each shows its key), and <b>Tab</b> changes tab. <b>H</b> goes to your HQ, <b>N</b> to your next factory (Shift+N: the one before). With no menu open: <b>Q</b> selects your army, <b>1–3</b> your squads. <b>W A S D</b> or the arrows move the camera, <b>+</b> and <b>−</b> zoom, <b>Space</b> or <b>P</b> pauses, <b>Delete</b> sells and <b>Esc</b> cancels.</p>
+  <h3>Keyboard</h3><p>With a building selected, <b>Q E R T F</b> and <b>Z X C V B</b> press its menu's buttons in order (each shows its key), and <b>Tab</b> changes tab. <b>H</b> goes to your HQ, <b>N</b> to your next factory (Shift+N: the one before). <b>Q</b> selects your army when no menu is open, and <b>1–3</b> your squads. <b>W A S D</b> or the arrows move the camera, <b>+</b> and <b>−</b> zoom, <b>Space</b> or <b>P</b> pauses, <b>Delete</b> sells the building selected (several ask first) and <b>Esc</b> cancels.</p>
   <h3>Speed</h3><p>Tap the <b>1×</b> chip by the clock for 1.5× or 2×; hold the clock to fast-forward at 3×.</p>`;
 

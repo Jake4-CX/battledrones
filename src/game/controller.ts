@@ -478,6 +478,9 @@ function sameOrder(a: Command, b: Command): boolean {
   }
 }
 
+/** "Sell all 3?" takes no second tap sooner than this: a double-tap, which selects a group, never sells one. */
+const SELL_SURE_MS = 400;
+
 /**
  * Bridges input/HUD and the sim: owns the player's selection, the command
  * queue drained each sim tick, and building-placement mode.
@@ -495,8 +498,11 @@ export class Controller {
     this.selectedBuildings = new Set(id === null ? [] : [id]);
     this.askedAt = -Infinity;
   }
-  /** The tick "Sell all 3?" was asked on. */
+  /** The tick "Sell all 3?" was asked on, and the clock then (ms). */
   private askedAt = -Infinity;
+  private askedMs = 0;
+  /** The player's clock (ms), whatever speed the match runs at. */
+  now: () => number = () => performance.now();
   /** ⚑ Rally is armed: the next tap on the map sets the selected buildings' rally point. */
   rallying = false;
   /** When set, taps place this building instead of commanding. */
@@ -1303,12 +1309,23 @@ export class Controller {
     return this.world.tick - this.askedAt < 5 * TICK_RATE;
   }
 
-  /** Sell what's selected: one building at once, several only when asked a second time. */
+  /**
+   * Sell what's selected: one building at once, several only when asked a
+   * second time (a double-tap is one tap). The question shows on the Sell chip,
+   * so an armed rally point, which hides it, gives way, and nothing is asked
+   * behind the pause menu.
+   */
   sellSelected(): void {
     const ids = [...this.selectedBuildings];
-    if (ids.length > 1 && !this.sellAsked) {
-      this.askedAt = this.world.tick;
-      return;
+    if (ids.length > 1) {
+      if (this.paused) return;
+      if (!this.sellAsked) {
+        this.askedAt = this.world.tick;
+        this.askedMs = this.now();
+        this.rallying = false;
+        return;
+      }
+      if (this.now() - this.askedMs < SELL_SURE_MS) return;
     }
     for (const buildingId of ids) this.enqueue({ type: "sell", faction: PLAYER, buildingId });
     this.selectedBuilding = null;

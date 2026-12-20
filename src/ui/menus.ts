@@ -70,6 +70,15 @@ export function menuFor(w: World, f: Faction, sel: { building: number | null; un
   return pages.length > 0 ? { id: `g${gs.map((u) => u!.id).join(",")}`, pages } : null;
 }
 
+/**
+ * Does the menu stay on its open tab as the selection goes from buildings
+ * `was` to `now`? The same menu, or one opened on some of the same buildings
+ * (one added, one taken out); any other starts on its first tab, and so does
+ * a site's on finishing: it had none till then.
+ */
+export const keepsTab = (open: Pick<Menu, "id"> | null, next: Pick<Menu, "id">, was: ReadonlySet<number>, now: ReadonlySet<number>): boolean =>
+  !!open && (open.id === next.id || [...now].some((id) => was.has(id)));
+
 /** What several selected buildings are doing between them, for their panel (MULTI-SELECT.md). */
 export interface GroupWork {
   /** What they train, by kind: how many, and how far the one furthest along is (0..1). */

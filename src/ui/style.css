@@ -6161,13 +6161,20 @@ button {
 }
 /* short landscape screens: the waiting queue beside the research, so the panel stays off the calldowns */
 @media (orientation: landscape) and (max-height: 500px) {
+  .selpanel {
+    max-width: min(100%, 450px);
+  }
   .selpanel .work {
     display: flex;
     align-items: center;
     gap: 8px;
+    min-width: 0;
   }
+  /* (several buildings can train six kinds at once: a second row where one won't fit) */
   .selpanel .work .queue {
     margin-top: 0;
+    flex-wrap: wrap;
+    min-width: 0;
   }
   .selpanel .work .qi {
     width: 26px;

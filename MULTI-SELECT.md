@@ -20,9 +20,10 @@ Empires has them.
 - **Training:** each tap adds one unit to the shortest queue among the selected.
   (With one selected nothing changes: the shortest queue of all of that kind.)
 - **Upgrades:** researched at one of the selected, an idle one first, while the
-  others go on training.
+  others go on training. All of them busy: at another of the kind, if one is free.
 - **Selling several asks first:** "Sell all 3?", then a second tap (or Delete)
   within 5 s. It's forgotten as soon as the selection changes or another order goes out.
+  A double-tap on Sell only asks, and it never asks where the question can't be seen.
 - The panel shows how many, what they train between them (a tap cancels one,
   from the longest queue) and any research.
 
@@ -40,6 +41,8 @@ Empires has them.
 - The key shows in each button's corner, only where there is a mouse.
 - While a menu is open its ten keys are the menu's, used or not, so Q (select
   army) and C (cinematic camera) never fire by surprise. No menu: as before.
+- Keys go by their place on the keyboard and are labelled as on a QWERTY one:
+  on others (AZERTY, QWERTZ) some labels don't match the keycaps.
 - A held key presses once. Ctrl, Alt and Cmd combinations stay the browser's.
   Nothing while paused, spectating, or once it's over.
 

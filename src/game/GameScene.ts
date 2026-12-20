@@ -1630,22 +1630,25 @@ export class GameScene {
     const rig = this.stage.rig;
     /** Shift was held on the click that fires a tap (it adds or removes a unit), or ends a box (it adds the box). */
     let shift = false;
+    /** The last tap went to a ghost or an armed calldown: a second one on its heels isn't a double-tap on what's there. */
+    let taken = false;
     this.gest = new GestureRecognizer({
       onTap: (sx, sy, type) => {
+        taken = true;
         if (this.place.tap(sx, sy, type, shift)) return; // placing: move the ghost / build (Shift: and another)
         const p = this.worldAt(sx, sy);
         if (this.powerUi?.tapWorld(p.x, p.y)) return; // an armed calldown fires here
+        taken = false;
         this.ctrl.tapWorld(p.x, p.y, this.pick(sx, sy), shift);
       },
       onDoubleTap: (sx, sy) => {
         if (this.place.tap(sx, sy)) return; // 2nd tap lands on the ghost it just moved: build
+        const q = this.worldAt(sx, sy);
+        if (this.powerUi?.tapWorld(q.x, q.y) || taken) return; // (a calldown still armed takes this one too)
         const hit = this.pick(sx, sy);
         if (hit.kind === "ownBuilding") {
           // (quick Shift+clicks each toggle one, as with units; else the first tap selected it: now all of its kind on screen)
-          if (shift) {
-            const p = this.worldAt(sx, sy);
-            return this.ctrl.tapWorld(p.x, p.y, hit, true);
-          }
+          if (shift) return this.ctrl.tapWorld(q.x, q.y, hit, true);
           return this.ctrl.selectAlike(hit.id, (x, y) => rig.onScreen(x, y));
         }
         if (hit.kind !== "ownUnit") return;
@@ -1855,7 +1858,10 @@ export class GameScene {
       } else if (e.key === "q") this.ctrl.selectArmy();
       else if (e.key === "u") this.ctrl.unloadSelected();
       else if (e.key === "g") this.ctrl.toggleAnchor(); // selected Goliaths anchor, or pack up
-      else if (e.key === "Delete") this.ctrl.sellSelected();
+      else if (e.key === "Delete") {
+        if (this.ctrl.selectedBuildings.size > 1) this.powerUi?.cancel(); // (an armed calldown's chips hide the question)
+        this.ctrl.sellSelected();
+      }
       else if (e.key === "." && !this.interactive) this.aware.cycleSpeed(); // (a duel runs at one speed)
       else if (e.key === "j") this.aware.jump();
       else if (e.key === "c") this.toggleCine();

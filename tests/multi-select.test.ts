@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Controller, pickProducer, pickResearcher } from "../src/game/controller";
 import { createSkirmishWorld } from "../src/sim/map";
+import { step } from "../src/sim/sim";
 import type { BuildingKind, World } from "../src/sim/types";
 import { hqOf, spawnBuilding, spawnUnit } from "../src/sim/world";
 import { cancelAt, groupWork } from "../src/ui/menus";
@@ -10,12 +11,14 @@ function base() {
   const w = createSkirmishWorld();
   w.factions.blue.scrap = 5000;
   const c = new Controller(w);
+  const clock = { ms: 0 };
+  c.now = () => clock.ms;
   const put = (kind: BuildingKind, n: number, x = 20) => Array.from({ length: n }, (_, i) => spawnBuilding(w, kind, "blue", x + i * 3, 20).id);
   const tap = (id: number, shift = false) => {
     const b = w.buildings.get(id)!;
     c.tapWorld(b.tx + 1, b.ty + 1, { kind: "ownBuilding", id }, shift);
   };
-  return { w, c, put, tap, picked: () => [...c.selectedBuildings] };
+  return { w, c, clock, put, tap, picked: () => [...c.selectedBuildings] };
 }
 const train = (w: World, id: number, n: number) => {
   for (let i = 0; i < n; i++) w.buildings.get(id)!.queue.push({ kind: "wasp", remaining: 100 });
@@ -100,8 +103,8 @@ describe("selecting several buildings", () => {
     c.selectBuilding(a);
     c.selectAlike(a, () => true);
     expect(picked()).toEqual([a]);
-    tap(b, true); // (gone already: a tap on the ground, which closes the menu)
-    expect(picked()).not.toContain(b);
+    tap(b, true); // (gone already: a Shift+click on the ground, which changes nothing)
+    expect(picked()).toEqual([a]);
   });
 });
 
@@ -136,7 +139,7 @@ describe("ordering them as one", () => {
 
   it("research goes to an idle one of the selected; a defence's to its Tech Lab", () => {
     const { w, c, put } = base();
-    const [a, b] = put("airpad", 3) as [number, number];
+    const [a, b, third] = put("airpad", 3) as [number, number, number];
     const [lab] = put("tech-lab", 1, 32) as [number];
     w.factions.blue.upgrades.hq = 2;
     train(w, a, 2);
@@ -145,7 +148,7 @@ describe("ordering them as one", () => {
     expect(pickResearcher(w, "turret", new Set(put("turret", 2, 40)), c.view())!.id).toBe(lab);
     w.buildings.get(a)!.research = { track: "scout", level: 1, remaining: 10 };
     w.buildings.get(b)!.research = { track: "raptor", level: 1, remaining: 10 };
-    expect(pickResearcher(w, "wasp", new Set([a, b]), c.view())).not.toBeNull(); // (both busy: the third's)
+    expect(pickResearcher(w, "wasp", new Set([a, b]), c.view())!.id).toBe(third); // (both busy)
   });
 });
 
@@ -162,15 +165,58 @@ describe("selling", () => {
   });
 
   it("several ask first, then go together", () => {
-    const { c, put } = base();
+    const { c, clock, put } = base();
     const ids = put("airpad", 3);
     c.selectAll(ids);
     c.sellSelected();
     expect(c.sellAsked).toBe(true);
     expect(sells(c)).toEqual([]);
+    clock.ms += 1000;
     c.sellSelected();
     expect(sells(c)).toEqual(ids);
     expect(c.sellAsked).toBe(false);
+  });
+
+  it("a double-tap on Sell is one tap: it only asks", () => {
+    const { c, clock, put } = base();
+    c.selectAll(put("airpad", 3));
+    c.sellSelected();
+    clock.ms += 200;
+    c.sellSelected();
+    expect(sells(c)).toEqual([]);
+    expect(c.sellAsked).toBe(true);
+  });
+
+  it("never asks where the question can't be seen: an armed rally point gives way, and not while paused", () => {
+    const { c, clock, put } = base();
+    c.selectAll(put("airpad", 3));
+    c.rallying = true;
+    c.sellSelected();
+    expect(c.rallying).toBe(false);
+    expect(c.sellAsked).toBe(true);
+    c.selectAll([...c.selectedBuildings]);
+    c.paused = true;
+    c.sellSelected();
+    clock.ms += 1000;
+    c.sellSelected();
+    expect(c.sellAsked).toBe(false);
+    expect(sells(c)).toEqual([]);
+  });
+
+  it("in a duel, a group's orders on their way count for each of them, and come off as each lands", () => {
+    const { c, clock, put } = base();
+    const ids = put("airpad", 3);
+    c.trackInFlight();
+    c.selectAll(ids);
+    c.rallyAt(5, 6);
+    const rally = c.drainCommands();
+    expect(ids.map((id) => c.ahead().rally(id))).toEqual(ids.map(() => ({ x: 5, y: 6 })));
+    c.landed(rally.slice(0, 2));
+    expect(ids.map((id) => c.ahead().rally(id))).toEqual([null, null, { x: 5, y: 6 }]);
+    c.sellSelected();
+    clock.ms += 1000;
+    c.sellSelected();
+    expect(ids.every((id) => c.ahead().sold(id) && c.view().closed(id))).toBe(true);
   });
 
   it("the question is dropped when the selection changes, another order goes out, or 5 s pass", () => {
@@ -200,6 +246,7 @@ describe("selling", () => {
     const { w, c } = base();
     c.selectAll([hqOf(w, "blue")!.id]);
     c.sellSelected();
+    step(w, c.drainCommands());
     expect(w.buildings.has(hqOf(w, "blue")!.id)).toBe(true);
   });
 });

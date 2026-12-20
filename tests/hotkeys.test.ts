@@ -3,7 +3,7 @@ import { createSkirmishWorld } from "../src/sim/map";
 import type { Building } from "../src/sim/types";
 import { hqOf, spawnBuilding } from "../src/sim/world";
 import { MENU_KEYS, keyLabel, menuSlot, nextFactory, nextPage } from "../src/ui/hotkeys";
-import { menuFor } from "../src/ui/menus";
+import { keepsTab, menuFor } from "../src/ui/menus";
 
 describe("the menu's keys", () => {
   it("go by position, five to a row, and leave the camera's W A S D alone", () => {
@@ -26,6 +26,18 @@ describe("the menu's keys", () => {
     expect(nextPage(pages, "upgrade", false)).toBe("build");
     expect(nextPage(pages, "build", true)).toBe("upgrade");
     expect(nextPage([pages[0]!], "build", false)).toBe("build");
+  });
+});
+
+describe("which tab a menu opens on", () => {
+  const menu = (id: string) => ({ id, pages: [] });
+  it("adding a building, or taking one out, keeps the tab; another building starts on its first", () => {
+    expect(keepsTab(menu("b1"), menu("b2"), new Set([1, 2]), new Set([2]))).toBe(true);
+    expect(keepsTab(menu("b1"), menu("b1"), new Set([1]), new Set([1, 2]))).toBe(true);
+    expect(keepsTab(menu("b1"), menu("b2"), new Set([1]), new Set([2]))).toBe(false);
+  });
+  it("so does one watched going up: it had no menu till it finished", () => {
+    expect(keepsTab(null, menu("b1"), new Set([1]), new Set([1]))).toBe(false);
   });
 });
 
