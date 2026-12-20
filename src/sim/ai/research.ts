@@ -31,6 +31,8 @@ export const RESEARCH_AI = {
   lv3From: 720,
   /** The HQ goes up a level with fewer Harvesters than it wants, but not fewer than this. */
   hqHarvesters: 3,
+  /** …nor with less army than this: every scrap goes to units until then (a level bought at 0:33 got it overrun). */
+  hqArmy: 1300,
   /** Most scrap its units leave alone while it saves for an HQ level. */
   hqReserve: 600,
   /** A kind is worth upgrading with this many times the price in the field. */

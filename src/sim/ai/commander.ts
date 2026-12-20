@@ -480,6 +480,7 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   // (the build order waits for the HQ's next level: saved for like a building, HQ-LEVELS.md)
   const levelDue = next === "hq";
   const wanted = levelDue ? null : next;
+  const levelSaving = levelDue && armyValue >= RESEARCH_AI.hqArmy;
   if (roomless) noteNoRoom(w, s); // (the base Goliath may move on to build more: ai/goliath.ts)
   // construction (CONSTRUCTION.md): a site goes down only while a crew is free, so no blueprints pile up
   const busy = sitesOf(w, faction).length >= f.crews;
@@ -532,7 +533,7 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   const wantHarvesters = Math.max(1, s.strategy.harvesters + diff.extraHarvesters + depots + goliathFields.extra);
   // (Nomads: no HQ ever — the dug-in Goliath builds them, goliath.ts trainableAt)
   const harvesterDue = !!hq && (hq.queue.length > 0 || (fieldsLeft && harvesters.length < wantHarvesters));
-  const level = planHqLevel(w, faction, s, { due: levelDue, threatened, harvesterDue, harvesters: harvesters.length, scrap: f.scrap - placed });
+  const level = planHqLevel(w, faction, s, { due: levelSaving, threatened, harvesterDue, harvesters: harvesters.length, scrap: f.scrap - placed });
   cmds.push(...level.cmds);
   const yard = hq ? { id: hq.id, queue: hq.queue } : baseGoliath && trainableAt(w, "harvester") ? { id: baseGoliath.id, queue: baseGoliath.goliath!.queue } : null;
   if (yard && !level.spent && fieldsLeft && harvesters.length < wantHarvesters && yard.queue.length === 0 && f.scrap >= UNITS.harvester.cost)
@@ -554,7 +555,7 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   // --- production: adaptive counters to the enemy composition -------------
   // reserve scrap while an important building (or a Recycler) is still wanted
   const reserve =
-    level.spent > 0 ? level.spent + placed : levelDue ? Math.min(RESEARCH_AI.hqReserve, HQ_LEVELS.cost[levelOf(w, faction, "hq")]!) : placed > 0 ? placed : busy ? 0 : recycle ? BUILDINGS.recycler.cost : wanted === null ? 0 : wanted === "turret" || wanted === "radar" ? 0 : Math.min(400, BUILDINGS[wanted].cost);
+    level.spent > 0 ? level.spent + placed : levelSaving ? Math.min(RESEARCH_AI.hqReserve, HQ_LEVELS.cost[levelOf(w, faction, "hq")]!) : placed > 0 ? placed : busy ? 0 : recycle ? BUILDINGS.recycler.cost : wanted === null ? 0 : wanted === "turret" || wanted === "radar" ? 0 : Math.min(400, BUILDINGS[wanted].cost);
   // the Goliath savings: a share of income set aside while the Gantry waits for one (ai/goliath.ts)
   const gantry = myBuildings.find((b) => b.kind === "gantry") ?? null;
   // (a Gantry site counts: the savings start as it goes up)

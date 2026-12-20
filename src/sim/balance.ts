@@ -413,8 +413,13 @@ export const HQ_LEVELS = {
   /** Price and time (s) of Lv 2 and Lv 3. (Lv 3 needs a Tech Lab too.) */
   cost: [400, 900],
   secs: [45, 75],
-  /** Each level past the first: every building of the side takes damage / (1 + this × levels). */
-  tough: 0.25,
+  /**
+   * Each level past the first: every building of the side takes damage /
+   * (1 + this × levels). Less on island maps, which take their time without
+   * it: more, and twice as many matches there never end (HQ-LEVELS.md).
+   */
+  tough: 0.3,
+  toughIslands: 0.1,
   /** The HQ level a building needs. */
   needs: { "tech-lab": 2, gantry: 3 } as Partial<Record<BuildingKind, number>>
 };

@@ -78,9 +78,12 @@ function kindLevel(w: World, f: Faction, kind: UnitKind | BuildingKind): number 
 /** Damage `f`'s `kind` deals, as a multiple of its base (veterancy multiplies on top). */
 export const damageBonus = (w: World, f: Faction, kind: UnitKind | BuildingKind): number => 1 + UPGRADES.dmg * kindLevel(w, f, kind);
 
+/** How much tougher each HQ level past the first makes a side's buildings on this map. */
+export const hqTough = (w: World): number => (rulesOf(w).islands ? HQ_LEVELS.toughIslands : HQ_LEVELS.tough);
+
 /** What damage `f`'s `kind` takes is divided by: its own level's, and the HQ's for any building. (A Recycler's own adds none: it stays worth raiding.) */
 export const toughness = (w: World, f: Faction, kind: UnitKind | BuildingKind): number =>
-  (kind === "recycler" ? 1 : 1 + UPGRADES.tough * kindLevel(w, f, kind)) * (kind in BUILDINGS ? 1 + HQ_LEVELS.tough * levelOf(w, f, "hq") : 1);
+  (kind === "recycler" ? 1 : 1 + UPGRADES.tough * kindLevel(w, f, kind)) * (kind in BUILDINGS ? 1 + hqTough(w) * levelOf(w, f, "hq") : 1);
 
 /** Scrap one of `f`'s harvesters carries per trip. */
 export const carryOf = (w: World, f: Faction): number => ECONOMY.harvesterCapacity * rulesOf(w).digMult * (1 + UPGRADES.carry * levelOf(w, f, "harvester"));

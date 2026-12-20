@@ -8,7 +8,7 @@ import { isTransport, squadAlive, squadSize, unitSeenBy } from "../sim/infantry"
 import { liftedBy } from "../sim/lift";
 import { goliathBase } from "../sim/rules";
 import type { BuildingKind, Faction, GoliathWeapon, PerSide, QueueItem, Track, Unit, UnitKind, World } from "../sim/types";
-import { TRACKS, hqGate, levelOf, maxLevel, pickResearchSite, researchPaused, researchShare, researchedAt, researching, shownLevel, trackBlocker, trackCost, trackOf } from "../sim/upgrades";
+import { TRACKS, hqGate, hqTough, levelOf, maxLevel, pickResearchSite, researchPaused, researchShare, researchedAt, researching, shownLevel, trackBlocker, trackCost, trackOf } from "../sim/upgrades";
 import { hasBuilding, siteProgress, siteStatus, sitesOf } from "../sim/world";
 import { sfx } from "../game/audio";
 import { mapThumbUrl } from "../game/assets";
@@ -181,14 +181,14 @@ export function siteNote(s: { share: number; inLine: number }): string {
 export const trackName = (t: Track): string =>
   t in BUILDINGS ? BUILDINGS[t as BuildingKind].name : UNITS[t as UnitKind].name;
 
-/** What reaching HQ level `n` brings (HQ-LEVELS.md), in short phrases. */
-export function hqBrings(n: number): string[] {
+/** What reaching HQ level `n` brings (HQ-LEVELS.md), in short phrases; `tough`: the map's share a level (hqTough). */
+export function hqBrings(n: number, tough: number = HQ_LEVELS.tough): string[] {
   const unlocked = BUILDABLE.filter((k) => HQ_LEVELS.needs[k] === n).map((k) => BUILDINGS[k].name);
   return [
     ...unlocked.map((name) => `the ${name}`),
     `Lv ${n} upgrades`,
     `${n} buildings going up at once`,
-    `every building ${Math.round(HQ_LEVELS.tough * (n - 1) * 100)}% tougher`
+    `every building ${Math.round(tough * (n - 1) * 100)}% tougher`
   ];
 }
 
@@ -222,7 +222,7 @@ export function upgradeButton(
 function perk(t: Track): string {
   const pct = (x: number) => `+${Math.round(x * 100)}%`;
   const U = UPGRADES;
-  if (t === "hq") return `one more building at a time, every building ${pct(HQ_LEVELS.tough)} toughness`;
+  if (t === "hq") return "unlocks more"; // (it has a card of its own: showHqCard)
   const tough = `${pct(U.tough)} toughness`;
   if (t === "harvester") return `${pct(U.carry)} load, ${pct(U.mine)} mining speed, ${tough}`;
   if (t === "mender") return `${pct(U.repair)} repair speed, ${tough}`;
@@ -689,7 +689,7 @@ export function createHud(api: HudApi): Hud {
   function showHqCard(): void {
     const s = upgradeButton(w, PLAYER, "hq", api.ctrl.view());
     const next = s.next === null ? "" : `
-      <table><tr><td>Lv ${s.next}</td><td colspan="3">Brings ${hqBrings(s.next).join(", ")}</td></tr>
+      <table><tr><td>Lv ${s.next}</td><td colspan="3">Brings ${hqBrings(s.next, hqTough(w)).join(", ")}</td></tr>
       <tr><td>Price</td><td colspan="3">${s.cost} scrap, ${HQ_LEVELS.secs[s.next - 2]} s${s.next >= UPGRADES.techLevel ? ", needs a Tech Lab" : ""}<br><small>No Harvesters are built meanwhile.</small></td></tr></table>`;
     cardEl.innerHTML = `
       <div class="ch"><img src="${icon("hq")}" alt="" /><div><b>HQ · Lv ${s.level}</b><p>${s.next === null ? "As high as it goes." : "Level it up to unlock more."}</p></div>
@@ -1853,7 +1853,7 @@ export const HELP_HTML = `
   <h3>Building</h3><p>Tap your <b>HQ</b> and tap a structure: a ghost appears on a free spot near your base. Tap the map (or drag the ghost) to move it, then tap the ghost or <b>✓ Place</b>. With a mouse, just click the spot (Shift+click to place another). You pay at once, and it goes up where you put it: a blueprint while it waits its turn, then scaffolding as it's built, one at a time in the order you placed them (more with a higher HQ). A building going up can be attacked and does nothing until it's finished; select it to <b>✕ Cancel</b> (full refund before work starts, half after). Build buttons marked ⚔ counter enemies you've seen, and so does a ⚔ in the queue at the top: that building has the answer.</p>
   <h3>Recycler</h3><p>Fields run dry; a <b>Recycler</b> doesn't. With a Tech Lab (HQ Lv 2), build it from the HQ (${RECYCLER.max} at most) and it makes ${RECYCLER.perMinute} scrap a minute for ever, with no Harvesters. Select it to upgrade them all (${Math.round(RECYCLER.perLevel * 100)}% more a level). It is lightly built, and wrecking one pays the attacker ${RECYCLER.bounty * BUILDINGS.recycler.cost} scrap: guard yours, and raid the enemy's.</p>
   <h3>Upgrades</h3><p>Tap a building, then its <b>⬆ Upgrades</b> tab. Every unit but the Goliath, plus Turrets, SAM Sites and the Radar, goes up to <b>Lv 3</b>: more damage and toughness for fighters, bigger and faster loads for Harvesters, and so on (hold a button for details). A level counts at once for <b>every</b> unit of that kind, on the field or still to be built, on top of its veteran stars. Research is paid up front and takes ${UPGRADES.baseS + UPGRADES.perLevelS}–${UPGRADES.baseS + 3 * UPGRADES.perLevelS} s where the unit is trained, and that building trains nothing meanwhile; defences are researched at the Tech Lab, which every Lv 3 needs too. No upgrade goes higher than your HQ. Select the building to follow it or <b>✕</b> cancel it (full refund).</p>
-  <h3>HQ levels</h3><p>Your HQ starts at <b>Lv 1</b>. Level it up from its own <b>⬆ Upgrades</b> tab. <b>Lv 2</b> (${HQ_LEVELS.cost[0]} scrap, ${HQ_LEVELS.secs[0]} s) brings ${hqBrings(2).join(", ")}. <b>Lv 3</b> (${HQ_LEVELS.cost[1]} scrap, ${HQ_LEVELS.secs[1]} s, needs a Tech Lab) brings ${hqBrings(3).join(", ")}. The HQ builds no Harvesters while it levels up.</p>
+  <h3>HQ levels</h3><p>Your HQ starts at <b>Lv 1</b>. Level it up from its own <b>⬆ Upgrades</b> tab. <b>Lv 2</b> (${HQ_LEVELS.cost[0]} scrap, ${HQ_LEVELS.secs[0]} s) brings ${hqBrings(2).join(", ")}. <b>Lv 3</b> (${HQ_LEVELS.cost[1]} scrap, ${HQ_LEVELS.secs[1]} s, needs a Tech Lab) brings ${hqBrings(3).join(", ")}. The HQ builds no Harvesters while it levels up. On the Archipelago a level makes buildings only ${HQ_LEVELS.toughIslands * 100}% tougher.</p>
   <h3>Army</h3><p>Tap a unit to select it, drag-hold (long-press) to box-select, double-tap to grab all of that type on screen. With a mouse, Shift+click adds a unit to the selection or takes it out. Tap the ground to attack-move, tap an enemy to attack. <b>Move only</b> retreats without stopping to fight. <b>💤 Idle</b> grabs units with no orders.</p>
   <h3>Squads</h3><p>Hold a squad chip (<b>1</b>, <b>2</b>, <b>3</b>) to save the selected units into it. Tap it to select them again, double-tap to fly the camera there. It flashes red when a member is hit. Keys: 1–3 select, Ctrl+1–3 (or Shift+1–3) save.</p>
   <h3>Infantry</h3><p>You start every battle with a <b>Trooper Squad</b> by your HQ. The <b>Assembly Bay</b> trains more: <b>Troopers</b> (cheap rifles that hit air too), <b>Rocket Squads</b> (kill Mastodons and Hornets) and, with a Tech Lab, <b>Sniper Teams</b> (delete other infantry, and stay hidden in woods unless they fire or you come within ${INF.concealRadius} tiles). A squad is one unit of several robots: they fall as it takes damage, and it shoots weaker with each one lost. Squads walk through woods and rough ground at full speed, capture Uplinks twice as fast and take half damage in woods, where no vehicle can follow; in the open, Mastodons crush them.</p>

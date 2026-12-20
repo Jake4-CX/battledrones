@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { STRATEGIES, createAiState, tickAi, type StrategyName } from "../src/sim/ai/commander";
 import { RESEARCH_AI, planHqLevel } from "../src/sim/ai/research";
-import { TICK_RATE } from "../src/sim/balance";
+import { TICK_RATE, UNITS } from "../src/sim/balance";
 import { createMapWorld } from "../src/sim/maps";
 import { step } from "../src/sim/sim";
 import type { BuildingKind, Command, World } from "../src/sim/types";
@@ -45,11 +45,12 @@ describe("planHqLevel", () => {
 
 describe("the commander", () => {
   /** Red's base with `kinds` up and `scrap`; one decision pass by `strategy`. */
-  function pass(kinds: BuildingKind[], scrap: number, setup: (w: World) => void = () => {}, strategy: StrategyName = "ironclad") {
+  function pass(kinds: BuildingKind[], scrap: number, setup: (w: World) => void = () => {}, strategy: StrategyName = "ironclad", army = RESEARCH_AI.hqArmy) {
     const w = createMapWorld("riverlands", { seed: 3 });
     const hq = hqOf(w, "red")!;
     kinds.forEach((k, i) => spawnBuilding(w, k, "red", hq.tx - 4 - 3 * (i % 3), hq.ty + 3 * Math.floor(i / 3)));
     for (let i = 0; i < 3; i++) spawnUnit(w, "harvester", "red", hq.tx - 1, hq.ty + 4 + i);
+    for (let i = 0; i < Math.ceil(army / UNITS.stinger.cost); i++) spawnUnit(w, "stinger", "red", hq.tx - 3 - i, hq.ty + 8);
     w.tick = 120 * TICK_RATE;
     w.factions.red.scrap = scrap;
     setup(w);
@@ -69,6 +70,12 @@ describe("the commander", () => {
   it("saves for it: no building, no army on the scrap it needs", () => {
     const { levels, built, cmds } = pass(["fab-plant", "turret"], 399);
     expect([levels, built, cmds.filter((c) => c.type === "produce")]).toEqual([0, [], []]);
+  });
+
+  it("builds an army before it: units get the scrap, and nothing else goes up", () => {
+    const { levels, built, cmds } = pass(["fab-plant", "turret"], 450, () => {}, "ironclad", 0);
+    expect([levels, built]).toEqual([0, []]);
+    expect(cmds.some((c) => c.type === "produce" && c.unit !== "harvester")).toBe(true);
   });
 
   it("isn't stuck when it can't: raided, it goes on down its order", () => {

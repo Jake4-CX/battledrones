@@ -95,6 +95,13 @@ describe("HQ levels", () => {
     expect(toughness(w, "blue", "turret")).toBeCloseTo((1 + 2 * t) * 1.2);
   });
 
+  it("toughen less on an island map", () => {
+    const w = createMapWorld("archipelago");
+    w.factions.blue.upgrades.hq = 2;
+    expect(toughness(w, "blue", "depot")).toBeCloseTo(1 + 2 * HQ_LEVELS.toughIslands);
+    expect(HQ_LEVELS.toughIslands).toBeLessThan(HQ_LEVELS.tough);
+  });
+
   it("count where damage is dealt", () => {
     const lost = (level: number) => {
       const w = base();
