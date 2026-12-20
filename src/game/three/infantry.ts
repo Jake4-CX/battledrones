@@ -286,7 +286,7 @@ const PARTS: Record<BotKind, (t: Team, lv: number) => Parts> = {
     return P;
   },
 
-  "rocket-squad": (t) => {
+  "rocket-squad": (t, lv) => {
     const s = SPECS["rocket-squad"];
     const P: Parts = new Array(JOINTS).fill(null);
     let b = pb();
@@ -308,12 +308,21 @@ const PARTS: Record<BotKind, (t: Team, lv: number) => Parts> = {
     }
     for (const sx of [-1, 1])
       b.block(0.066, 0.036, 0.082, [sx * 0.086, 0.086, 0.002], t.main, { rot: [0, 0, -sx * 0.26], bevel: 0.012, edge: 1.45 });
+    if (lv >= 1)
+      for (const sx of [-1, 1]) b.block(0.06, 0.01, 0.04, [sx * 0.09, 0.106, 0.002], t.light, { rot: [0, 0, -sx * 0.26], bevel: 0.002 });
+    if (lv >= 2) {
+      for (const sx of [-1, 1]) b.block(0.034, 0.066, 0.104, [sx * 0.132, 0.08, 0.002], PLATE, { rot: [0, 0, -sx * 0.2], bevel: 0.008, edge: 1.4 });
+      b.block(0.11, 0.054, 0.016, [0, 0.05, -0.055], PLATE, { bevel: 0.006, edge: 1.4 });
+    }
+    if (lv >= 3)
+      for (const sx of [-1, 1]) b.box(0.02, 0.01, 0.09, [sx * 0.128, 0.117, 0.002], t.light, { glow: 1 });
     P[J.torso] = b.build();
     // a squat helm sunk between the pads, a slit visor and a team brow
     b = pb();
     b.block(0.052, 0.04, 0.054, [0, 0.022, 0.004], R_LIGHT, { bevel: 0.012, edge: 1.3 });
     b.box(0.046, 0.01, 0.012, [0, 0.02, -0.022], AMBER, { glow: 1 });
     b.box(0.054, 0.008, 0.02, [0, 0.036, -0.016], t.main);
+    if (lv >= 1) b.block(0.026, 0.012, 0.05, [0, 0.046, 0.006], t.light, { bevel: 0.004 });
     P[J.head] = b.build();
     arms(P, s, 0.036);
     // the launcher on the right shoulder: team band, sight, warhead in the mouth
@@ -326,11 +335,18 @@ const PARTS: Record<BotKind, (t: Team, lv: number) => Parts> = {
     b.block(0.022, 0.022, 0.05, [-0.034, 0.012, -0.05], GM_D, { bevel: 0.005 });
     light(b, [-0.034, 0.014, -0.078], 0.01);
     b.box(0.014, 0.034, 0.016, [0, -0.034, -0.04], GM_D);
+    if (lv >= 3) {
+      // a second tube on top of the first
+      b.tube(0.025, 0.23, 8, [0, 0.052, -0.02], PLATE);
+      b.tube(0.029, 0.03, 8, [0, 0.052, -0.13], t.light, { glow: 1 });
+      b.cone(0.02, 0.032, 8, [0, 0.052, -0.155], WHITE, { rot: [-Math.PI / 2, 0, 0] });
+      b.tube(0.029, 0.03, 8, [0, 0.052, 0.06], t.main);
+    }
     P[J.gun] = b.build();
     return P;
   },
 
-  sniper: (t) => {
+  sniper: (t, lv) => {
     const s = SPECS.sniper;
     const P: Parts = new Array(JOINTS).fill(null);
     let b = pb();
@@ -354,6 +370,13 @@ const PARTS: Record<BotKind, (t: Team, lv: number) => Parts> = {
     b.box(0.03, 0.11, 0.009, [0.028, -0.035, 0.076], camo[1]!, { rot: [0.24, -0.2, -0.08] });
     b.drum(0.06, 0.042, 0.026, 8, [0, 0.086, 0.004], t.main, { bevel: 0.009, edge: 1.45 });
     b.box(0.042, 0.054, 0.006, [0, 0.06, 0.054], t.main, { rot: [0.32, 0, 0] });
+    if (lv >= 1) b.torus(0.052, 0.007, [0, 0.094, 0.004], t.light, { rot: [Math.PI / 2, 0, 0], seg: 10 });
+    if (lv >= 2) for (const sx of [-1, 1]) b.block(0.03, 0.042, 0.074, [sx * 0.07, 0.078, 0.004], PLATE, { rot: [0, 0, -sx * 0.35], bevel: 0.007, edge: 1.4 });
+    if (lv >= 3) {
+      // a power cell on the back for the bigger rifle
+      b.block(0.052, 0.06, 0.028, [0, 0.07, 0.07], GM_D, { bevel: 0.007 });
+      b.box(0.03, 0.044, 0.008, [0, 0.074, 0.086], t.light, { glow: 1 });
+    }
     P[J.torso] = b.build();
     // the hood: a dark face and one amber scope-eye
     b = pb();
@@ -373,6 +396,11 @@ const PARTS: Record<BotKind, (t: Team, lv: number) => Parts> = {
     b.tube(0.009, 0.07, 6, [0, 0.026, -0.04], GM);
     b.box(0.012, 0.012, 0.004, [0, 0.026, -0.076], AMBER, { glow: 1 });
     b.box(0.012, 0.028, 0.012, [0, -0.02, -0.01], GM_D);
+    if (lv >= 3) {
+      // wide lit coils down the rails, a brake at the end of them
+      for (const z of [-0.1, -0.145, -0.19]) b.box(0.034, 0.026, 0.012, [0, 0.006, z], t.light, { glow: 1 });
+      b.block(0.032, 0.026, 0.03, [0, 0.006, -0.262], PLATE, { bevel: 0.005 });
+    }
     P[J.gun] = b.build();
     return P;
   }

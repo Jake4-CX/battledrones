@@ -6,7 +6,7 @@ import type { Faction, FxEvent, UnitKind, World, Wreck } from "../../sim/types";
 import { announce } from "../announce";
 import { sfx } from "../audio";
 import { discMat, setVariant } from "../three/materials";
-import { instance, pileDef, unitDef, unitScale, type ModelInstance } from "../three/models";
+import { instance, modelLevel, pileDef, unitDef, unitScale, type ModelInstance } from "../three/models";
 import { TEX, type EmitCfg } from "../three/particles";
 import type { Label } from "../three/screen";
 import { Ease } from "../three/tween";
@@ -252,7 +252,7 @@ export class WreckRenderer {
   private create(r: Wreck): WreckView {
     if (r.pile) return this.createPile(r);
     const air = UNITS[r.kind].domain === "air";
-    const m = instance(unitDef(r.kind, r.faction));
+    const m = instance(unitDef(r.kind, r.faction, modelLevel(this.world, r.faction, r.kind)));
     setVariant(m.root, "burnt");
     const ground = this.v.terrain.surfaceAt(r.x, r.y);
     // a slight twist: it slewed as it died; aircraft come down nose-first and broken
@@ -397,7 +397,7 @@ export class WreckRenderer {
 
   /** An aircraft lost over water or lava: it drops and is swallowed. */
   private sink(kind: UnitKind, faction: Faction, p: UnitPose): void {
-    const m = instance(unitDef(kind, faction));
+    const m = instance(unitDef(kind, faction, modelLevel(this.world, faction, kind)));
     setVariant(m.root, "damaged");
     m.root.scale.setScalar(unitScale(kind));
     m.body.rotation.y = -p.face;

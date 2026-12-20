@@ -5,7 +5,7 @@ import { liftedBy } from "../../sim/lift";
 import type { Building, BuildingKind, Faction, FxEvent, Unit, UnitKind, WeaponFx, World } from "../../sim/types";
 import { baySeats, RIDER_SCALE, SquadRig, type BotKind, type Footprint } from "../three/infantry";
 import { discMat, eliteUniform, setVariant, type Variant } from "../three/materials";
-import { CRAWLER_LEGS, buildingDef, instance, reskin, unitDef, unitScale, type ModelDef, type ModelInstance } from "../three/models";
+import { CRAWLER_LEGS, buildingDef, instance, modelLevel, reskin, unitDef, unitScale, type ModelDef, type ModelInstance } from "../three/models";
 import { AIR_H, HOVER_H, type P3, type View } from "../three/view";
 import { Ease } from "../three/tween";
 import type { Fx } from "./fx";
@@ -15,7 +15,7 @@ import { isStunned } from "../../sim/powers";
 import { buildingMaxHp, siteProgress } from "../../sim/world";
 import type { GroundGfx } from "../three/ground-gfx";
 import { FlashClock, JUICE } from "../juice";
-import { carryOf, levelOf, trackOf } from "../../sim/upgrades";
+import { carryOf } from "../../sim/upgrades";
 
 interface UnitView {
   kind: "unit";
@@ -63,6 +63,8 @@ interface UnitView {
 const LEG_CYCLE = 0.6;
 const LEG_SWING = 0.32;
 const LEG_LIFT = 0.07;
+/** How long a unit or building lights up as its side's upgrade changes it (ms). */
+const LEVEL_FLASH_MS = 260;
 
 interface CondorView {
   /** Riders' group in the body, undoing the model scale (tiles). */
@@ -769,20 +771,24 @@ export class EntityRenderer {
 
   /** The upgrade level `f`'s `kind` is at now (its model's: unitDef, buildingDef). */
   private levelFor(kind: UnitKind | BuildingKind, f: Faction): number {
-    const t = trackOf(kind);
-    return t ? levelOf(this.world, f, t) : 0;
+    return modelLevel(this.world, f, kind);
   }
 
-  /** A side's level came in: its units of that kind change where they stand. */
-  private levelUnit(u: Unit, v: UnitView): void {
+  /**
+   * A side's level came in: its units of that kind change where they stand,
+   * with a flash if we were watching (not if it just came out of the fog).
+   */
+  private levelUnit(u: Unit, v: UnitView, watched: boolean): void {
     const level = this.levelFor(u.kind, u.faction);
     if (level === v.level) return;
+    const up = level > v.level; // (a replay wound back takes it down again)
     v.level = level;
     const def = unitDef(u.kind, u.faction, level);
     if (v.squad) {
       v.squad.setLevel(level);
       v.m.def = def;
     } else reskin(v.m, def);
+    if (up && watched) this.flashes.hit(u.id, performance.now(), LEVEL_FLASH_MS, 0);
   }
 
   private setVariant(v: UnitView | BuildingView, variant: Variant): void {
@@ -794,11 +800,12 @@ export class EntityRenderer {
   private updateUnit(u: Unit, v: UnitView, gx: number, gy: number, dtMs: number, turnK: number): void {
     const stats = UNITS[u.kind];
     const visible = this.isFriendly(u.faction) || (this.unitShown ? this.unitShown(u) : this.visibleAt(u.x, u.y));
+    const watched = v.visible;
     v.visible = visible;
     v.m.root.visible = visible;
     v.sx = u.x;
     v.sy = u.y;
-    if (visible && !v.goliath) this.levelUnit(u, v);
+    if (visible && !v.goliath) this.levelUnit(u, v, watched);
     if (v.squad) {
       this.updateSquad(u, v, gx, gy, dtMs, turnK);
       return;
@@ -1132,16 +1139,23 @@ export class EntityRenderer {
     v.m.root.visible = visible;
     if (!visible) return;
     // a remembered enemy building out of sight keeps the health it had when last seen (a Gantry is never out of sight)
+    const watched = v.seen;
     v.seen = friendly || always || this.footprintSeen(v);
     v.gantry?.update(b, dtMs, alpha, visible);
     // (a construction site's health is out of what it has built so far: a fresh one isn't "damaged")
     if (v.seen) v.hp = b.hp / buildingMaxHp(b);
     const level = this.levelFor(b.kind, b.faction);
     if (v.seen && level !== v.level) {
+      const up = level > v.level;
       v.level = level;
       reskin(v.m, buildingDef(b.kind, b.faction, level));
       v.top = v.m.def.height;
       v.roof = roofOf(b.kind, v.m.def, v.size);
+      if (up && watched) {
+        v.warmUntil = performance.now() + LEVEL_FLASH_MS;
+        // (an HQ puts up a storey: that raises dust)
+        if (b.kind === "hq") for (let i = 0; i < 10; i++) this.fx.dust(v.cx + (Math.random() - 0.5) * v.size, v.cy + (Math.random() - 0.5) * v.size);
+      }
     }
     const ratio = v.hp;
     if (v.site && v.seen) {

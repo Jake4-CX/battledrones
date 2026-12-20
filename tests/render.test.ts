@@ -393,6 +393,35 @@ describe("upgrade levels on the field (VISIBLE-LEVELS.md)", () => {
     expect(model(s, u.id).def).toBe(unitDef("wasp", "blue", 3));
   });
 
+  const look = (s: Rig, id: number) => (views(s.r).get(id) as unknown as { variant: string }).variant;
+
+  it("flashes as a level lands in sight, but not when it comes out of the fog already changed", () => {
+    let seen = false;
+    const s = setup({ shown: () => seen });
+    const ours = spawnUnit(s.w, "stinger", "blue", 8, 8);
+    const theirs = spawnUnit(s.w, "stinger", "red", 12, 8);
+    s.sync();
+    s.w.factions.blue.upgrades.stinger = 1;
+    s.w.factions.red.upgrades.stinger = 1;
+    s.sync();
+    expect(look(s, ours.id)).toBe("flash");
+    seen = true;
+    s.sync();
+    expect(model(s, theirs.id).def).toBe(unitDef("stinger", "red", 1));
+    expect(look(s, theirs.id)).toBe("normal");
+  });
+
+  it("a replay wound back puts the old model back, without a flash", () => {
+    const s = setup();
+    s.w.factions.blue.upgrades.stinger = 2;
+    const u = spawnUnit(s.w, "stinger", "blue", 8, 8);
+    s.sync();
+    s.w.factions.blue.upgrades.stinger = 1;
+    s.sync();
+    expect(model(s, u.id).def).toBe(unitDef("stinger", "blue", 1));
+    expect(look(s, u.id)).toBe("normal");
+  });
+
   it("a squad's robots are kitted out where they stand", () => {
     const s = setup();
     const u = spawnUnit(s.w, "trooper", "blue", 8, 8);

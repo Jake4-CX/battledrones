@@ -18,7 +18,7 @@ import { inBuildRange, suggestPlacement } from "../sim/placement";
 import type { BuildingKind, Faction, Unit, World } from "../sim/types";
 import { sfx } from "./audio";
 import { setVariant } from "./three/materials";
-import { buildingDef, instance, type ModelInstance } from "./three/models";
+import { buildingDef, instance, modelLevel, type ModelInstance } from "./three/models";
 import type { Label, ScreenRect } from "./three/screen";
 import type { View } from "./three/view";
 import { radioCue } from "./announcer";
@@ -291,7 +291,7 @@ export class PlacementView {
     const y = at.ty;
     if (!this.ghost || this.ghostKind !== kind) {
       if (this.ghost) v.scene.remove(this.ghost.root);
-      this.ghost = instance(buildingDef(kind, PLAYER), false);
+      this.ghost = instance(buildingDef(kind, PLAYER, modelLevel(w, PLAYER, kind)), false);
       this.ghost.root.renderOrder = 21;
       this.ghost.root.traverse((o) => (o.renderOrder = 21));
       this.ghostKind = kind;

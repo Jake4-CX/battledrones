@@ -2,16 +2,19 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { buildingDef, instance, reskin, unitDef, unitScale, type ModelDef } from "../src/game/three/models";
 import { SquadRig } from "../src/game/three/infantry";
-import type { UnitKind } from "../src/sim/types";
+import { BUILDINGS, UNITS } from "../src/sim/balance";
+import type { BuildingKind, UnitKind } from "../src/sim/types";
+import { trackOf } from "../src/sim/upgrades";
 
 // Upgrade levels you can see (VISIBLE-LEVELS.md): a level changes the model itself.
-const UNITS_DONE: UnitKind[] = ["stinger", "wasp", "trooper"];
+const UNITS_DONE = (Object.keys(UNITS) as UnitKind[]).filter((k) => trackOf(k));
+const BUILDINGS_DONE = (Object.keys(BUILDINGS) as BuildingKind[]).filter((k) => trackOf(k) && k !== "hq");
 
 const box = (g: THREE.BufferGeometry) => {
   g.computeBoundingBox();
   return g.boundingBox!;
 };
-const tris = (d: ModelDef) => [d.hull, d.turret].reduce((n, g) => n + (g ? g.attributes.position!.count / 3 : 0), 0);
+const tris = (d: ModelDef) => [d.hull, d.turret, ...Object.values(d.parts ?? {}).map((p) => p.geo)].reduce((n, g) => n + (g ? g.attributes.position!.count / 3 : 0), 0);
 const levels = [0, 1, 2, 3];
 
 describe("a unit's upgrade level shows on its model", () => {
@@ -23,6 +26,9 @@ describe("a unit's upgrade level shows on its model", () => {
         expect(!!defs[l]!.turret).toBe(!!defs[0]!.turret);
         expect(defs[l]!.mount).toEqual(defs[0]!.mount);
         expect(defs[l]!.rotors.map((r) => r.at)).toEqual(defs[0]!.rotors.map((r) => r.at));
+        expect(Object.entries(defs[l]!.parts ?? {}).map(([k, p]) => [k, p.at])).toEqual(Object.entries(defs[0]!.parts ?? {}).map(([k, p]) => [k, p.at]));
+        expect(defs[l]!.ramp?.hinge).toEqual(defs[0]!.ramp?.hinge);
+        expect(!!defs[l]!.cargo).toBe(!!defs[0]!.cargo);
       }
     });
     it(`${kind}: a level never makes it spill far past its size`, () => {
@@ -41,6 +47,27 @@ describe("a unit's upgrade level shows on its model", () => {
     unitDef("stinger", "blue", 3);
     expect(unitScale("stinger")).toBe(s);
   });
+});
+
+describe("a building's upgrade level shows on its model", () => {
+  for (const kind of BUILDINGS_DONE)
+    it(`${kind}: every level adds to the last, on its footprint, with the same moving parts`, () => {
+      const half = BUILDINGS[kind].size / 2 + 1e-6;
+      const defs = levels.map((l) => buildingDef(kind, "blue", l));
+      for (const l of [1, 2, 3]) {
+        const d = defs[l]!;
+        expect(tris(d)).toBeGreaterThan(tris(defs[l - 1]!));
+        expect(tris(d)).toBeLessThan(tris(defs[0]!) * 3);
+        expect(d.mount).toEqual(defs[0]!.mount);
+        expect(d.stack).toEqual(defs[0]!.stack);
+        expect(d.rotors.map((r) => r.at)).toEqual(defs[0]!.rotors.map((r) => r.at));
+        const b = box(d.hull);
+        for (const a of ["x", "z"] as const) {
+          expect(b.max[a]).toBeLessThanOrEqual(half);
+          expect(b.min[a]).toBeGreaterThanOrEqual(-half);
+        }
+      }
+    });
 });
 
 describe("the HQ grows with its level", () => {

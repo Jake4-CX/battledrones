@@ -255,8 +255,8 @@ function vehicle(kind: UnitKind, f: Faction, lv: number, glows: Glows): Model {
 }
 
 /** The Condor: two squads seated in its bay, coming down low to drop its ramp. */
-function condor(f: Faction): Model {
-  const c = instance(unitDef("condor", f));
+function condor(f: Faction, lv: number): Model {
+  const c = instance(unitDef("condor", f, lv));
   const s = unitScale("condor");
   c.root.scale.setScalar(s);
   const bay = new THREE.Group();
@@ -643,7 +643,7 @@ function makeModel(kind: UnitKind | SiteKind, f: Faction, lv: number, glows: Glo
   if (kind === "supply-crate") return crate();
   if (kind in BUILDINGS) return building(kind as BuildingKind, f, lv, glows);
   if ((BOTS as string[]).includes(kind)) return squad(kind as BotKind, f, lv, glows);
-  if (kind === "condor") return condor(f);
+  if (kind === "condor") return condor(f, lv);
   if (kind === "goliath") return goliath(f, glows);
   return vehicle(kind as UnitKind, f, lv, glows);
 }

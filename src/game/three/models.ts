@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import type { BuildingKind, Faction, UnitKind } from "../../sim/types";
+import type { BuildingKind, Faction, UnitKind, World } from "../../sim/types";
+import { levelOf, trackOf } from "../../sim/upgrades";
 import { ModelBuilder, type Section, type Vec3 } from "./builder";
 import { GANTRY_STAGES, GOLIATH_RIG, gantryStage, goliathStatic } from "./goliath";
 import { botStatic, botHeight, J, squadStatic, type BotKind } from "./infantry";
@@ -116,6 +117,11 @@ function barrel(b: ModelBuilder, at: Vec3, r: number, len: number, pitch: number
   const dy = Math.sin(pitch);
   const dz = -Math.cos(pitch);
   b.tube(r, len, seg, [at[0], at[1] + (dy * len) / 2, at[2] + (dz * len) / 2], hex, { rot: [pitch, 0, 0] });
+}
+
+/** A lit band round a pitched barrel whose base is at `at`, `d` along it (an upgrade's power lights). */
+function litBand(b: ModelBuilder, at: Vec3, r: number, d: number, w: number, pitch: number, hex: number, seg = 6): void {
+  b.tube(r, w, seg, barrelTip(at, d, pitch), hex, { rot: [pitch, 0, 0], glow: 1 });
 }
 
 /** End of a pitched barrel. */
@@ -272,7 +278,6 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
       barrel(tu, [0, 0.065, -0.12], 0.026, 0.34, 0.02, BARREL);
       tu.tube(0.036, 0.06, 6, [0, 0.07, -0.45], GM_D);
     }
-    if (lv >= 1) tu.block(0.28, 0.022, 0.08, [0, 0.143, 0.06], t.light, { bevel: 0.005 });
     if (lv >= 2) {
       // cheek plates angled round the turret's front, a bustle behind it
       tu.pairBlock(0.07, 0.11, 0.24, [0.175, 0.07, -0.07], PLATE, { rot: [0, 0.38, 0], bevel: 0.014, edge: 1.2 });
@@ -284,7 +289,7 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
     return { hull, turret: tu.build(), mount: [0, 0.27, 0.04], muzzle: [0, 0.07, twin ? -0.62 : -0.48], rotors: [], height: 0.45 };
   },
 
-  "flak-crawler": (t) => {
+  "flak-crawler": (t, lv) => {
     // a Crawler that crawls: a hex body on six jointed legs (moving parts: they walk, render/entities.ts),
     // a team carapace, four guns pitched at the sky. No tracks, no fenders: nothing like the tanks.
     const b = hullB();
@@ -295,6 +300,13 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
     b.block(0.16, 0.08, 0.1, [0, 0.22, -0.32], GM_D, { bevel: 0.015 });
     light(b, [0.045, 0.24, -0.37], 0.025);
     light(b, [-0.045, 0.24, -0.37], 0.025);
+    if (lv >= 1) b.pairBlock(0.034, 0.012, 0.22, [0.134, 0.325, 0.02], t.light, { bevel: 0.004 });
+    if (lv >= 2) {
+      // a brow over the eyes, a plate over the tail
+      b.block(0.24, 0.04, 0.13, [0, 0.29, -0.29], PLATE, { rot: [0.35, 0, 0], bevel: 0.012, edge: 1.2 });
+      b.block(0.24, 0.04, 0.13, [0, 0.29, 0.29], PLATE, { rot: [-0.35, 0, 0], bevel: 0.012, edge: 1.2 });
+    }
+    if (lv >= 3) b.pair(0.016, 0.014, 0.26, [0.168, 0.316, 0.02], t.light, { glow: 1 });
     const hull = b.build();
     // each leg about its hip: a thigh up and out to a team-coloured knee, a shin down to the foot
     const parts: NonNullable<ModelDef["parts"]> = {};
@@ -308,19 +320,27 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
       strut(lb, [0, 0, 0], knee, 0.032, GM_D);
       strut(lb, knee, foot, 0.026, GM);
       lb.sphere(0.04, knee, t.main, { w: 6, h: 4 });
+      if (lv >= 1) lb.cone(0.036, 0.03, 6, [knee[0], knee[1] + 0.035, knee[2]], t.light);
+      if (lv >= 2) lb.block(0.09, 0.035, 0.12, [knee[0] * 0.62, knee[1] * 0.62 + 0.045, knee[2] * 0.62], PLATE, { rot: [0, leg.side > 0 ? -leg.angle : leg.angle, leg.side * 0.55], bevel: 0.01, edge: 1.2 });
       lb.cone(0.03, 0.04, 5, [foot[0], foot[1] + 0.01, foot[2]], TRACK);
       parts[leg.name] = { geo: lb.build(), at: hip };
     }
     const tu = partB();
     tu.drum(0.12, 0.1, 0.08, 8, [0, 0.04, 0.02], GM, { bevel: 0.02 });
     const pitch = 0.85;
-    tu.block(0.18, 0.06, 0.06, [0, 0.07, -0.07], GM_D, { rot: [pitch, 0, 0], bevel: 0.01 });
-    for (const x of [-0.065, -0.025, 0.025, 0.065]) barrel(tu, [x, 0.07, -0.07], 0.014, 0.3, pitch, BARREL, 5);
+    // (Lv 3: six long guns for the four, their tips lit)
+    const six = lv >= 3;
+    const long = six ? 0.36 : 0.3;
+    tu.block(six ? 0.28 : 0.18, 0.06, 0.06, [0, 0.07, -0.07], six ? PLATE : GM_D, { rot: [pitch, 0, 0], bevel: 0.01 });
+    for (const x of six ? [-0.12, -0.072, -0.024, 0.024, 0.072, 0.12] : [-0.065, -0.025, 0.025, 0.065]) {
+      barrel(tu, [x, 0.07, -0.07], six ? 0.017 : 0.014, long, pitch, BARREL, 5);
+      if (six) litBand(tu, [x, 0.07, -0.07], 0.021, long - 0.03, 0.04, pitch, t.light, 5);
+    }
     light(tu, [0, 0.09, 0.08], 0.02);
-    return { hull, turret: tu.build(), mount: [0, 0.32, 0.04], muzzle: barrelTip([0, 0.07, -0.07], 0.32, pitch), rotors: [], parts, height: 0.55 };
+    return { hull, turret: tu.build(), mount: [0, 0.32, 0.04], muzzle: barrelTip([0, 0.07, -0.07], long + 0.02, pitch), rotors: [], parts, height: 0.55 };
   },
 
-  mortar: (t) => {
+  mortar: (t, lv) => {
     // a siege mortar: a squat carriage on four big wheels, team-coloured cradle cheeks and one huge,
     // fat, banded barrel (the tanks' blue fenders and its own old mudguards read alike from above)
     const b = hullB();
@@ -333,21 +353,35 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
     for (const x of [-0.09, -0.03, 0.03, 0.09]) shell(b, [x, 0.28, 0.32], 0.014);
     light(b, [0.12, 0.25, -0.36], 0.025);
     light(b, [-0.12, 0.25, -0.36], 0.025);
+    if (lv >= 1) b.block(0.3, 0.014, 0.08, [0, 0.338, -0.25], t.light, { bevel: 0.004 });
+    if (lv >= 2) {
+      // guards over the four wheels, a plough of armour at the nose
+      for (const z of [-0.22, 0.24]) b.pairBlock(0.13, 0.04, 0.3, [0.265, 0.285, z], PLATE, { bevel: 0.014, edge: 1.2 });
+      b.block(0.42, 0.05, 0.12, [0, 0.2, -0.4], PLATE, { rot: [0.7, 0, 0], bevel: 0.014, edge: 1.2 });
+    }
+    if (lv >= 3) for (const z of [-0.22, 0.24]) b.pair(0.022, 0.014, 0.26, [0.3, 0.31, z], t.light, { glow: 1 });
     const hull = b.build();
     const tu = partB();
     tu.block(0.28, 0.05, 0.24, [0, 0.025, 0.02], GM_D, { bevel: 0.012 });
     tu.pairBlock(0.05, 0.17, 0.2, [0.16, 0.09, 0.02], t.main, { bevel: 0.015 });
     const pitch = 0.9;
     const at: Vec3 = [0, 0.13, 0.06];
-    barrel(tu, at, 0.11, 0.34, pitch, BARREL, 10);
-    for (const k of [0.1, 0.22]) barrel(tu, barrelTip(at, k, pitch), 0.12, 0.05, pitch, t.main, 10);
-    barrel(tu, barrelTip(at, 0.3, pitch), 0.128, 0.05, pitch, GM_D, 10);
-    const tip = barrelTip(at, 0.345, pitch);
-    tu.cyl(0.085, 0.085, 0.006, 10, tip, TRACK, { rot: [pitch - Math.PI / 2, 0, 0] });
+    // (Lv 3: a longer, fatter barrel with a lit muzzle)
+    const big = lv >= 3;
+    const r = big ? 0.13 : 0.11;
+    const len = big ? 0.46 : 0.34;
+    barrel(tu, at, r, len, pitch, BARREL, 10);
+    for (const k of big ? [0.1, 0.22, 0.31] : [0.1, 0.22]) barrel(tu, barrelTip(at, k, pitch), r + 0.01, 0.05, pitch, t.main, 10);
+    barrel(tu, barrelTip(at, len - 0.04, pitch), r + 0.018, 0.05, pitch, big ? PLATE : GM_D, 10);
+    if (lv >= 1) tu.pairBlock(0.052, 0.014, 0.12, [0.16, 0.176, 0.02], t.light, { bevel: 0.004 });
+    if (lv >= 2) tu.pairBlock(0.045, 0.15, 0.23, [0.203, 0.085, 0.02], PLATE, { bevel: 0.014, edge: 1.2 });
+    if (big) litBand(tu, at, r + 0.022, len - 0.06, 0.022, pitch, t.light, 10);
+    const tip = barrelTip(at, len + (big ? 0.013 : 0.005), pitch);
+    tu.cyl(r - 0.025, r - 0.025, 0.006, 10, tip, TRACK, { rot: [pitch - Math.PI / 2, 0, 0] });
     return { hull, turret: tu.build(), mount: [0, 0.22, 0.02], muzzle: tip, rotors: [], height: 0.6 };
   },
 
-  mastodon: (t) => {
+  mastodon: (t, lv) => {
     const b = hullB();
     tracks(b, 0.37, 0.21, 0.21, 0.5, -0.27, t.main);
     tracks(b, 0.37, 0.21, 0.21, 0.5, 0.27, t.main);
@@ -360,6 +394,13 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
     for (const x of [-0.12, 0, 0.12]) b.box(0.07, 0.02, 0.16, [x, 0.43, 0.38], BARREL);
     light(b, [0.2, 0.26, -0.57]);
     light(b, [-0.2, 0.26, -0.57]);
+    if (lv >= 1) for (const z of [-0.43, 0.45]) b.pairBlock(0.235, 0.014, 0.13, [0.37, 0.252, z], t.light, { bevel: 0.004 });
+    if (lv >= 2) {
+      // skirts down both flanks and a great wedge at the nose
+      for (const z of [-0.34, 0, 0.34]) b.pairBlock(0.07, 0.2, 0.31, [0.52, 0.18, z], PLATE, { bevel: 0.018, edge: 1.2 });
+      b.block(0.66, 0.06, 0.2, [0, 0.31, -0.57], PLATE, { rot: [0.55, 0, 0], bevel: 0.018, edge: 1.2 });
+    }
+    if (lv >= 3) b.pair(0.03, 0.02, 0.96, [0.52, 0.288, 0], t.light, { glow: 1 });
     const hull = b.build();
     const tu = partB();
     tu.block(0.44, 0.17, 0.46, [0, 0.085, 0.05], GM, { taper: 0.18, bevel: 0.04 });
@@ -367,7 +408,20 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
     for (const x of [-0.075, 0.075]) {
       barrel(tu, [x, 0.095, -0.22], 0.035, 0.56, 0.01, BARREL);
       tu.tube(0.05, 0.08, 6, [x, 0.1, -0.78], GM_D);
+      if (lv >= 3) tu.tube(0.054, 0.04, 6, [x, 0.1, -0.78], t.light, { glow: 1 });
     }
+    if (lv >= 1) tu.pairBlock(0.042, 0.012, 0.1, [0.225, 0.128, 0.06], t.light, { bevel: 0.003 });
+    if (lv >= 2) {
+      tu.pairBlock(0.07, 0.15, 0.3, [0.25, 0.085, -0.1], PLATE, { rot: [0, 0.22, 0], bevel: 0.016, edge: 1.2 });
+      tu.block(0.4, 0.12, 0.09, [0, 0.09, 0.31], PLATE, { bevel: 0.016, edge: 1.2 });
+    }
+    if (lv >= 3)
+      // a rocket box on each side of the turret, its four tubes lit
+      for (const s of [1, -1]) {
+        tu.block(0.15, 0.13, 0.26, [s * 0.335, 0.15, 0.11], PLATE, { bevel: 0.016, edge: 1.2 });
+        tu.block(0.1, 0.012, 0.18, [s * 0.335, 0.218, 0.12], t.main, { bevel: 0.003 });
+        for (const x of [-0.035, 0.035]) for (const y of [0.12, 0.18]) tu.tube(0.024, 0.02, 6, [s * 0.335 + x, y, -0.025], t.light, { glow: 1 });
+      }
     tu.block(0.24, 0.022, 0.24, [0, 0.18, 0.09], t.main, { bevel: 0.012 });
     tu.pairBlock(0.04, 0.09, 0.26, [0.225, 0.08, 0.06], t.main, { bevel: 0.012 });
     tu.cyl(0.06, 0.07, 0.05, 6, [0.1, 0.205, 0.15], GM_L);
@@ -375,7 +429,7 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
     return { hull, turret: tu.build(), mount: [0, 0.39, 0.06], muzzle: [0, 0.1, -0.82], rotors: [], height: 0.75 };
   },
 
-  lancer: (t) => {
+  lancer: (t, lv) => {
     // a hover tank: a real tank hull riding on a dark armoured skirt, the lift field's amber glow
     // leaking out round its foot (no tracks, no wheels), and a long laser lance with focusing coils
     const b = hullB();
@@ -393,23 +447,37 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
     }
     light(b, [0.15, 0.2, -0.47]);
     light(b, [-0.15, 0.2, -0.47]);
+    if (lv >= 1) for (const z of [-0.18, 0.22]) b.pairBlock(0.102, 0.012, 0.09, [0.15, 0.274, z], t.light, { bevel: 0.003 });
+    if (lv >= 2) {
+      // plates slung along the skirt, a wedge at the nose
+      for (const z of [-0.19, 0.13]) b.pairBlock(0.06, 0.13, 0.28, [0.325, 0.2, z], PLATE, { bevel: 0.016, edge: 1.2 });
+      b.block(0.46, 0.05, 0.16, [0, 0.235, -0.42], PLATE, { rot: [0.6, 0, 0], bevel: 0.016, edge: 1.2 });
+    }
+    if (lv >= 3) b.pair(0.026, 0.016, 0.58, [0.325, 0.272, -0.03], t.light, { glow: 1 });
     const hull = b.build();
     const tu = partB();
     tu.drum(0.17, 0.13, 0.09, 6, [0, 0.045, 0.02], GM, { bevel: 0.02 });
     tu.drum(0.11, 0.09, 0.025, 6, [0, 0.1, 0.04], t.main, { bevel: 0.01 });
     // the lance: emitter block, barrel, three focusing coils, a glowing lens
     tu.block(0.1, 0.07, 0.1, [0, 0.05, -0.13], GM_D, { bevel: 0.015 });
-    tu.tube(0.026, 0.46, 6, [0, 0.05, -0.33], BARREL);
-    for (const z of [-0.238, -0.33, -0.422]) tu.torus(0.042, 0.013, [0, 0.05, z], GM_L, { seg: 8 });
-    tu.tube(0.038, 0.04, 8, [0, 0.05, -0.57], GM_D);
-    tu.sphere(0.03, [0, 0.05, -0.595], AMBER, { glow: 1, w: 6, h: 4 });
+    // (Lv 3: a longer, thicker lance, its coils wide and lit)
+    const big = lv >= 3;
+    const end = big ? -0.72 : -0.57;
+    tu.tube(big ? 0.036 : 0.026, big ? 0.6 : 0.46, 6, [0, 0.05, big ? -0.4 : -0.33], BARREL);
+    for (const z of big ? [-0.26, -0.38, -0.5, -0.62] : [-0.238, -0.33, -0.422]) tu.torus(big ? 0.062 : 0.042, big ? 0.019 : 0.013, [0, 0.05, z], big ? t.light : GM_L, { seg: 8, glow: big ? 1 : 0 });
+    tu.tube(big ? 0.054 : 0.038, 0.04, 8, [0, 0.05, end], big ? PLATE : GM_D);
+    tu.sphere(big ? 0.042 : 0.03, [0, 0.05, end - 0.025], AMBER, { glow: 1, w: 6, h: 4 });
+    if (lv >= 2) {
+      tu.pairBlock(0.06, 0.1, 0.2, [0.16, 0.055, -0.04], PLATE, { rot: [0, 0.34, 0], bevel: 0.014, edge: 1.2 });
+      tu.block(0.2, 0.08, 0.07, [0, 0.05, 0.2], PLATE, { bevel: 0.014, edge: 1.2 });
+    }
     // heat sinks at the back
     tu.pairBlock(0.03, 0.06, 0.1, [0.09, 0.06, 0.13], GM_D, { bevel: 0.008 });
     light(tu, [-0.08, 0.1, -0.05], 0.022);
-    return { hull, turret: tu.build(), mount: [0, 0.255, 0.04], muzzle: [0, 0.05, -0.6], rotors: [], height: 0.45 };
+    return { hull, turret: tu.build(), mount: [0, 0.255, 0.04], muzzle: [0, 0.05, end - 0.03], rotors: [], height: 0.45 };
   },
 
-  harvester: (t) => {
+  harvester: (t, lv) => {
     const b = hullB();
     b.block(0.4, 0.1, 0.86, [0, 0.16, 0], GM_D, { bevel: 0.02 });
     wheels(b, 0.24, 0.11, 0.11, 0.1, [-0.3, 0, 0.3]);
@@ -429,6 +497,26 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
     b.pairBlock(0.045, 0.02, 0.6, [0.2, 0.398, 0.14], t.main, { bevel: 0.008 });
     b.block(0.44, 0.02, 0.045, [0, 0.398, 0.42], t.main, { bevel: 0.008 });
     b.pair(0.012, 0.05, 0.5, [0.218, 0.32, 0.14], t.main);
+    if (lv >= 1) {
+      for (const z of [-0.04, 0.32]) b.pairBlock(0.048, 0.012, 0.11, [0.2, 0.41, z], t.light, { bevel: 0.003 });
+      b.block(0.33, 0.012, 0.06, [0, 0.44, -0.345], t.light, { bevel: 0.003 });
+    }
+    if (lv >= 2) {
+      // guards over the wheels, plates down the cab and the back of the bin
+      for (const z of [-0.3, 0, 0.3]) b.pairBlock(0.1, 0.035, 0.25, [0.275, 0.245, z], PLATE, { rot: [0, 0, -0.25], bevel: 0.012, edge: 1.2 });
+      b.pairBlock(0.035, 0.17, 0.22, [0.215, 0.33, -0.29], PLATE, { bevel: 0.012, edge: 1.2 });
+      b.block(0.36, 0.12, 0.035, [0, 0.3, 0.45], PLATE, { bevel: 0.012, edge: 1.2 });
+    }
+    if (lv >= 3) {
+      // a drill either side of a wider, lit-toothed scoop
+      b.box(0.5, 0.024, 0.03, [0, 0.19, -0.5], t.light, { glow: 1 });
+      for (const s of [1, -1]) {
+        b.tube(0.055, 0.14, 8, [s * 0.275, 0.14, -0.46], PLATE);
+        b.cone(0.055, 0.15, 8, [s * 0.275, 0.14, -0.605], GM_L, { rot: [-Math.PI / 2, 0, 0] });
+        b.tube(0.06, 0.025, 8, [s * 0.275, 0.14, -0.53], t.light, { glow: 1 });
+      }
+      b.pair(0.018, 0.014, 0.5, [0.24, 0.404, 0.14], t.light, { glow: 1 });
+    }
     const hull = b.build();
     const c = partB();
     const lumps: [number, number, number, number][] = [
@@ -442,7 +530,7 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
     return { hull, mount: [0, 0, 0], muzzle: [0, 0.3, -0.5], rotors: [], cargo: c.build(), height: 0.5 };
   },
 
-  scout: (t) => {
+  scout: (t, lv) => {
     const b = partB();
     b.sphere(0.1, [0, 0, 0], GM, { w: 8, h: 6, scale: [1, 0.6, 1.3] });
     b.sphere(0.038, [0, -0.01, -0.125], AMBER, { glow: 1, w: 6, h: 4 });
@@ -455,6 +543,18 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
       at.push([x, 0.04, z]);
     }
     b.block(0.08, 0.03, 0.09, [0, 0.055, 0.02], t.main, { bevel: 0.012 });
+    // pale front rings; then armoured skirts round all four; then a scanner ring and eye over its back
+    if (lv >= 1) for (const s of [1, -1]) b.torus(0.085, 0.0175, [s * 0.14, 0.02, -0.14], t.light, { rot: [Math.PI / 2, 0, 0], seg: 14 });
+    if (lv >= 2) {
+      for (const z of [-0.14, 0.14]) for (const x of [-0.14, 0.14]) b.torus(0.097, 0.019, [x, 0.006, z], PLATE, { rot: [Math.PI / 2, 0, 0], seg: 14 });
+      b.pairBlock(0.04, 0.035, 0.16, [0.075, 0.03, 0], PLATE, { rot: [0, 0, -0.5], bevel: 0.01, edge: 1.2 });
+    }
+    if (lv >= 3) {
+      b.cyl(0.02, 0.03, 0.04, 6, [0, 0.085, 0.02], GM_D);
+      b.torus(0.065, 0.014, [0, 0.11, 0.02], t.light, { rot: [Math.PI / 2, 0, 0], seg: 12, glow: 1 });
+      b.sphere(0.032, [0, 0.11, 0.02], t.light, { glow: 1, w: 6, h: 4 });
+      b.pair(0.014, 0.012, 0.13, [0.082, 0.052, 0], t.light, { glow: 1 });
+    }
     const rg = rotorGeo(0.075);
     return { hull: b.build(), mount: [0, 0, 0], muzzle: [0, 0, -0.15], rotors: at.map((p) => ({ geo: rg, at: p, axis: "y", speed: 40 })), height: 0.15 };
   },
@@ -505,7 +605,7 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
     };
   },
 
-  raptor: (t) => {
+  raptor: (t, lv) => {
     // a twin-boom interceptor: a short cockpit pod between two engine booms, a straight wing
     // across all three, a team tailplane bridging the booms' tails, a missile under each wing
     const b = partB();
@@ -527,12 +627,27 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
       b.prism([[0, 0.28], [0, 0.42], [0.13, 0.44], [0.13, 0.37]], 0.012, [x - 0.006, 0.03, 0], t.main, { rot: [0, 0, Math.PI / 2] });
       missile(b, [s * 0.38, -0.055, -0.02], 0.2, t);
       light(b, [s * 0.515, -0.02, 0], 0.022);
+      if (lv >= 1) b.prism(sided([[0.32, -0.058], [0.41, -0.045], [0.42, 0.054], [0.33, 0.065]], s), 0.01, [0, 0.001, 0], t.light);
+      if (lv >= 2) {
+        // plates over the wing roots, round the booms' noses and on the wing tips
+        b.prism(sided([[0.085, -0.12], [0.165, -0.1], [0.165, 0.11], [0.085, 0.14]], s), 0.03, [0, -0.006, 0], PLATE);
+        b.fuselage([[-0.33, 0.044, 0.039, -0.044], [-0.25, 0.057, 0.051, -0.056], [-0.2, 0.056, 0.05, -0.054]], [x, 0, 0], PLATE, { chamfer: 0.02, edge: 1.2 });
+        b.block(0.035, 0.06, 0.22, [s * 0.53, -0.015, 0.01], PLATE, { bevel: 0.01, edge: 1.2 });
+      }
+      if (lv >= 3) {
+        // a second, longer missile inboard, lit leading edges, a lit line down each boom
+        missile(b, [s * 0.3, -0.06, -0.09], 0.28, t, 0.024);
+        b.box(0.23, 0.018, 0.024, [s * 0.385, 0, -0.055], t.light, { glow: 1, rot: [0, -s * 0.08, 0] });
+        b.box(0.022, 0.014, 0.3, [x, 0.058, -0.02], t.light, { glow: 1 });
+      }
     }
     b.block(0.48, 0.02, 0.09, [0, 0.03, 0.37], t.main, { bevel: 0.008 });
+    if (lv >= 1) b.pairBlock(0.07, 0.01, 0.092, [0.1, 0.042, 0.37], t.light, { bevel: 0.003 });
+    if (lv >= 2) b.fuselage([[-0.2, 0.058, 0.063, 0.02], [-0.12, 0.066, 0.068, 0.02]], [0, 0, 0], PLATE, { chamfer: 0.015 });
     return { hull: b.build(), mount: [0, 0, 0], muzzle: [0, -0.03, -0.5], rotors: [], height: 0.15 };
   },
 
-  hornet: (t) => {
+  hornet: (t, lv) => {
     // an armoured airship: a big slow envelope banded in team colour, cruciform tail fins, a bomb
     // gondola slung underneath and two pusher props on outriggers (no lift rotors: it isn't a drone)
     const b = partB();
@@ -578,6 +693,32 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
       b.cone(0.03, 0.04, 6, [x, y, 0.24], GM_D, { rot: [Math.PI / 2, 0, 0] });
       props.push([x, y, 0.262]);
     }
+    /** A strip lying along the envelope's top, `x` off its spine. */
+    const strip = (x: number, half: number, over: number, hex: number, glow = 0) =>
+      b.fuselage([-0.42, -0.28, -0.1, 0.1, 0.28, 0.42].map((z): Section => {
+        const top = Y + RY * Math.sqrt(1 - (z / L) ** 2 - (x / RX) ** 2) + over;
+        return [z, half, top, top - 0.04];
+      }), [x, 0, 0], hex, { chamfer: 0.01, edge: 1.2, glow });
+    if (lv >= 1) for (const z of [-0.24, 0.24]) b.torus(RX * r(z) + 0.005, 0.012, [0, Y, z], t.light, { seg: 18, scale: [1, RY / RX, 2.2] });
+    if (lv >= 2) {
+      // armour down both shoulders, a cap on the nose, shields on the engine pods
+      for (const s of [1, -1]) {
+        strip(s * 0.12, 0.035, 0.022, PLATE);
+        b.block(0.11, 0.03, 0.17, [s * 0.35, Y - 0.018, 0.13], PLATE, { bevel: 0.01, edge: 1.2 });
+      }
+      b.sphere(0.12, [0, Y, -0.53], PLATE, { w: 10, h: 6, scale: [1, 0.86, 0.95] });
+    }
+    if (lv >= 3) {
+      // twice the bombs, on racks out on the pylons; lit lines inside the armour
+      for (const s of [1, -1]) {
+        strip(s * 0.065, 0.009, 0.014, t.light, 1);
+        for (const z of [0.02, 0.2]) {
+          b.tube(0.036, 0.14, 8, [s * 0.245, Y - 0.13, z], GM_D);
+          b.sphere(0.036, [s * 0.245, Y - 0.13, z - 0.07], t.light, { w: 6, h: 4, glow: 1 });
+        }
+        b.box(0.07, 0.012, 0.02, [s * 0.35, Y, 0.06], t.light, { glow: 1 });
+      }
+    }
     const rg = rotorGeo(0.075, "z");
     return {
       hull: b.build(), mount: [0, 0, 0], muzzle: [0, Y - RY - 0.08, 0], height: 0.3,
@@ -585,7 +726,7 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
     };
   },
 
-  mender: (t) => {
+  mender: (t, lv) => {
     const b = partB();
     b.drum(0.19, 0.17, 0.08, 12, [0, 0, 0], GM_L, { bevel: 0.015 });
     b.sphere(0.11, [0, 0.03, 0], GM, { w: 10, h: 5, phi: Math.PI / 2 });
@@ -600,7 +741,20 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
       const z = Math.sin(a) * 0.25;
       b.cyl(0.03, 0.03, 0.04, 6, [x, 0.01, z], GM_D);
       at.push([x, 0.04, z]);
+      // between the rotors: a pale mark on the ring, a bumper outside it, a lit repair arm on that
+      const m = a + Math.PI / 3;
+      const out = (d: number, y: number): Vec3 => [Math.cos(m) * d, y, Math.sin(m) * d];
+      const turn: Vec3 = [0, Math.PI / 2 - m, 0];
+      if (lv >= 1) b.block(0.13, 0.014, 0.056, out(0.25, 0.026), t.light, { rot: turn, bevel: 0.004 });
+      if (lv >= 2) b.block(0.2, 0.065, 0.04, out(0.285, 0.005), PLATE, { rot: turn, bevel: 0.012, edge: 1.2 });
+      if (lv >= 3) {
+        b.box(0.17, 0.014, 0.018, out(0.287, 0.042), t.light, { glow: 1, rot: turn });
+        b.box(0.026, 0.02, 0.1, out(0.2, 0.06), GM_D, { rot: turn });
+        b.sphere(0.03, out(0.19, 0.075), GREEN, { glow: 1, w: 6, h: 4 });
+      }
     }
+    if (lv >= 2) b.torus(0.135, 0.016, [0, 0.055, 0], PLATE, { rot: [Math.PI / 2, 0, 0], seg: 16 });
+    if (lv >= 3) b.cyl(0.085, 0.05, 0.03, 8, [0, -0.065, 0], GREEN, { glow: 0.8 });
     const rg = rotorGeo(0.07);
     return { hull: b.build(), mount: [0, 0, 0], muzzle: [0, -0.06, 0], rotors: at.map((p) => ({ geo: rg, at: p, axis: "y", speed: 36 })), height: 0.15 };
   },
@@ -613,10 +767,10 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
 
   // robot infantry: the map draws each squad as an animated rig (infantry.ts); this is the squad at ease
   trooper: (t, lv) => squadModel("trooper", t, lv),
-  "rocket-squad": (t) => squadModel("rocket-squad", t),
-  sniper: (t) => squadModel("sniper", t),
+  "rocket-squad": (t, lv) => squadModel("rocket-squad", t, lv),
+  sniper: (t, lv) => squadModel("sniper", t, lv),
 
-  condor: (t) => {
+  condor: (t, lv) => {
     // a ducted-fan dropship: an armoured nose under an amber canopy, an open-roofed troop bay
     // amidships (you can see who's riding), lift fans on short wing pylons, and a tail boom out to
     // a V-tail over the rear ramp
@@ -684,6 +838,24 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
       b.box(0.26, 0.01, 0.016, [x, -0.022, fz], GM_D);
       light(b, [x + sx * 0.162, -0.06, fz], 0.024);
       fans.push([x, -0.008, fz]);
+      if (lv >= 1) {
+        b.block(0.036, 0.008, 0.12, [sx * 0.265, -0.041, fz], t.light, { bevel: 0.002 });
+        for (const z of [-0.22, 0.08]) b.block(0.04, 0.01, 0.08, [sx * 0.192, 0.016, z], t.light, { bevel: 0.002 });
+      }
+      if (lv >= 2) {
+        // armour along the nose and the bay's walls, guards round the fans
+        b.block(0.035, 0.11, 0.22, [sx * 0.2, -0.085, -0.46], PLATE, { rot: [0, sx * 0.24, 0], bevel: 0.012, edge: 1.2 });
+        b.block(0.035, 0.13, 0.2, [sx * 0.222, -0.09, 0.1], PLATE, { bevel: 0.012, edge: 1.2 });
+        b.block(0.035, 0.09, 0.19, [x + sx * 0.163, -0.065, fz], PLATE, { bevel: 0.012, edge: 1.2 });
+        b.block(0.17, 0.09, 0.035, [x, -0.065, fz - 0.163], PLATE, { bevel: 0.012, edge: 1.2 });
+      }
+      if (lv >= 3) {
+        // a booster jet behind each wing, lit rings round the fans
+        b.tube(0.048, 0.2, 8, [sx * 0.3, -0.06, 0.13], PLATE);
+        b.tube(0.052, 0.04, 8, [sx * 0.3, -0.06, 0.17], t.main);
+        b.sphere(0.042, [sx * 0.3, -0.06, 0.235], t.light, { glow: 1, w: 6, h: 4, scale: [1, 1, 1.5] });
+        b.torus(0.162, 0.012, [x, -0.022, fz], t.light, { rot: [Math.PI / 2, 0, 0], seg: 18, glow: 1 });
+      }
     }
     // landing struts
     for (const [x, z] of [[0, -0.52], [0.15, 0.1], [-0.15, 0.1]] as [number, number][]) {
@@ -913,11 +1085,19 @@ const BUILDING_MODELS: Record<BuildingKind, (t: Team, lv: number) => ModelDef> =
     return { hull: b.build(), mount: [0, 0, 0], muzzle: [0, 0.5, 0], rotors: [], height: 1.25 };
   },
 
-  turret: (t) => {
+  turret: (t, lv) => {
     const b = siteB();
     b.drum(0.46, 0.4, 0.22, 8, [0, 0.11, 0], GM_D, { rot: [0, Math.PI / 8, 0], bevel: 0.03 });
     b.cyl(0.415, 0.415, 0.06, 8, [0, 0.19, 0], t.main, { rot: [0, Math.PI / 8, 0] });
     b.drum(0.38, 0.3, 0.04, 8, [0, 0.235, 0], GM, { rot: [0, Math.PI / 8, 0], bevel: 0.015 });
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      const d = a + Math.PI / 4;
+      // pale marks on the four flats of the base; slabs of wall on its four slants; a lamp on each slab
+      if (lv >= 1) b.block(0.22, 0.016, 0.06, [Math.sin(a) * 0.385, 0.224, Math.cos(a) * 0.385], t.light, { rot: [0, a, 0], bevel: 0.004 });
+      if (lv >= 2) b.block(0.32, 0.25, 0.13, [Math.sin(d) * 0.415, 0.125, Math.cos(d) * 0.415], PLATE, { rot: [0, d, 0], bevel: 0.025, edge: 1.2 });
+      if (lv >= 3) b.box(0.2, 0.02, 0.03, [Math.sin(d) * 0.415, 0.255, Math.cos(d) * 0.415], t.light, { rot: [0, d, 0], glow: 1 });
+    }
     const hull = b.build();
     const h = partB();
     h.block(0.36, 0.17, 0.36, [0, 0.085, 0.03], GM, { taper: 0.2, bevel: 0.03 });
@@ -928,14 +1108,32 @@ const BUILDING_MODELS: Record<BuildingKind, (t: Team, lv: number) => ModelDef> =
     }
     h.pairBlock(0.035, 0.09, 0.22, [0.19, 0.085, 0.04], t.main, { bevel: 0.01 });
     light(h, [0, 0.17, -0.1], 0.035);
-    return { hull, turret: h.build(), mount: [0, 0.255, 0], muzzle: [0, 0.095, -0.54], rotors: [], height: 0.6 };
+    if (lv >= 2) {
+      h.pairBlock(0.05, 0.15, 0.19, [0.185, 0.085, -0.08], PLATE, { rot: [0, 0.2, 0], bevel: 0.014, edge: 1.2 });
+      h.block(0.3, 0.12, 0.07, [0, 0.085, 0.24], PLATE, { bevel: 0.016, edge: 1.2 });
+    }
+    if (lv >= 3)
+      // a longer gun outside each of the two, sleeved, with a lit brake
+      for (const x of [-0.175, 0.175]) {
+        h.block(0.085, 0.11, 0.2, [x, 0.115, -0.12], PLATE, { bevel: 0.014, edge: 1.2 });
+        h.tube(0.032, 0.46, 6, [x, 0.115, -0.38], BARREL);
+        h.tube(0.046, 0.08, 6, [x, 0.115, -0.6], t.light, { glow: 1 });
+      }
+    return { hull, turret: h.build(), mount: [0, 0.255, 0], muzzle: [0, 0.095, lv >= 3 ? -0.66 : -0.54], rotors: [], height: 0.6 };
   },
 
-  "sam-site": (t) => {
+  "sam-site": (t, lv) => {
     const b = siteB();
     b.block(0.86, 0.18, 0.86, [0, 0.09, 0], GM_D, { taper: 0.06, bevel: 0.025 });
     for (const x of [-0.34, 0.34]) for (const z of [-0.34, 0.34]) b.block(0.14, 0.03, 0.14, [x, 0.19, z], t.main, { bevel: 0.01 });
     b.pair(0.03, 0.06, 0.4, [0.43, 0.1, 0], t.main);
+    if (lv >= 1) for (const x of [-0.34, 0.34]) for (const z of [-0.34, 0.34]) b.block(0.08, 0.014, 0.08, [x, 0.21, z], t.light, { bevel: 0.004 });
+    for (let i = 0; i < 4; i++) {
+      // walls round the pad, a lamp along each
+      const a = (i * Math.PI) / 2;
+      if (lv >= 2) b.block(0.5, 0.26, 0.08, [Math.sin(a) * 0.44, 0.13, Math.cos(a) * 0.44], PLATE, { rot: [0, a, 0], bevel: 0.025, edge: 1.2 });
+      if (lv >= 3) b.box(0.36, 0.02, 0.026, [Math.sin(a) * 0.44, 0.265, Math.cos(a) * 0.44], t.light, { rot: [0, a, 0], glow: 1 });
+    }
     const hull = b.build();
     const h = partB();
     h.drum(0.25, 0.22, 0.08, 8, [0, 0.04, 0], GM, { bevel: 0.015 });
@@ -944,6 +1142,22 @@ const BUILDING_MODELS: Record<BuildingKind, (t: Team, lv: number) => ModelDef> =
     h.block(0.36, 0.2, 0.42, [0, 0.26, -0.02], GM, { rot: [pitch, 0, 0], bevel: 0.02 });
     h.pair(0.02, 0.1, 0.36, [0.185, 0.27, -0.02], t.main, { rot: [pitch, 0, 0] });
     h.box(0.3, 0.02, 0.26, [0, 0.364, 0.02], t.main, { rot: [pitch, 0, 0] });
+    /** A point on the launcher's sloping roof, `d` back from its middle. */
+    const roof = (x: number, d: number, up = 0.013): Vec3 => [x, 0.364 + Math.cos(pitch) * up - Math.sin(pitch) * d, 0.02 + Math.sin(pitch) * up + Math.cos(pitch) * d];
+    if (lv >= 1) for (const d of [-0.08, 0.08]) h.box(0.3, 0.012, 0.055, roof(0, d), t.light, { rot: [pitch, 0, 0] });
+    if (lv >= 2) h.pairBlock(0.035, 0.2, 0.4, [0.215, 0.27, -0.02], PLATE, { rot: [pitch, 0, 0], bevel: 0.014, edge: 1.2 });
+    if (lv >= 3)
+      // two fat missiles more on each side, on lit rails
+      for (const s of [1, -1]) {
+        for (const y of [0.2, 0.31]) {
+          const at: Vec3 = [s * 0.285, y, 0.12];
+          barrel(h, at, 0.042, 0.46, pitch, WHITE);
+          const tip = barrelTip(at, 0.505, pitch);
+          h.cone(0.042, 0.09, 6, tip, 0xc8402e, { rot: [pitch - Math.PI / 2, 0, 0] });
+          litBand(h, at, 0.047, 0.1, 0.035, pitch, t.light);
+        }
+        h.box(0.02, 0.016, 0.36, [s * 0.215, 0.375, 0.016], t.light, { rot: [pitch, 0, 0], glow: 1 });
+      }
     for (const x of [-0.11, 0, 0.11])
       for (const y of [0.21, 0.3]) {
         const base: Vec3 = [x, y, 0.12];
@@ -956,12 +1170,22 @@ const BUILDING_MODELS: Record<BuildingKind, (t: Team, lv: number) => ModelDef> =
     return { hull, turret: h.build(), mount: [0, 0.18, 0], muzzle: barrelTip([0, 0.26, 0.12], 0.5, pitch), rotors: [], height: 0.65 };
   },
 
-  radar: (t) => {
+  radar: (t, lv) => {
     const b = siteB();
     b.block(0.82, 0.2, 0.82, [0, 0.1, 0], GM_D, { taper: 0.08, bevel: 0.025 });
     for (const x of [-0.32, 0.32]) for (const z of [-0.32, 0.32]) b.block(0.14, 0.03, 0.14, [x, 0.21, z], t.main, { bevel: 0.01 });
     b.pair(0.05, 0.05, 0.6, [0.4, 0.17, 0], t.main);
     b.box(0.6, 0.05, 0.05, [0, 0.17, 0.4], t.main);
+    for (const x of [-0.32, 0.32])
+      for (const z of [-0.32, 0.32]) {
+        // pale marks, then armoured corners, then a lit aerial on each
+        if (lv >= 1) b.block(0.08, 0.014, 0.08, [x, 0.23, z], t.light, { bevel: 0.004 });
+        if (lv >= 2) b.block(0.22, 0.21, 0.22, [Math.sign(x) * 0.365, 0.105, Math.sign(z) * 0.365], PLATE, { bevel: 0.025, edge: 1.2 });
+        if (lv >= 3) {
+          b.cyl(0.012, 0.018, 0.24, 5, [Math.sign(x) * 0.42, 0.31, Math.sign(z) * 0.42], GM_D);
+          b.sphere(0.032, [Math.sign(x) * 0.42, 0.44, Math.sign(z) * 0.42], t.light, { glow: 1, w: 5, h: 3 });
+        }
+      }
     const hull = b.build();
     const h = partB();
     h.drum(0.08, 0.05, 0.42, 6, [0, 0.21, 0], GM, { bevel: 0.01 });
@@ -969,6 +1193,17 @@ const BUILDING_MODELS: Record<BuildingKind, (t: Team, lv: number) => ModelDef> =
     h.torus(0.34, 0.03, [0, 0.565, -0.064], t.main, { rot: [0.38, 0, 0], seg: 18 });
     h.tube(0.012, 0.3, 4, [0, 0.62, -0.2], GM_D, { rot: [0.38, 0, 0] });
     h.sphere(0.03, [0, 0.676, -0.343], AMBER, { glow: 1, w: 6, h: 4 });
+    if (lv >= 1) h.torus(0.2, 0.014, [0, 0.522, 0.042], t.light, { rot: [0.38, 0, 0], seg: 16 }); // (lying on the dish)
+    if (lv >= 2) {
+      h.drum(0.13, 0.1, 0.12, 6, [0, 0.1, 0], PLATE, { bevel: 0.02, edge: 1.2 });
+      h.torus(0.378, 0.024, [0, 0.565, -0.064], PLATE, { rot: [0.38, 0, 0], seg: 18 });
+    }
+    if (lv >= 3) {
+      // a lit ring inside the rim, and a flat panel array on the back of the mast
+      h.torus(0.3, 0.016, [0, 0.565, -0.064], t.light, { rot: [0.38, 0, 0], seg: 16, glow: 1 });
+      h.block(0.3, 0.03, 0.2, [0, 0.36, 0.17], t.main, { rot: [-0.5, 0, 0], bevel: 0.01 });
+      for (const x of [-0.09, 0, 0.09]) h.box(0.06, 0.012, 0.15, [x, 0.378, 0.18], t.light, { rot: [-0.5, 0, 0], glow: 1 });
+    }
     return { hull, turret: h.build(), mount: [0, 0.2, 0], muzzle: [0, 0.5, 0], rotors: [], height: 0.95 };
   },
 
@@ -1388,6 +1623,12 @@ function def(key: string, make: () => ModelDef): ModelDef {
     cache.set(key, d);
   }
   return d;
+}
+
+/** The level `f`'s `kind` is at now, as unitDef and buildingDef count it (0 for a kind with no upgrades). */
+export function modelLevel(w: World, f: Faction, kind: UnitKind | BuildingKind): number {
+  const t = trackOf(kind);
+  return t ? levelOf(w, f, t) : 0;
 }
 
 /** A unit's model at upgrade level `level` (0-3). */
