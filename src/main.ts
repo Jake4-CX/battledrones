@@ -1,5 +1,6 @@
 import { DIFFICULTY, type Difficulty } from "./sim/ai/commander";
 import { MAPS, isKnownMapId, mapById } from "./sim/maps";
+import { mountOpponents } from "./ui/opponents";
 import { BIOMES, RANDOM_MAP_SIZE, RANDOM_PREFIX, isRandomMapId, parseRandomMapId, randomMapId, rollRandomMapId, seedCode, seedFromText } from "./sim/mapgen";
 import type { Biome } from "./sim/types";
 import { sfx } from "./game/audio";
@@ -299,6 +300,7 @@ function showMenu(linkedMap?: string | null): void {
       <div class="menu-side" id="menuside">
         <button class="rankbadge" id="rankbadge"></button>
         <div class="dailyop" id="dailyop"></div>
+        <button class="mutbtn oppbtn side"></button>
         <button class="mutbtn side"></button>
       </div>
       <p class="sub" id="sub"></p>
@@ -357,6 +359,7 @@ function showMenu(linkedMap?: string | null): void {
       <div class="seg" id="diff">
         ${diffs.map((d) => `<button data-d="${d}">${DIFFICULTY[d].label}</button>`).join("")}
       </div>
+      <button class="mutbtn oppbtn main"></button>
       <button class="mutbtn main"></button>
       <button class="cta big" id="play">▶ Play</button>
       <div class="row" id="duelrow" hidden>
@@ -426,6 +429,8 @@ function showMenu(linkedMap?: string | null): void {
   }
 
   // career: rank badge, Daily Op card, mutator picker, map stars (ui/career.ts)
+  // who sits in each rival corner (OPPONENTS.md)
+  const opponents = mountOpponents(menu, () => saveSettings());
   const career = mountMenuCareer(menu, {
     playDaily: (op) => void begin(false, () => startDaily(op)),
     changed: () => saveSettings()
@@ -500,6 +505,7 @@ function showMenu(linkedMap?: string | null): void {
     const survival = gameMode.mode === "survival";
     const opsMode = gameMode.mode === "ops";
     career.sync();
+    opponents.sync();
     for (const id of ["#opsum", "#opcards", "#opblurb"]) menu.querySelector<HTMLElement>(id)!.hidden = !opsMode;
     for (const id of ["#maps", "#blurb", "#diff"]) menu.querySelector<HTMLElement>(id)!.hidden = opsMode;
     syncRandom();

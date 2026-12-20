@@ -12,7 +12,7 @@ import { nomadStart } from "./goliath";
 import { armadaStart } from "./lift";
 import { cos, hypot, sin } from "./fmath";
 import { isRandomMapId, randomMapDef } from "./mapgen";
-import { FACTIONS, QUARTER, perSide, turnPoint, turnTile } from "./sides";
+import { sidesOf, FACTIONS, QUARTER, perSide, turnPoint, turnTile } from "./sides";
 
 /**
  * Skirmish maps, in map-picker order (the classic Proving Grounds first, to
@@ -719,6 +719,13 @@ export interface MatchOptions {
   openers?: Partial<Record<Faction, OpenerId>>;
   /** Uplink relays and supply drops (objectives.ts). Default: off (the classic skirmish). */
   objectives?: boolean;
+  /**
+   * A four-player map's sides (OPPONENTS.md): blue and red always, green and
+   * purple when they play. Each keeps its own corner; an empty one stays
+   * empty. Two sides are a duel in every rule. Default: all four. Ignored on a
+   * two-player map.
+   */
+  sides?: readonly Faction[];
 }
 
 /**
@@ -730,7 +737,11 @@ export function createMapWorld(id: string, opts: MatchOptions = {}): World {
   const w = createWorld(def.size, def.size);
   // a four-player map seats four sides; Last Stand and an op on one play blue against red (its terrain is the same)
   const four = def.players === 4 && !opts.survival && !opts.op;
-  if (four) w.sides = [...FACTIONS];
+  if (four) {
+    const seats = FACTIONS.filter((f) => !opts.sides || opts.sides.includes(f) || f === "blue" || f === "red");
+    // (two: a duel, which is what no side list means)
+    if (seats.length > 2) w.sides = seats;
+  }
   w.mapId = def.id;
   w.biome = def.biome;
   w.seed = (opts.seed ?? def.seed) >>> 0;
@@ -818,17 +829,17 @@ function setupFourCorners(w: World, def: MapDef, opts: MatchOptions): World {
   const [hx, hy] = def.hq;
   const hs = BUILDINGS.hq.size;
   const turned = (f: Faction, x: number, y: number) => turnPoint(QUARTER[f], S, S, x, y);
-  for (const f of FACTIONS) {
+  for (const f of sidesOf(w)) {
     const [tx, ty] = turnTile(QUARTER[f], S, S, hx, hy, hs);
     spawnBuilding(w, "hq", f, tx, ty);
   }
   // the starting harvester just east of blue's HQ, and every side's in the same spot turned
-  for (const f of FACTIONS) {
+  for (const f of sidesOf(w)) {
     const p = turned(f, hx + hs + 1.5, hy + 1.5);
     spawnUnit(w, "harvester", f, p.x, p.y);
   }
   // the Trooper Squad on the HQ's other flank (snapped onto ground a squad can stand on, in the side's own frame)
-  const squads = FACTIONS.map((f) => {
+  const squads = sidesOf(w).map((f) => {
     const at = turned(f, hx - 1.5, hy + 1.5);
     const p = dropPoint(w, f, at.x, at.y) ?? at;
     return spawnUnit(w, "trooper", f, p.x, p.y);
@@ -849,7 +860,7 @@ function setupFourCorners(w: World, def: MapDef, opts: MatchOptions): World {
   for (const u of starters) applySpawnRank(w, u);
   const extra = rulesOf(w).startUnits;
   if (extra.length) for (const u of starters) spawnStartUnits(w, u.faction, extra, u);
-  for (const f of FACTIONS) {
+  for (const f of sidesOf(w)) {
     const o = opts.openers?.[f];
     if (o && !armada) applyOpener(w, f, o);
   }

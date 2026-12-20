@@ -114,6 +114,8 @@ export interface MatchResult {
   medals: MedalId[];
   /** Mutators active (no stars). */
   mutators: MutatorId[];
+  /** A four-player map with a corner left empty (OPPONENTS.md): no map stars, no medals. */
+  partial?: boolean;
   /** Day index when this was the Daily Op, else null. */
   daily: number | null;
   /** Last Stand: waves survived. */
@@ -155,7 +157,7 @@ export function xpLines(r: MatchResult): XpLine[] {
 
 /** Star bitmask (bit 0 win, bit 1 fast win, bit 2 no buildings lost) this result earns (none on a generated map: there are endlessly many). */
 export function starsFor(r: MatchResult): number {
-  if (r.kind !== "skirmish" || !r.won || r.mutators.length > 0 || r.daily !== null || isRandomMapId(r.mapId)) return 0;
+  if (r.kind !== "skirmish" || !r.won || r.partial || r.mutators.length > 0 || r.daily !== null || isRandomMapId(r.mapId)) return 0;
   let s = 1;
   if (r.secs < starSecsFor(r.mapId)) s |= 2;
   if (r.buildingsLost === 0) s |= 4;
@@ -413,6 +415,8 @@ export interface MatchMeta {
   difficulty: string;
   /** Daily Op day index and number, when this match was the Daily Op. */
   daily: { day: number; number: number } | null;
+  /** A four-player map with a corner left empty: no map stars, no medals. */
+  partial?: boolean;
 }
 
 const settled = new WeakMap<World, Settlement>();
@@ -437,7 +441,8 @@ export function settleMatch(w: World, meta: MatchMeta): Settlement {
     ...(!op && !w.survival && w.winner === "draw" ? { drawn: true } : {}),
     secs: Math.round(recap.secs),
     buildingsLost: w.factions[meta.pov].stats.buildingsLost,
-    medals: op ? [] : computeMedals(recap),
+    medals: op || meta.partial ? [] : computeMedals(recap),
+    ...(meta.partial ? { partial: true } : {}),
     mutators: isMutated(w) ? [...rulesOf(w).mutators] : [],
     daily: meta.daily ? meta.daily.day : null,
     ...(w.survival && !op ? { waves: recap.waves ?? 0 } : {}),

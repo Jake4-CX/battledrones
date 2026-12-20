@@ -28,7 +28,8 @@ import { chronicleOf, type Chronicle, type ChronicleSnapshot } from "./chronicle
 import { CINE_KEY, Director } from "./director";
 import { FINALE, Finale, LOVE_FINALE, finaleBanner, finaleOutcome, finaleZoom, freeAreaOffset, type FinaleCause } from "./finale";
 import { HeroPresenter } from "./hero-fx";
-import { aiSeed, aiStrategy, announceRules, opEnemyAi, settleCareer } from "./meta";
+import { aiSeed, aiStrategy, announceRules, opEnemyAi, seatStrategy, settleCareer } from "./meta";
+import { seatDifficulty, type Rival } from "./opponents";
 import { OpsPresenter } from "./ops";
 import { MatchRecorder } from "./recorder";
 import type { BattleRecord } from "../arena/record";
@@ -277,15 +278,22 @@ export class GameScene {
     // spectating pits two Normal commanders against each other
     // mutators / the Daily Op decide which personalities can play (meta.ts)
     const aiDiff = gameMode.spectator ? "normal" : gameMode.difficulty;
+    /** A rival corner's AI as the menu set it up (OPPONENTS.md): its difficulty and personality; blue, watched, plays as before. */
+    const rival = (f: Faction, salt: number): AiState => {
+      const seat = gameMode.opponents[f === "blue" ? "red" : (f as Rival)];
+      if (f === "blue" && gameMode.spectator) return createAiState(aiStrategy(aiDiff), aiDiff, aiSeed(salt));
+      const d = seatDifficulty(seat, aiDiff);
+      return createAiState(seatStrategy(seat, d), d, aiSeed(salt));
+    };
     const multi = isMulti(this.world);
     if (multi) {
       // a four-player map: a commander for every side the player doesn't play (all four, watching)
       if (!feed)
         sidesOf(this.world).forEach((f, i) => {
-          if (f !== PLAYER || gameMode.spectator) this.ais.set(f, createAiState(aiStrategy(aiDiff), aiDiff, aiSeed(1 + i)));
+          if (f !== PLAYER || gameMode.spectator) this.ais.set(f, rival(f, 1 + i));
         });
     } else {
-      this.ai = this.world.survival || feed ? null : opEnemyAi() ?? createAiState(aiStrategy(aiDiff), aiDiff, aiSeed(1));
+      this.ai = this.world.survival || feed ? null : opEnemyAi() ?? (gameMode.daily ? createAiState(aiStrategy(aiDiff), aiDiff, aiSeed(1)) : rival(ENEMY, 1));
       if (this.ai) this.ais.set(ENEMY, this.ai);
     }
     if (gameMode.spectator) {
@@ -486,7 +494,11 @@ export class GameScene {
       // (a free-for-all's rivals: their personalities, "Rush, Boom and Skyforce")
       enemy: {
         strategy: multi ? listNames([...this.ais.values()].map((a) => a.strategy.label)) : this.ai?.strategy.label ?? "Last Stand",
-        difficulty: gameMode.difficulty
+        // (each AI's own: one word for them all when they agree, "mixed" when not)
+        difficulty: (() => {
+          const ds = new Set([...this.ais].filter(([f]) => f !== PLAYER).map(([, a]) => a.difficulty));
+          return ds.size === 1 ? [...ds][0]! : ds.size === 0 ? gameMode.difficulty : "mixed";
+        })()
       },
       cardNote: (k) => this.command?.cardNote(k) ?? null,
       advice: () => this.command?.advice ?? { idle: new Set(), counter: new Set() },

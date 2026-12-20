@@ -30,8 +30,8 @@ reconnects to its seat and the match carries on.
 ## Battle up to three friends online
 
 **Compass Rose** and **Ring of Fire** are four-player maps: four bases, one in
-each corner, the same corner turned four ways. Play them against three AI
-commanders, watch four AIs fight it out, or bring friends:
+each corner, the same corner turned four ways. Play them against one to three AI
+commanders (🤖 Opponents on the menu: each one's difficulty and style), watch four AIs fight it out, or bring friends:
 
 1. On the **Skirmish** tab, pick **Compass Rose** or **Ring of Fire** and tap
    **🌐 Battle friends online (up to 4)**.

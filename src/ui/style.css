@@ -3330,6 +3330,45 @@ button {
   background: rgba(60, 40, 12, 0.85);
 }
 .mutbtn.side { display: none; }
+/* the Opponents panel (src/ui/opponents.ts): a line per corner */
+.oppsheet .opp-rows { display: flex; flex-direction: column; gap: 8px; }
+.opp-row {
+  display: grid;
+  grid-template-columns: minmax(84px, 1fr) auto minmax(0, 1.1fr) minmax(0, 1.3fr);
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+}
+.opp-row.you { margin-bottom: 8px; grid-template-columns: 1fr; }
+.opp-row.off { opacity: 0.6; }
+.opp-who { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.opp-who small { color: var(--dim); font-size: 11px; white-space: nowrap; }
+.opp-dot { width: 12px; height: 12px; border-radius: 4px; flex: none; }
+.opp-dot.blue { background: #2a6cf2; }
+.opp-dot.red { background: #e0322e; }
+.opp-dot.green { background: #1fae4c; }
+.opp-dot.purple { background: #8a42f0; }
+.opp-fixed { color: var(--dim); font-size: 13px; padding: 0 8px; }
+.opp-row select {
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--line-hi);
+  background: #142033;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+/* narrow phones: the name over its three choices */
+@media (max-width: 480px) {
+  .opp-row { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); }
+  .opp-row .opp-who { grid-column: 1 / -1; }
+  .opp-who small { margin-left: auto; }
+}
 .mapcard .mstars {
   position: absolute;
   top: 8px;

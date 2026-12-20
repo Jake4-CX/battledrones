@@ -154,7 +154,7 @@ export function mountMenuCareer(menu: HTMLElement, hooks: { playDaily(op: DailyO
   const op = dailyOp(today());
   const badge = menu.querySelector<HTMLElement>("#rankbadge");
   const daily = menu.querySelector<HTMLElement>("#dailyop");
-  const mutBtns = [...menu.querySelectorAll<HTMLElement>(".mutbtn")];
+  const mutBtns = [...menu.querySelectorAll<HTMLElement>(".mutbtn:not(.oppbtn)")];
 
   const sync = () => {
     career = loadCareer();

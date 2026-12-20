@@ -9,6 +9,7 @@
 import type { SurvivalOptions } from "../sim/modes/survival";
 import { type OpenerId } from "../sim/openers";
 import type { MutatorId } from "../sim/rules";
+import { FACTIONS } from "../sim/sides";
 import { step } from "../sim/sim";
 import type { Command, Faction, World } from "../sim/types";
 
@@ -132,8 +133,11 @@ export interface ReplayResult {
  * Re-run a record from its setup and commands, checking the hash trail.
  * `until` stops early (a tick); `onTick` sees the world after every step.
  */
+/** The sides a record's match had: on a four-player map, those with a seat (a corner can be left empty, OPPONENTS.md). */
+export const seatedOf = (r: Pick<BattleRecord, "seats">): Faction[] => FACTIONS.filter((f) => r.seats[f] !== undefined);
+
 export function replay(r: BattleRecord, opts: { until?: number; onTick?: (w: World) => void } = {}): ReplayResult {
-  const w = setupWorld(r);
+  const w = setupWorld({ ...r, sides: seatedOf(r) });
   const byTick = new Map<number, Command[]>();
   for (const [tick, , cmds] of r.turns) byTick.set(tick, [...(byTick.get(tick) ?? []), ...cmds]);
   const hashes = new Map(r.hashes);
@@ -168,7 +172,7 @@ export function replay(r: BattleRecord, opts: { until?: number; onTick?: (w: Wor
  * keeps what the record said before, its ending included.
  */
 export function resimulate(r: BattleRecord, code: { commit: string | null; sim: string | null }): BattleRecord {
-  const w = setupWorld(r);
+  const w = setupWorld({ ...r, sides: seatedOf(r) });
   const byTick = new Map<number, Command[]>();
   for (const [tick, , cmds] of r.turns) byTick.set(tick, [...(byTick.get(tick) ?? []), ...cmds]);
   // (a draw on time stays a draw on time; a finished battle plays on until an HQ falls; an unfinished one as far as it went)
