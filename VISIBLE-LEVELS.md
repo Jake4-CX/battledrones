@@ -1,6 +1,6 @@
 # Upgrade levels you can see
 
-Status: **being built** (plans/2026-12-20-visible-levels.md), as agreed with
+Status: **built** (plans/2026-12-20-visible-levels.md), as agreed with
 the player on 2026-12-20. The models are in `src/game/three/models.ts`,
 `infantry.ts` and `recycler.ts`; the map follows levels in
 `src/game/render/entities.ts`.
@@ -45,3 +45,9 @@ itself changes, so an army, or an enemy HQ, can be read from the map.
   show the level too. The models page has level buttons.
 - The Goliath has no upgrades, so no levels. Looks only: no rule changes, and
   the sim, records and duels are untouched.
+
+## Results
+
+170 units on a phone-sized screen, processor slowed 4×, real graphics card
+(2026-12-20): a typical frame took 19 to 20 ms at Lv 0 and 20 to 21 ms at
+Lv 3, with no hitch as a level lands.

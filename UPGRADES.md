@@ -80,8 +80,8 @@ by an upgrade, not given from the start.
   later project, one unit at a time.
 - Goliath upgrades: it has its own weapon systems and lift rules.
 - The income building (the next project).
-- Upgrade marks drawn on units in the 3D view (the panel and build bar say
-  the level; marks can come later).
+- Upgrade marks drawn on units in the 3D view (since built: the models
+  themselves change, VISIBLE-LEVELS.md).
 
 ## Anti-goals
 
