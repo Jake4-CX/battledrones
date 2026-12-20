@@ -6,11 +6,11 @@ import { canCarry, liftBlocker, liftedBy } from "../sim/lift";
 import { placementBlocker, snapPlacement } from "../sim/placement";
 import { POWER_NAMES, powerBlocker, powerCost, powerStatus, type PowerStatus } from "../sim/powers";
 import { carrierOf, freeSeats, isLoaded } from "../sim/transport";
-import type { BuildingKind, Command, Faction, GoliathMode, PowerKind, Track, Unit, UnitKind, UnitOrder, World } from "../sim/types";
+import type { Building, BuildingKind, Command, Faction, GoliathMode, PowerKind, Track, Unit, UnitKind, UnitOrder, World } from "../sim/types";
 import { buildingAtTile, distToBuilding, domainOf, isResource, moveClassOf, onHomeLand, regionAt, sitesOf, tileIndex } from "../sim/world";
 import { engageable } from "../sim/combat";
 import { roomOf, type Troops } from "../sim/troops";
-import { levelOf, maxLevel, researching, trackCost } from "../sim/upgrades";
+import { levelOf, maxLevel, pickResearchSite, researching, trackCost } from "../sim/upgrades";
 import { Squads } from "./squads";
 
 /**
@@ -68,12 +68,14 @@ export const isProducer = (kind: BuildingKind): boolean => PRODUCERS.has(kind);
  * Goliath first (the player is looking at it), else the shortest queue, ties
  * going to the earlier producer (buildings in id order, then anchored
  * Goliaths, as sim/economy.ts producersOf lists them). Null when every queue
- * is full.
+ * is full. With several buildings selected (`group`, MULTI-SELECT.md) only
+ * those count; with one, all of its kind do.
  */
-export function pickProducer(w: World, kind: UnitKind, selected: ReadonlySet<number>, view?: BuildView): Producer | null {
+export function pickProducer(w: World, kind: UnitKind, selected: ReadonlySet<number>, view?: BuildView, group?: ReadonlySet<number>): Producer | null {
   // (a sound duel: orders on their way count as queued already, and a producer sold or packing up is gone, BuildView)
   const len = (p: Producer) => p.queue.length + (view?.extra(p.id) ?? 0);
-  const open = producersOf(w, PLAYER, kind).filter((p) => len(p) < producerCap(kind) && !view?.closed(p.id));
+  const among = group && group.size > 1 ? group : null;
+  const open = producersOf(w, PLAYER, kind).filter((p) => len(p) < producerCap(kind) && !view?.closed(p.id) && (!among || among.has(p.id)));
   const picked = open.filter((p) => p.goliath && selected.has(p.id));
   // (a building researching trains nothing till it's done: the others first)
   const held = (p: Producer) => (view ? view.busy(p.id) : !!w.buildings.get(p.id)?.research);
@@ -81,6 +83,19 @@ export function pickProducer(w: World, kind: UnitKind, selected: ReadonlySet<num
   for (const p of picked.length > 0 ? picked : open)
     if (!best || (held(p) === held(best) ? len(p) < len(best) : !held(p))) best = p;
   return best;
+}
+
+/**
+ * Where research into `track` starts: at one of the selected buildings when
+ * one can take it (an idle one first), else wherever upgrades.ts would put it
+ * (a defence's goes to a Tech Lab). Null when none is free.
+ */
+export function pickResearcher(w: World, track: Track, group: ReadonlySet<number>, view: BuildView): Building | null {
+  const only = group.size === 1 ? [...group][0]! : null;
+  return (
+    (group.size > 1 ? pickResearchSite(w, PLAYER, track, null, (id) => !group.has(id) || view.busy(id)) : null) ??
+    pickResearchSite(w, PLAYER, track, only, (id) => view.busy(id))
+  );
 }
 
 /**
@@ -469,8 +484,20 @@ function sameOrder(a: Command, b: Command): boolean {
  */
 export class Controller {
   selectedUnits = new Set<number>();
-  selectedBuilding: number | null = null;
-  /** ⚑ Rally is armed: the next tap on the map sets the selected building's rally point. */
+  /** Our selected buildings, in the order they were selected: several only of one kind, all finished (MULTI-SELECT.md). */
+  selectedBuildings = new Set<number>();
+  /** The first of them, whose menu is open (null: none); setting it selects just that one. */
+  get selectedBuilding(): number | null {
+    for (const id of this.selectedBuildings) return id;
+    return null;
+  }
+  set selectedBuilding(id: number | null) {
+    this.selectedBuildings = new Set(id === null ? [] : [id]);
+    this.askedAt = -Infinity;
+  }
+  /** The tick "Sell all 3?" was asked on. */
+  private askedAt = -Infinity;
+  /** ⚑ Rally is armed: the next tap on the map sets the selected buildings' rally point. */
   rallying = false;
   /** When set, taps place this building instead of commanding. */
   placing: BuildingKind | null = null;
@@ -520,6 +547,7 @@ export class Controller {
 
   enqueue(cmd: Command): void {
     if (this.spectator || this.locked) return;
+    this.askedAt = -Infinity; // (the player moved on from "Sell all 3?")
     this.queue.push(cmd);
     this.version++;
   }
@@ -619,8 +647,11 @@ export class Controller {
       const c = carrierOf(this.world, id);
       if (c) this.selectedUnits.add(c.id);
     }
-    if (this.selectedBuilding !== null && !this.world.buildings.has(this.selectedBuilding))
-      this.selectedBuilding = null;
+    for (const id of this.selectedBuildings)
+      if (!this.world.buildings.has(id)) {
+        this.selectedBuildings.delete(id);
+        this.askedAt = -Infinity;
+      }
     this.firePendingDrop();
     this.firePendingLifts();
     // (placement ends if the building can't be built any more: its tech lost, a Gantry gone up elsewhere)
@@ -644,15 +675,49 @@ export class Controller {
 
   /** Select one of our buildings (the build bar opens on what it offers: ui/menus.ts). */
   selectBuilding(id: number): void {
-    this.clearSelection();
-    this.selectedBuilding = id;
+    this.selectAll([id]);
   }
 
-  /** Set the selected building's rally point (⚑ Rally and a tap, or a right-click). False when it has none to set. */
+  /** Select these buildings of ours together: one kind, all finished (the caller sees to that). */
+  selectAll(ids: readonly number[]): void {
+    this.clearSelection();
+    this.selectedBuildings = new Set(ids);
+  }
+
+  /** Shift+click: add a building to the selected ones, or take it out. One that can't join says why (`tip`). */
+  private toggleBuilding(id: number): void {
+    const w = this.world;
+    const first = w.buildings.get(this.selectedBuilding ?? -1);
+    const b = w.buildings.get(id);
+    if (!first || !b) return this.selectBuilding(id);
+    const left = [...this.selectedBuildings].filter((o) => o !== id);
+    if (left.length < this.selectedBuildings.size) return this.selectAll(left);
+    if (b.kind !== first.kind) this.tip = "Only buildings of one kind go together";
+    else if (b.site || first.site) this.tip = "Only finished buildings go together";
+    else this.selectAll([...left, id]);
+  }
+
+  /** Double-tap on selected building `id`: every finished one of its kind that `shown` says is on screen joins it. */
+  selectAlike(id: number, shown: (x: number, y: number) => boolean): void {
+    const b = this.world.buildings.get(id);
+    if (!b || b.site || this.spectator || !this.selectedBuildings.has(id)) return;
+    const { sold } = this.ahead();
+    const half = BUILDINGS[b.kind].size / 2;
+    const others = [...this.world.buildings.values()].filter(
+      (o) => o.faction === PLAYER && o.kind === b.kind && !o.site && o.id !== id && !sold(o.id) && shown(o.tx + half, o.ty + half)
+    );
+    this.selectAll([id, ...others.map((o) => o.id)]);
+  }
+
+  /** Set the selected buildings' rally point (⚑ Rally and a tap, or a right-click). False when they have none to set. */
   rallyAt(x: number, y: number): boolean {
-    const b = this.selectedBuilding !== null ? this.world.buildings.get(this.selectedBuilding) : undefined;
-    if (!b || b.faction !== PLAYER || b.site || !isProducer(b.kind) || this.spectator) return false;
-    this.enqueue({ type: "rally", faction: PLAYER, buildingId: b.id, x, y });
+    if (this.spectator) return false;
+    const ids = [...this.selectedBuildings].filter((id) => {
+      const b = this.world.buildings.get(id);
+      return !!b && b.faction === PLAYER && !b.site && isProducer(b.kind);
+    });
+    if (ids.length === 0) return false;
+    for (const buildingId of ids) this.enqueue({ type: "rally", faction: PLAYER, buildingId, x, y });
     this.lastFeedback = { kind: "rally", x, y };
     this.rallying = false;
     return true;
@@ -754,7 +819,7 @@ export class Controller {
     return buildView(this.world, PLAYER, this.unapplied() ?? this.queue).scrap;
   }
 
-  /** Player tapped world position (wx, wy in tile units); `toggle` (Shift) adds or removes a tapped unit. */
+  /** Player tapped world position (wx, wy in tile units); `toggle` (Shift) adds or removes a tapped unit or building. */
   tapWorld(wx: number, wy: number, hit: TapHit, toggle = false): void {
     const w = this.world;
     this.lastFeedback = null;
@@ -784,7 +849,8 @@ export class Controller {
       // (its menu is how anything gets built: a tap opens it whatever is selected. Troops
       // are sent to it with a right-click, or with Move only armed)
       if (!this.forceMove || this.selectedUnits.size === 0) {
-        this.selectBuilding(hit.id);
+        if (toggle) this.toggleBuilding(hit.id);
+        else this.selectBuilding(hit.id);
         return;
       }
     }
@@ -877,7 +943,9 @@ export class Controller {
       this.forceMove = false;
       return;
     }
-    // a building selected: its rally point with ⚑ armed, else the tap closes its menu
+    // a building selected: its rally point with ⚑ armed, else the tap closes its menu (not a Shift+click that
+    // missed the building it was adding)
+    if (toggle && !this.rallying) return;
     if (this.selectedBuilding !== null && !(this.rallying && this.rallyAt(wx, wy))) this.clearSelection();
   }
 
@@ -1230,9 +1298,19 @@ export class Controller {
     return out;
   }
 
+  /** "Sell all 3?" is waiting for its second tap (for 5 s, while nothing else is ordered or selected). */
+  get sellAsked(): boolean {
+    return this.world.tick - this.askedAt < 5 * TICK_RATE;
+  }
+
+  /** Sell what's selected: one building at once, several only when asked a second time. */
   sellSelected(): void {
-    if (this.selectedBuilding !== null)
-      this.enqueue({ type: "sell", faction: PLAYER, buildingId: this.selectedBuilding });
+    const ids = [...this.selectedBuildings];
+    if (ids.length > 1 && !this.sellAsked) {
+      this.askedAt = this.world.tick;
+      return;
+    }
+    for (const buildingId of ids) this.enqueue({ type: "sell", faction: PLAYER, buildingId });
     this.selectedBuilding = null;
   }
 

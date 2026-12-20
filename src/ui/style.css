@@ -6040,6 +6040,51 @@ button {
 .selpanel .stall {
   color: #ffb84a;
 }
+/* each button's key, where there is a keyboard to press it (src/ui/hotkeys.ts) */
+.bb .hk {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .bb .hk:not(:empty) {
+    display: block;
+    position: absolute;
+    left: 3px;
+    bottom: 26px;
+    z-index: 2;
+    min-width: 14px;
+    padding: 0 3px;
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 14px;
+    text-align: center;
+    color: #dfe9fb;
+    background: rgba(8, 12, 20, 0.82);
+    border: 1px solid rgba(160, 190, 240, 0.4);
+    border-radius: 4px;
+    pointer-events: none;
+  }
+}
+.bb.hit {
+  transform: scale(0.94);
+  filter: brightness(1.35);
+}
+/* several buildings' queue, added up: how many of each */
+.selpanel .qi .qx {
+  position: absolute;
+  right: 2px;
+  bottom: 0;
+  z-index: 2;
+  font-size: 11px;
+  color: #fff;
+  text-shadow: 0 1px 2px #000, 0 0 3px #000;
+}
+/* "Sell all 3?": the second tap sells them */
+.chip.warn.ask {
+  background: #a3392e;
+  border-color: #ff9d90;
+  color: #fff;
+}
 /* (phones: a 34 px item with the gap round it as part of the target) */
 @media (max-width: 420px), (max-height: 420px) {
   .qs {

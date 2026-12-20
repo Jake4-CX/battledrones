@@ -2410,11 +2410,14 @@ labels shorten ("Move", "Army") so everything stays on one row down to
 
 ### Mouse & keyboard
 
-Left-click select (Shift+click adds or removes a unit), left-drag
+Left-click select (Shift+click adds or removes a unit, or a building of
+the kind selected; double-click takes all of a kind on screen), left-drag
 box-select (Shift+drag adds the box to the selection), right-click
 command, wheel zoom,
 middle-drag or arrows/WASD pan, +/− zoom, P or Space pause, Q select army,
-Delete sell, Esc cancel/deselect, `.` game speed, J jump to the action,
+the open menu's buttons on Q E R T F / Z X C V B and its tabs on Tab, N the
+next factory, H the HQ (MULTI-SELECT.md, `src/ui/hotkeys.ts`),
+Delete sell (several buildings ask first), Esc cancel/deselect, `.` game speed, J jump to the action,
 C cinematic camera (AI vs AI),
 1–3 select a squad (twice quickly: fly there), Ctrl/Cmd/Shift+1–3 save
 one (Shift for browsers that keep Ctrl+digit for tabs). While placing, the
@@ -2441,7 +2444,8 @@ DOM overlaid on the canvas, re-flowing by orientation:
   researched at the Tech Lab); a Recycler has its upgrade too. Another building always opens on its first tab. An anchored
   Goliath trains squads and builds outposts; with no HQ (Nomads, or lost)
   any Goliath builds. Training goes to the shortest queue of all the
-  buildings of the kind, not only the one selected. The menu stays open
+  buildings of the kind, not only the one selected; with several selected
+  (MULTI-SELECT.md) to the shortest of theirs. The menu stays open
   while placing, so structures can be put down one after another.
 - **The queue strip**, top left (Age of Empires II's global queue): the HQ,
   then for each kind of factory what it trains (count, progress of the one

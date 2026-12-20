@@ -114,6 +114,10 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
   factory trains, and with nothing selected the whole screen is battlefield.
   A queue at the top left shows everything being trained, researched and
   built, and opens any of it with a tap, wherever you are on the map.
+- **Several buildings at once, and hotkeys** (MULTI-SELECT.md): double-tap a
+  factory (or Shift+click) to give every one of its kind one rally point and
+  one menu. With a keyboard, Q E R T F and Z X C V B press that menu's
+  buttons, Tab its tabs, N goes to the next factory and H to the HQ.
 - **Upgrades** (UPGRADES.md): each building's ⬆ tab researches its own
   kinds. Every unit kind has its own three levels (tougher, harder-hitting
   fighters; Harvesters that dig faster and carry more), as do Turrets, SAM
