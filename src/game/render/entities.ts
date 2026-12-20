@@ -157,8 +157,8 @@ const NO_RIDERS: readonly Unit[] = [];
 /** A smoke puff's source point, refilled per puff (Fx reads it at once). */
 const puffAt: P3 = { x: 0, y: 0, h: 0 };
 
-/** Roof heights over a 3×3 grid across the middle half of each kind of building, found once per kind. */
-const roofs = new Map<BuildingKind, Float32Array>();
+/** Roof heights over a 3×3 grid across the middle half of each building model (a kind at a level), found once per model. */
+const roofs = new WeakMap<ModelDef, Float32Array>();
 /** roofOf's sample points (three close together per grid point) and the highest surface over each. */
 const roofX = new Float32Array(27);
 const roofZ = new Float32Array(27);
@@ -170,13 +170,13 @@ const roofMid = [0, 0, 0];
  * base) at a 3×3 grid spanning the middle half of its footprint — the top
  * surface of the model, hull and turret, over each point. Each is the median
  * of three nearby points, so a lone mast or antenna doesn't count as roof.
- * One pass over the triangles, well under a millisecond a kind: it runs the
- * first time each kind appears, maybe mid-match (a raycaster, with a hit
+ * One pass over the triangles, well under a millisecond a model: it runs the
+ * first time each one appears, maybe mid-match (a raycaster, with a hit
  * object per surface crossed, took up to ~20 ms, and several times that on
  * a phone).
  */
-function roofOf(kind: BuildingKind, def: ModelDef, size: number): Float32Array {
-  let r = roofs.get(kind);
+function roofOf(def: ModelDef, size: number): Float32Array {
+  let r = roofs.get(def);
   if (r) return r;
   for (let j = 0; j < 3; j++)
     for (let i = 0; i < 3; i++)
@@ -194,7 +194,7 @@ function roofOf(kind: BuildingKind, def: ModelDef, size: number): Float32Array {
     roofMid.sort((a, b) => a - b);
     r[n] = roofMid[1]!;
   }
-  roofs.set(kind, r);
+  roofs.set(def, r);
   return r;
 }
 
@@ -1109,7 +1109,7 @@ export class EntityRenderer {
     const v: BuildingView = {
       kind: "building", m, level, bkind: b.kind, faction: b.faction, face: b.facing, recoil: 0, lastFired: b.firedTick,
       smokeT: 0, steamT: 0, size, tx: b.tx, ty: b.ty, cx, cy, base, visible: true, seen: true, hp: b.hp / buildingMaxHp(b),
-      variant: "normal", warmUntil: 0, top: m.def.height, roof: roofOf(b.kind, m.def, size), gantry: null,
+      variant: "normal", warmUntil: 0, top: m.def.height, roof: roofOf(m.def, size), gantry: null,
       site: b.site ? new SiteView(m.root, size, m.def.height, base, cx, cy) : null
     };
     // (the Gantry, and the Goliath taking shape on it, are always in the enemy's sight)
@@ -1137,7 +1137,10 @@ export class EntityRenderer {
     const visible = friendly || always || this.buildingShown(b);
     v.visible = visible;
     v.m.root.visible = visible;
-    if (!visible) return;
+    if (!visible) {
+      v.seen = false;
+      return;
+    }
     // a remembered enemy building out of sight keeps the health it had when last seen (a Gantry is never out of sight)
     const watched = v.seen;
     v.seen = friendly || always || this.footprintSeen(v);
@@ -1145,12 +1148,13 @@ export class EntityRenderer {
     // (a construction site's health is out of what it has built so far: a fresh one isn't "damaged")
     if (v.seen) v.hp = b.hp / buildingMaxHp(b);
     const level = this.levelFor(b.kind, b.faction);
-    if (v.seen && level !== v.level) {
+    // (a level never falls in play: lower means a replay was wound back, and a remembered building can't show the future)
+    if (level < v.level || (v.seen && level !== v.level)) {
       const up = level > v.level;
       v.level = level;
       reskin(v.m, buildingDef(b.kind, b.faction, level));
       v.top = v.m.def.height;
-      v.roof = roofOf(b.kind, v.m.def, v.size);
+      v.roof = roofOf(v.m.def, v.size);
       if (up && watched) {
         v.warmUntil = performance.now() + LEVEL_FLASH_MS;
         // (an HQ puts up a storey: that raises dust)

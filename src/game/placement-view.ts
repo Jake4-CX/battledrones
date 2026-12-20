@@ -61,7 +61,6 @@ const RAILS_MS = 300;
 export class PlacementView {
   /** The ghost: a translucent model of the building, green where it may stand, red where not. */
   private ghost: ModelInstance | null = null;
-  private ghostKind: BuildingKind | null = null;
   private ghostOk: boolean | null = null;
   private label: Label;
   private kind: BuildingKind | null = null;
@@ -289,12 +288,12 @@ export class PlacementView {
     const off = k > 0 ? Math.sin((this.shake / SHAKE_MS) * Math.PI * 6) * SHAKE_PX * v.rig.worldPerPx(cx, cy) * k : 0;
     const x = at.tx + off;
     const y = at.ty;
-    if (!this.ghost || this.ghostKind !== kind) {
+    const def = buildingDef(kind, PLAYER, modelLevel(w, PLAYER, kind));
+    if (this.ghost?.def !== def) {
       if (this.ghost) v.scene.remove(this.ghost.root);
-      this.ghost = instance(buildingDef(kind, PLAYER, modelLevel(w, PLAYER, kind)), false);
+      this.ghost = instance(def, false);
       this.ghost.root.renderOrder = 21;
       this.ghost.root.traverse((o) => (o.renderOrder = 21));
-      this.ghostKind = kind;
       this.ghostOk = null;
       v.scene.add(this.ghost.root);
     }

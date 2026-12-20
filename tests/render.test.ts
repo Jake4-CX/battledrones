@@ -30,7 +30,7 @@ interface Rig {
 }
 
 /** A renderer for blue that sees only x < 20 (and draws enemy units it's shown by `shown`). */
-function setup(o: { shown?: (u: Unit) => boolean; friendly?: (f: string) => boolean; remembered?: () => boolean } = {}): Rig {
+function setup(o: { shown?: (u: Unit) => boolean; friendly?: (f: string) => boolean; remembered?: () => boolean; sight?: (x: number) => boolean } = {}): Rig {
   const w = createWorld(64, 64);
   w.tick = 50;
   const fxCalls = new Map<string, number>();
@@ -50,7 +50,7 @@ function setup(o: { shown?: (u: Unit) => boolean; friendly?: (f: string) => bool
     tweens: { add: () => {} },
     rig: { zoom: 45, pitchFor: () => 1 }
   };
-  const visibleAt = (x: number) => x < 20;
+  const visibleAt = o.sight ?? ((x: number) => x < 20);
   const r = new EntityRenderer(
     view as never,
     w,
@@ -430,6 +430,61 @@ describe("upgrade levels on the field (VISIBLE-LEVELS.md)", () => {
     s.w.factions.blue.upgrades.trooper = 1;
     s.sync();
     expect(rigOf(s.r, u.id).mesh.geometry).not.toBe(before);
+  });
+
+  it("a building first scouted after it levelled up doesn't flash, as if it just had", () => {
+    let scouted = false;
+    const s = setup({ remembered: () => scouted, sight: () => scouted });
+    const hq = spawnBuilding(s.w, "hq", "red", 8, 8);
+    s.sync();
+    s.w.factions.red.upgrades.hq = 1;
+    s.sync();
+    s.fx.clear(); // (the dust of its being placed)
+    scouted = true;
+    s.sync();
+    expect(model(s, hq.id).def).toBe(buildingDef("hq", "red", 1));
+    expect(look(s, hq.id)).toBe("normal");
+    expect(s.fx.get("dust") ?? 0).toBe(0);
+  });
+
+  it("our own HQ does flash, and its bar and smoke move up with its roof", () => {
+    const s = setup();
+    const hq = spawnBuilding(s.w, "hq", "blue", 8, 8);
+    const v = () => views(s.r).get(hq.id) as unknown as { top: number; roof: Float32Array };
+    s.sync();
+    const at = [0, 1, 2].map((l) => {
+      s.w.factions.blue.upgrades.hq = l;
+      s.sync();
+      return { top: v().top, mid: v().roof[4]!, edge: v().roof[0]! };
+    });
+    expect(look(s, hq.id)).toBe("warm");
+    expect(at[1]!.mid).toBeGreaterThan(at[0]!.mid + 0.3);
+    expect(at[1]!.edge).toBeGreaterThan(at[0]!.edge + 0.3);
+    expect(at[2]!.mid).toBeGreaterThan(at[1]!.mid + 0.3);
+    expect(at[2]!.top).toBeGreaterThan(at[1]!.top);
+  });
+
+  it("a replay wound back takes a remembered building's level down too: it can't show the future", () => {
+    const s = setup({ remembered: () => true });
+    s.w.factions.red.upgrades.turret = 3;
+    const far = spawnBuilding(s.w, "turret", "red", 40, 40);
+    s.sync();
+    s.w.factions.red.upgrades.turret = 0;
+    s.sync();
+    expect(model(s, far.id).def).toBe(buildingDef("turret", "red", 0));
+  });
+
+  it("a level landing on a building site swaps its shape and keeps the site's look", () => {
+    const s = setup();
+    const t = spawnBuilding(s.w, "turret", "blue", 8, 8);
+    t.site = { remaining: 40, total: 80 } as never;
+    s.sync();
+    const mesh = () => model(s, t.id).body.children[0] as THREE.Mesh;
+    const mat = mesh().material;
+    s.w.factions.blue.upgrades.turret = 2;
+    s.sync();
+    expect(mesh().geometry).toBe(buildingDef("turret", "blue", 2).hull);
+    expect(mesh().material).toBe(mat);
   });
 
   it("an enemy HQ grows before our eyes, but out of sight it keeps the level we last saw", () => {

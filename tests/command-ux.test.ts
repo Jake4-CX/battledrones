@@ -818,6 +818,35 @@ describe("review fixes: place-first construction", () => {
   }
   const mouse = (x: number, y: number) => ({ id: 1, x, y, pointerType: "mouse" as const });
 
+  it("the ghost shows the level its building would go up at, also when that changes between two of a kind", async () => {
+    const THREE = await import("three");
+    const { PlacementView } = await import("../src/game/placement-view");
+    const { buildingDef } = await import("../src/game/three/models");
+    const w = field();
+    const c = new Controller(w);
+    const any: unknown = new Proxy(function () {}, { get: () => any, apply: () => any });
+    const view = {
+      screen: { label: () => ({}) }, over: any, top: any, scene: new THREE.Scene(), terrain: { heightAt: () => 0, surfaceAt: () => 0 },
+      rig: { ground: (x: number, y: number) => ({ x: x / 10, y: y / 10 }), worldPerPx: () => 0.1 }
+    };
+    const pv = new PlacementView({ view, world: w, ctrl: c, viewCentre: () => ({ x: 10, y: 6 }), inView: () => true, glideTo: () => {}, hint: () => {}, handoff: () => {} } as never);
+    const ghost = () => (pv as unknown as { ghost: { def: unknown } }).ghost.def;
+    const place = () => {
+      c.placing = "turret";
+      pv.move(mouse(95, 55));
+      pv.update(16);
+      pv.draw();
+    };
+    place();
+    expect(ghost()).toBe(buildingDef("turret", "blue", 0));
+    c.placing = null;
+    pv.update(16);
+    w.factions.blue.upgrades.turret = 2;
+    place();
+    expect(ghost()).toBe(buildingDef("turret", "blue", 2));
+    expect(view.scene.children).toHaveLength(1);
+  });
+
   it("with a mouse, picking a building off the build bar shows no ghost (and moves no camera) until the cursor is over the map", async () => {
     const { pv, c, glides } = await placementRig();
     pv.move(mouse(95, 55)); // the cursor crosses the map…
