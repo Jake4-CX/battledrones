@@ -7,7 +7,7 @@ import { createAiState, tickAi, type AiState, type StrategyName } from "../src/s
 import { worldHash } from "../src/sim/checksum";
 import { allowedOpener, pickAiOpener, type OpenerId } from "../src/sim/openers";
 import { hash32 } from "../src/sim/rand";
-import type { MutatorId } from "../src/sim/rules";
+import { rulesOf, type MutatorId } from "../src/sim/rules";
 import { setupWorld, type MatchSetup } from "../src/sim/setup";
 import { step } from "../src/sim/sim";
 import type { Command, Faction, World } from "../src/sim/types";
@@ -1646,7 +1646,8 @@ describe("two phones in lockstep over PacketAir, an AI on each", () => {
       const r = duel({
         map: "riverlands", seed: 8, strategies: [null, "balanced"], delay: 5, ticks: TICKS,
         prepare: (w) => {
-          // (ids 10 apart, as in a long match: red's spare scouts take the ones between)
+          // (ids 10 apart, as in a long match: red's spare scouts take the ones between, and no room in its army)
+          w.rules = { ...rulesOf(w), armyMult: 100 };
           for (let i = 0; i < 30; i++) {
             spawnUnit(w, "stinger", "blue", 8 + (i % 6), 40 + Math.floor(i / 6));
             for (let j = 0; j < 9; j++) spawnUnit(w, "scout", "red", 48, 8);
