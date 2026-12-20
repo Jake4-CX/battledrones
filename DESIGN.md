@@ -647,6 +647,12 @@ outlives the HQ. Nomads, Goliath Armada and the ops lock nothing. The AI goes
 up when its build order reaches something locked and it has an army worth
 1,300, or when its army is full (`ai/research.ts` `planHqLevel`).
 
+**Levels you can see** (VISIBLE-LEVELS.md): `unitDef` and `buildingDef`
+(`src/game/three/models.ts`) take a level, cached per kind, side and level;
+`render/entities.ts` swaps a model's shapes in place (`reskin`,
+`SquadRig.setLevel`) when its side's level changes, with a flash if it's in
+sight. An enemy building out of sight keeps the level last seen. Looks only.
+
 **Troop limit** (TROOP-LIMIT.md; `TROOPS` in `balance.ts`, `troops.ts`): army
 15 / 35 / 60 and Harvesters 3 / 5 / 7 by HQ level, counted apart from the world
 each time (field, aboard Condors, in training). A Mastodon or Hornet takes 2

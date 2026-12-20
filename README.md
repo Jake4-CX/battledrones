@@ -118,11 +118,12 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
   kinds. Every unit kind has its own three levels (tougher, harder-hitting
   fighters; Harvesters that dig faster and carry more), as do Turrets, SAM
   Sites and the Radar. A level counts for everything of its kind, already out
-  or still to come, on top of veteran stars. The AI researches too.
+  or still to come, on top of veteran stars. You can see it, too: stripes, then
+  armour, then lights and a bigger gun (VISIBLE-LEVELS.md). The AI researches too.
 - **HQ levels** (HQ-LEVELS.md): level up your HQ to unlock the rest, as with
   Age of Empires' ages. Lv 2 opens the Tech Lab, Lv 3 the Gantry; each lets
   your upgrades go a level higher, puts up one more building at a time and
-  makes your whole base tougher.
+  makes your whole base tougher, and the HQ itself taller.
 - **Troop limit** (TROOP-LIMIT.md): your HQ's level sets how big an army you
   can have (15, 35, then 60) and how many Harvesters (3, 5, then 7). Heavy units
   take more room, and Ludicrous Fields doubles the army.

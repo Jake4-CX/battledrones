@@ -5,7 +5,7 @@ import { liftedBy } from "../../sim/lift";
 import type { Building, BuildingKind, Faction, FxEvent, Unit, UnitKind, WeaponFx, World } from "../../sim/types";
 import { baySeats, RIDER_SCALE, SquadRig, type BotKind, type Footprint } from "../three/infantry";
 import { discMat, eliteUniform, setVariant, type Variant } from "../three/materials";
-import { CRAWLER_LEGS, buildingDef, instance, unitDef, unitScale, type ModelDef, type ModelInstance } from "../three/models";
+import { CRAWLER_LEGS, buildingDef, instance, modelLevel, reskin, unitDef, unitScale, type ModelDef, type ModelInstance } from "../three/models";
 import { AIR_H, HOVER_H, type P3, type View } from "../three/view";
 import { Ease } from "../three/tween";
 import type { Fx } from "./fx";
@@ -20,6 +20,8 @@ import { carryOf } from "../../sim/upgrades";
 interface UnitView {
   kind: "unit";
   m: ModelInstance;
+  /** The upgrade level its model shows. */
+  level: number;
   air: boolean;
   hover: boolean;
   face: number;
@@ -61,6 +63,8 @@ interface UnitView {
 const LEG_CYCLE = 0.6;
 const LEG_SWING = 0.32;
 const LEG_LIFT = 0.07;
+/** How long a unit or building lights up as its side's upgrade changes it (ms). */
+const LEVEL_FLASH_MS = 260;
 
 interface CondorView {
   /** Riders' group in the body, undoing the model scale (tiles). */
@@ -83,6 +87,8 @@ interface CondorView {
 interface BuildingView {
   kind: "building";
   m: ModelInstance;
+  /** The upgrade level its model shows: as last seen. */
+  level: number;
   bkind: BuildingKind;
   faction: Faction;
   face: number;
@@ -151,8 +157,8 @@ const NO_RIDERS: readonly Unit[] = [];
 /** A smoke puff's source point, refilled per puff (Fx reads it at once). */
 const puffAt: P3 = { x: 0, y: 0, h: 0 };
 
-/** Roof heights over a 3×3 grid across the middle half of each kind of building, found once per kind. */
-const roofs = new Map<BuildingKind, Float32Array>();
+/** Roof heights over a 3×3 grid across the middle half of each building model (a kind at a level), found once per model. */
+const roofs = new WeakMap<ModelDef, Float32Array>();
 /** roofOf's sample points (three close together per grid point) and the highest surface over each. */
 const roofX = new Float32Array(27);
 const roofZ = new Float32Array(27);
@@ -164,13 +170,13 @@ const roofMid = [0, 0, 0];
  * base) at a 3×3 grid spanning the middle half of its footprint — the top
  * surface of the model, hull and turret, over each point. Each is the median
  * of three nearby points, so a lone mast or antenna doesn't count as roof.
- * One pass over the triangles, well under a millisecond a kind: it runs the
- * first time each kind appears, maybe mid-match (a raycaster, with a hit
+ * One pass over the triangles, well under a millisecond a model: it runs the
+ * first time each one appears, maybe mid-match (a raycaster, with a hit
  * object per surface crossed, took up to ~20 ms, and several times that on
  * a phone).
  */
-function roofOf(kind: BuildingKind, def: ModelDef, size: number): Float32Array {
-  let r = roofs.get(kind);
+function roofOf(def: ModelDef, size: number): Float32Array {
+  let r = roofs.get(def);
   if (r) return r;
   for (let j = 0; j < 3; j++)
     for (let i = 0; i < 3; i++)
@@ -188,7 +194,7 @@ function roofOf(kind: BuildingKind, def: ModelDef, size: number): Float32Array {
     roofMid.sort((a, b) => a - b);
     r[n] = roofMid[1]!;
   }
-  roofs.set(kind, r);
+  roofs.set(def, r);
   return r;
 }
 
@@ -672,13 +678,14 @@ export class EntityRenderer {
     if (isInfantry(u.kind)) return this.createSquad(u);
     if (u.goliath) return this.createGoliath(u);
     const stats = UNITS[u.kind];
-    const m = instance(unitDef(u.kind, u.faction));
+    const level = this.levelFor(u.kind, u.faction);
+    const m = instance(unitDef(u.kind, u.faction, level));
     m.body.rotation.order = "YXZ";
     this.group.add(m.root);
     const scale = unitScale(u.kind);
     m.root.scale.setScalar(scale);
     const v: UnitView = {
-      kind: "unit", m, air: stats.domain === "air", hover: !!stats.hover,
+      kind: "unit", m, level, air: stats.domain === "air", hover: !!stats.hover,
       face: u.facing, aim: u.aim, recoil: 0, lastFired: u.firedTick, phase: (u.id * 1.37) % (Math.PI * 2), dustT: 0,
       gx: u.x, gy: u.y, bh: 0, pitch: 0, roll: 0, bank: 0, visible: true, variant: "normal",
       // units that arrive ranked (Last Stand waves) don't pop their chevrons
@@ -707,18 +714,19 @@ export class EntityRenderer {
 
   /** A robot squad: its rig stands in for a model instance (root and body are the rig's root). */
   private createSquad(u: Unit): UnitView {
-    const rig = new SquadRig(u.kind as BotKind, u.faction, u.id, squadAlive(u));
+    const level = this.levelFor(u.kind, u.faction);
+    const rig = new SquadRig(u.kind as BotKind, u.faction, u.id, squadAlive(u), level);
     rig.onImpact = (p, kind) => {
       if (!this.visibleAt(p.x, p.z)) return;
       const at = { x: p.x, y: p.z, h: p.y };
       if (kind === "fall") this.fx.robotDown(at);
       else this.fx.landing(at);
     };
-    const def = unitDef(u.kind, u.faction);
+    const def = unitDef(u.kind, u.faction, level);
     const m: ModelInstance = { root: rig.root, body: rig.root, turret: null, rotors: [], cargo: null, ramp: null, parts: {}, def };
     this.group.add(rig.root);
     const v: UnitView = {
-      kind: "unit", m, air: false, hover: false,
+      kind: "unit", m, level, air: false, hover: false,
       face: u.facing, aim: u.facing, recoil: 0, lastFired: u.firedTick, phase: 0, dustT: 0,
       gx: u.x, gy: u.y, bh: this.v.terrain.groundAt(u.x, u.y), pitch: 0, roll: 0, bank: 0, visible: true, variant: "normal",
       rank: u.rank, chevronPop: 1, top: def.height, scale: 1, squad: rig, condor: null, goliath: null, sx: u.x, sy: u.y
@@ -752,13 +760,35 @@ export class EntityRenderer {
     const m: ModelInstance = { root: gv.root, body: gv.rig.j.body, turret: null, rotors: [], cargo: null, ramp: null, parts: {}, def };
     this.group.add(gv.root);
     const v: UnitView = {
-      kind: "unit", m, air: false, hover: false,
+      kind: "unit", m, level: 0, air: false, hover: false,
       face: gv.face, aim: u.aim, recoil: 0, lastFired: u.firedTick, phase: 0, dustT: 0,
       gx: gv.gx, gy: gv.gy, bh: gv.bh, pitch: 0, roll: 0, bank: 0, visible: true, variant: "normal",
       rank: u.rank, chevronPop: 1, top: gv.top, scale: gv.root.scale.x, squad: null, condor: null, goliath: gv, sx: u.x, sy: u.y
     };
     this.views.set(u.id, v);
     return v;
+  }
+
+  /** The upgrade level `f`'s `kind` is at now (its model's: unitDef, buildingDef). */
+  private levelFor(kind: UnitKind | BuildingKind, f: Faction): number {
+    return modelLevel(this.world, f, kind);
+  }
+
+  /**
+   * A side's level came in: its units of that kind change where they stand,
+   * with a flash if we were watching (not if it just came out of the fog).
+   */
+  private levelUnit(u: Unit, v: UnitView, watched: boolean): void {
+    const level = this.levelFor(u.kind, u.faction);
+    if (level === v.level) return;
+    const up = level > v.level; // (a replay wound back takes it down again)
+    v.level = level;
+    const def = unitDef(u.kind, u.faction, level);
+    if (v.squad) {
+      v.squad.setLevel(level);
+      v.m.def = def;
+    } else reskin(v.m, def);
+    if (up && watched) this.flashes.hit(u.id, performance.now(), LEVEL_FLASH_MS, 0);
   }
 
   private setVariant(v: UnitView | BuildingView, variant: Variant): void {
@@ -770,10 +800,12 @@ export class EntityRenderer {
   private updateUnit(u: Unit, v: UnitView, gx: number, gy: number, dtMs: number, turnK: number): void {
     const stats = UNITS[u.kind];
     const visible = this.isFriendly(u.faction) || (this.unitShown ? this.unitShown(u) : this.visibleAt(u.x, u.y));
+    const watched = v.visible;
     v.visible = visible;
     v.m.root.visible = visible;
     v.sx = u.x;
     v.sy = u.y;
+    if (visible && !v.goliath) this.levelUnit(u, v, watched);
     if (v.squad) {
       this.updateSquad(u, v, gx, gy, dtMs, turnK);
       return;
@@ -1049,7 +1081,7 @@ export class EntityRenderer {
           c.bay.remove(r.rig.root);
           r.rig.dispose();
         }
-        const rig = new SquadRig(p.kind as BotKind, p.faction, p.id, squadAlive(p));
+        const rig = new SquadRig(p.kind as BotKind, p.faction, p.id, squadAlive(p), this.levelFor(p.kind, p.faction));
         rig.seat(baySeats(p.kind as BotKind, side, v.scale));
         if (this.boarded.has(p.id)) rig.popIn(300);
         c.bay.add(rig.root);
@@ -1057,6 +1089,7 @@ export class EntityRenderer {
         c.riders.set(p.id, r);
       }
       // (on their feet, facing the ramp, as it opens to drop them)
+      r.rig.setLevel(this.levelFor(p.kind, p.faction));
       r.rig.update({ dt: dtMs, speed: 0, aim: 0, pitch: 0, alive: squadAlive(p), ready: o.type === "unload" ? c.ramp : 0 });
     });
   }
@@ -1069,13 +1102,14 @@ export class EntityRenderer {
     let base = 0;
     for (const [dx, dy] of [[0, 0], [-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]] as [number, number][])
       base = Math.max(base, t.heightAt(cx + dx * size, cy + dy * size));
-    const m = instance(buildingDef(b.kind, b.faction));
+    const level = this.levelFor(b.kind, b.faction);
+    const m = instance(buildingDef(b.kind, b.faction, level));
     m.root.position.set(cx, base - 0.02, cy);
     this.group.add(m.root);
     const v: BuildingView = {
-      kind: "building", m, bkind: b.kind, faction: b.faction, face: b.facing, recoil: 0, lastFired: b.firedTick,
+      kind: "building", m, level, bkind: b.kind, faction: b.faction, face: b.facing, recoil: 0, lastFired: b.firedTick,
       smokeT: 0, steamT: 0, size, tx: b.tx, ty: b.ty, cx, cy, base, visible: true, seen: true, hp: b.hp / buildingMaxHp(b),
-      variant: "normal", warmUntil: 0, top: m.def.height, roof: roofOf(b.kind, m.def, size), gantry: null,
+      variant: "normal", warmUntil: 0, top: m.def.height, roof: roofOf(m.def, size), gantry: null,
       site: b.site ? new SiteView(m.root, size, m.def.height, base, cx, cy) : null
     };
     // (the Gantry, and the Goliath taking shape on it, are always in the enemy's sight)
@@ -1103,12 +1137,30 @@ export class EntityRenderer {
     const visible = friendly || always || this.buildingShown(b);
     v.visible = visible;
     v.m.root.visible = visible;
-    if (!visible) return;
+    if (!visible) {
+      v.seen = false;
+      return;
+    }
     // a remembered enemy building out of sight keeps the health it had when last seen (a Gantry is never out of sight)
+    const watched = v.seen;
     v.seen = friendly || always || this.footprintSeen(v);
     v.gantry?.update(b, dtMs, alpha, visible);
     // (a construction site's health is out of what it has built so far: a fresh one isn't "damaged")
     if (v.seen) v.hp = b.hp / buildingMaxHp(b);
+    const level = this.levelFor(b.kind, b.faction);
+    // (a level never falls in play: lower means a replay was wound back, and a remembered building can't show the future)
+    if (level < v.level || (v.seen && level !== v.level)) {
+      const up = level > v.level;
+      v.level = level;
+      reskin(v.m, buildingDef(b.kind, b.faction, level));
+      v.top = v.m.def.height;
+      v.roof = roofOf(v.m.def, v.size);
+      if (up && watched) {
+        v.warmUntil = performance.now() + LEVEL_FLASH_MS;
+        // (an HQ puts up a storey: that raises dust)
+        if (b.kind === "hq") for (let i = 0; i < 10; i++) this.fx.dust(v.cx + (Math.random() - 0.5) * v.size, v.cy + (Math.random() - 0.5) * v.size);
+      }
+    }
     const ratio = v.hp;
     if (v.site && v.seen) {
       if (b.site) v.site.update(siteProgress(b), dtMs, true, (p) => this.fx.weld(p, 3));

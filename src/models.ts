@@ -23,6 +23,7 @@ import { Ease } from "./game/three/tween";
 import { HOVER_H } from "./game/three/view";
 import { BUILDINGS, GOLIATH, TICK_RATE, UNITS } from "./sim/balance";
 import type { Building, BuildingKind, Faction, UnitKind } from "./sim/types";
+import { maxLevel, shownLevel, trackOf } from "./sim/upgrades";
 import { BUILDING_GROUPS, GROUPS, card, siteCard, siteName, type SiteKind } from "./unit-info";
 
 /**
@@ -141,9 +142,9 @@ function shots(): (t: number, every: number) => boolean {
 }
 
 /** Any unit but the squads, the Condor and the Goliath: hulls, turrets, rotors, legs. */
-function vehicle(kind: UnitKind, f: Faction, glows: Glows): Model {
+function vehicle(kind: UnitKind, f: Faction, lv: number, glows: Glows): Model {
   const u = UNITS[kind];
-  const m = instance(unitDef(kind, f));
+  const m = instance(unitDef(kind, f, lv));
   m.root.scale.setScalar(unitScale(kind));
   const air = u.domain === "air";
   const armed = u.targets !== "none" && !u.heal;
@@ -254,8 +255,8 @@ function vehicle(kind: UnitKind, f: Faction, glows: Glows): Model {
 }
 
 /** The Condor: two squads seated in its bay, coming down low to drop its ramp. */
-function condor(f: Faction): Model {
-  const c = instance(unitDef("condor", f));
+function condor(f: Faction, lv: number): Model {
+  const c = instance(unitDef("condor", f, lv));
   const s = unitScale("condor");
   c.root.scale.setScalar(s);
   const bay = new THREE.Group();
@@ -298,8 +299,8 @@ function condor(f: Faction): Model {
 }
 
 /** A squad of robots: marching, weapons up, firing, falling (and standing back up). */
-function squad(kind: BotKind, f: Faction, glows: Glows): Model {
-  const rig = new SquadRig(kind, f, 3);
+function squad(kind: BotKind, f: Faction, lv: number, glows: Glows): Model {
+  const rig = new SquadRig(kind, f, 3, undefined, lv);
   const u = UNITS[kind];
   const n = u.squad ?? 1;
   const fire = shots();
@@ -405,10 +406,10 @@ const G_CYCLE = G_BUILD + G_ROLL + 1.5;
 const CRADLE_H = 0.285;
 
 /** A building: idle, going up, damaged and smoking, rubble; turrets aiming and firing; the Radar sweeping; the Gantry at work. */
-function building(kind: BuildingKind, f: Faction, glows: Glows): Model {
+function building(kind: BuildingKind, f: Faction, lv: number, glows: Glows): Model {
   const st = BUILDINGS[kind];
   const root = new THREE.Group();
-  const m = instance(buildingDef(kind, f));
+  const m = instance(buildingDef(kind, f, lv));
   root.add(m.root);
   const rubble = modelMesh(rubbleGeometry(st.size, 1));
   rubble.visible = false;
@@ -637,14 +638,14 @@ function crate(): Model {
   };
 }
 
-function makeModel(kind: UnitKind | SiteKind, f: Faction, glows: Glows): Model {
+function makeModel(kind: UnitKind | SiteKind, f: Faction, lv: number, glows: Glows): Model {
   if (kind === "uplink") return uplink(f);
   if (kind === "supply-crate") return crate();
-  if (kind in BUILDINGS) return building(kind as BuildingKind, f, glows);
-  if ((BOTS as string[]).includes(kind)) return squad(kind as BotKind, f, glows);
-  if (kind === "condor") return condor(f);
+  if (kind in BUILDINGS) return building(kind as BuildingKind, f, lv, glows);
+  if ((BOTS as string[]).includes(kind)) return squad(kind as BotKind, f, lv, glows);
+  if (kind === "condor") return condor(f, lv);
   if (kind === "goliath") return goliath(f, glows);
-  return vehicle(kind as UnitKind, f, glows);
+  return vehicle(kind as UnitKind, f, lv, glows);
 }
 
 // ------------------------------------------------------------ the stage ---
@@ -720,6 +721,7 @@ class Viewer {
   private t = 0;
   private grid = GRID.clone();
   private padR = 1.5;
+  private level = 0;
   visible = false;
 
   constructor(readonly kind: UnitKind | SiteKind, readonly canvas: HTMLCanvasElement, private ui: HTMLElement, private faction: Faction = "blue") {
@@ -740,7 +742,7 @@ class Viewer {
       this.model.dispose?.();
       this.glows.clear();
     }
-    this.model = makeModel(this.kind, this.faction, this.glows);
+    this.model = makeModel(this.kind, this.faction, this.level, this.glows);
     this.group.add(this.model.root);
     if (!this.model.anims.includes(this.anim)) this.play(this.model.anims[0]!);
   }
@@ -785,8 +787,11 @@ class Viewer {
   private renderUi(): void {
     const b = (label: string, pressed: boolean, act: string, cls = "") =>
       `<button type="button" data-act="${act}" aria-pressed="${pressed}"${cls ? ` class="${cls}"` : ""}>${label}</button>`;
+    const track = trackOf(this.kind as UnitKind);
     this.ui.innerHTML =
       this.model.anims.map((a) => b(a, a === this.anim, `anim:${a}`)).join("") +
+      // (its upgrade levels: an HQ starts at Lv 1)
+      (track ? `<span class="sep"></span>` + Array.from({ length: maxLevel(track) + 1 }, (_, l) => b(`Lv ${shownLevel(track, l)}`, l === this.level, `level:${l}`)).join("") : "") +
       `<span class="sep"></span>` +
       (this.model.neutral
         ? ""
@@ -803,6 +808,10 @@ class Viewer {
     if (what === "anim") this.play(arg!);
     if (what === "faction" && arg !== this.faction) {
       this.faction = arg as Faction;
+      this.build();
+    }
+    if (what === "level" && Number(arg) !== this.level) {
+      this.level = Number(arg);
       this.build();
     }
     if (what === "spin") this.spin(!this.controls.autoRotate);

@@ -8,7 +8,7 @@
  */
 import type * as THREE from "three";
 import { ModelBuilder, type Vec3 } from "./builder";
-import { AMBER, GM, GM_D, GM_L, HAZ, HAZ_D, TRACK, WHITE, type ModelDef, type Team } from "./models";
+import { AMBER, GM, GM_D, GM_L, HAZ, HAZ_D, PLATE, TRACK, WHITE, type ModelDef, type Team } from "./models";
 
 const RUST = 0x8a5a34;
 const BRASS = 0xc09a4e;
@@ -51,7 +51,8 @@ function arrows(b: ModelBuilder, at: Vec3, s: number, hex: number): void {
   }
 }
 
-export function recyclerModel(t: Team): ModelDef {
+/** The model at upgrade level `lv` (what a level adds: models.ts UnitBuilder). */
+export function recyclerModel(t: Team, lv = 0): ModelDef {
   const b = new ModelBuilder({ grade: 0.22, ao: [0.3, 0.38] });
   const light = (at: Vec3, s = 0.045) => b.box(s, s * 0.8, s, at, AMBER, { glow: 1 });
   b.block(1.92, 0.12, 1.92, [0, 0.06, 0], GM_D, { taper: 0.03, bevel: 0.03 });
@@ -131,6 +132,28 @@ export function recyclerModel(t: Team): ModelDef {
   cube(0.57, row + c, 0.43, STEEL, -0.1);
   light([0.88, 0.14, 0.78], 0.05);
   light([-0.88, 0.14, 0.86], 0.05);
+
+  // pale marks on the hopper's lip and the furnace's band
+  if (lv >= 1) {
+    for (const sx of [-1, 1]) for (const z of [-0.24, 0.24]) b.block(0.072, 0.014, 0.2, [hx + sx * 0.44, 0.842, hz + z], t.light, { bevel: 0.004 });
+    b.cyl(0.41, 0.41, 0.03, 12, [fx, 0.62, fz], t.light);
+  }
+  // buttresses up the shredder and round the furnace, a parapet round the works' roof
+  if (lv >= 2) {
+    for (const z of [-0.3, 0, 0.3]) b.block(0.09, 0.5, 0.14, [hx - 0.45, 0.36, hz + z], PLATE, { bevel: 0.03, edge: 1.2 });
+    for (const a of [-0.5, 0.35, 1.2, 2.05]) b.block(0.16, 0.62, 0.1, [fx + Math.cos(a) * 0.4, 0.43, fz - Math.sin(a) * 0.4], PLATE, { rot: [0, a + Math.PI / 2, 0], bevel: 0.03, edge: 1.2 });
+    for (const sx of [-1, 1]) b.block(0.08, 0.08, 0.64, [hx + sx * 0.41, 0.43, 0.5], PLATE, { bevel: 0.02, edge: 1.2 });
+  }
+  // the furnace runs hotter: a lit crown, lit corners on the hopper, a second flue, a taller stack of cubes
+  if (lv >= 3) {
+    b.torus(0.3, 0.035, [fx, 0.83, fz], t.light, { rot: [Math.PI / 2, 0, 0], seg: 18, glow: 1 });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(0.07, 0.03, 0.07, [hx + sx * 0.44, 0.872, hz + sz * 0.475], t.light, { glow: 1 });
+    b.cyl(0.06, 0.08, 1.0, 10, [0.6, 0.62, -0.87], GM_L);
+    b.cyl(0.072, 0.072, 0.08, 10, [0.6, 1.02, -0.87], t.main);
+    b.cyl(0.075, 0.07, 0.04, 10, [0.6, 1.12, -0.87], t.light, { glow: 1 });
+    cube(0.45, row + 2 * c, 0.42, RUST, 0.2);
+    cube(0.44, row + c, 0.64, STEEL, 0.05);
+  }
 
   const geo = roller();
   return {
