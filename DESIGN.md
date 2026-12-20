@@ -20,9 +20,10 @@ buildings, and renamed the Titan tank the Mastodon.
 1. **Readable at phone size.** Every unit, building, and state must be
    identifiable on a 6" screen. Big touch targets, high-contrast sprites,
    minimal chrome.
-2. **A full match in a coffee break.** Target match length ~10 minutes
-   against a human (AI-vs-AI games settle in a median of ~10½ since robot
-   infantry, ~8¼ before; see Balance & pacing).
+2. **A full match in a coffee break.** Target match length ~15 minutes
+   (AI-vs-AI games settle in a median of 14:17 since HQ levels, ~12 before
+   them; HQ-LEVELS.md). It was ~10 minutes until the player found matches
+   over too soon.
 3. **Air vs ground is the core tension.** The rock-paper-scissors between
    flying and ground drones is what makes this game *Battle Drones* and not
    a generic RTS. Every roster and map decision should feed it.

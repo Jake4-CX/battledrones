@@ -1,7 +1,9 @@
 # HQ levels
 
-Status: **agreed** with the player on 2026-12-19, being built
-(plans/2026-12-19-hq-levels.md).
+Status: **built** (plans/2026-12-19-hq-levels.md), as agreed with the player
+on 2026-12-19. The rules are in `src/sim/upgrades.ts`, the numbers in
+`src/sim/balance.ts` (`HQ_LEVELS`), the AI's side in `src/sim/ai/research.ts`
+(`planHqLevel`).
 
 ## Intent
 
@@ -72,6 +74,49 @@ with scrap to spare. Never during a raid on its base.
 
 Not here: an HQ that looks bigger at each level. The player wants that in the
 next feature, upgrade levels you can see.
+
+## Results
+
+AI vs AI, the same 420 matches before and after:
+
+| | before | with HQ levels |
+|---|---|---|
+| Decided match, median | 12:06 | 14:17 |
+| Over in under 8 minutes | 21% | 13% |
+| Side ahead at 4:00 won | 80% | 72% |
+| Winner was once 800+ behind | 47% | 63% |
+| Three big fights or more | 72% | 85% |
+| Unfinished at 25:00 | 4% | 5% |
+| …without the Archipelago | 1% | 4% |
+| Won by Balanced / Rush / Skyforce / Boom / Ironclad / Air Swarm | 63 / 27 / 43 / 71 / 54 / 31% | 64 / 24 / 41 / 68 / 51 / 36% |
+
+Medians by map: Proving Grounds 8:22 → 11:41, Riverlands 11:20 → 13:55, Dune
+Sea 9:56 → 12:27, Frostbite 11:42 → 13:46, Ashlands 13:02 → 15:43, Compass
+Rose 14:32 → 16:06, Archipelago 16:03 → 17:12. The AIs reach Lv 2 at 1:48 and
+Lv 3 at 6:45 (medians); 72% of sides reach Lv 3.
+
+Ops: every scripted pilot's wins and stars are the same. Last Stand (Normal,
+14 runs): the AI defender's median is 19 waves (20 before), the scripted
+person's 9 (9). Scripted people against the AI: the beginner on Easy wins 84%
+(86%), the decent player on Normal 10% (15%, of 126 matches).
+
+## Tuning
+
+What the pacing panel changed (210 AI matches a setup unless it says so):
+
+- **When the AI levels up.** At first it bought Lv 2 from 0:33 and was overrun:
+  30% of matches ended in under 8 minutes (22% before). An army worth 1,300
+  first brought that to 15%, and the winner had once been well behind in 65% of
+  matches (45% before). From 4:00 (6:00 on Easy) it levels up whatever army it
+  has: one that kept losing its army stayed at Lv 1 and built nothing more.
+- **How much tougher.** At 25% a level the typical match was 14:07, at 30%
+  14:13 with the most even win rates, at 35% 15:19 with far more matches still
+  going at 25:00.
+- **Archipelago** (90 matches each): 14% were unfinished at 25:00 before this,
+  14% at 10% a level, 28% at 20% and 21% at 30%. So island maps get 10%.
+- **Rush is weak, and was before:** 27% of 140 matches with the old rules, 24%
+  with these. Waves at 1,900 instead of 1,400 (`STRATEGIES.rush.assaultValue`)
+  would make it 49%, and a less early rush. Left for the player to decide.
 
 ## Approaches considered
 
