@@ -645,7 +645,15 @@ upgrades go no higher than it, each level lets one more site go up at a time
 and makes every building of the side 30% tougher (10% on island maps). The level is the side's and
 outlives the HQ. Nomads, Goliath Armada and the ops lock nothing. The AI goes
 up when its build order reaches something locked and it has an army worth
-1,300 (`ai/research.ts` `planHqLevel`).
+1,300, or when its army is full (`ai/research.ts` `planHqLevel`).
+
+**Troop limit** (TROOP-LIMIT.md; `TROOPS` in `balance.ts`, `troops.ts`): army
+15 / 35 / 60 and Harvesters 3 / 5 / 7 by HQ level, counted apart from the world
+each time (field, aboard Condors, in training). A Mastodon or Hornet takes 2
+room, a Goliath 5. Ludicrous Fields doubles the army; Nomads and Goliath Armada
+start at the top limits; ops have none. Free units may go over. With a full
+army the AI attacks and levels up, and it keeps the room for a Goliath it saves
+for.
 
 ### Combat
 

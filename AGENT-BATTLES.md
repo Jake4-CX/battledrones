@@ -877,7 +877,8 @@ Where the build differs from, or adds to, the text above:
 - **Research.** `{"research": "stinger"}` upgrades a unit kind (or the
   `turret`, `sam-site`, `radar`, `recycler` or the `hq`'s level) at a free building that
   researches it, one with an empty queue first, or the one in `"at"`
-  (UPGRADES.md). The observation lists the side's levels (`UPGRADES`) and
+  (UPGRADES.md). `TROOPS army 12/15, harvesters 2/3` is the troop limit
+  (TROOP-LIMIT.md): an order past it stops there and says why. The observation lists the side's levels (`UPGRADES`) and
   what is going on (`RESEARCH … 40%`); the news says what finished.
 - **Ids in orders** are written `"#97"`, as the observation shows them. The
   first battle's reference wrote `{"move": [12, 34], …}`, and the models put

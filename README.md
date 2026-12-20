@@ -123,6 +123,9 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
   Age of Empires' ages. Lv 2 opens the Tech Lab, Lv 3 the Gantry; each lets
   your upgrades go a level higher, puts up one more building at a time and
   makes your whole base tougher.
+- **Troop limit** (TROOP-LIMIT.md): your HQ's level sets how big an army you
+  can have (15, 35, then 60) and how many Harvesters (3, 5, then 7). Heavy units
+  take more room, and Ludicrous Fields doubles the army.
 - **Recyclers** (RECYCLER.md): fields run dry, a Recycler doesn't. Up to
   three (they need a Tech Lab) make scrap for ever, more with each upgrade, but they are lightly
   built and pay whoever wrecks one: guard yours, raid theirs.

@@ -57,10 +57,10 @@ attacks as its personality always does.
 
 ## ⛏️ Rich Fields and 💎 Ludicrous Fields
 
-| | Scrap and crystal in every field | Harvesters |
-|---|---|---|
-| Rich Fields | 3× | as now |
-| Ludicrous Fields | 10× | dig twice as fast and carry twice as much |
+| | Scrap and crystal in every field | Harvesters | Army limit (TROOP-LIMIT.md) |
+|---|---|---|---|
+| Rich Fields | 3× | as now | as now |
+| Ludicrous Fields | 10× | dig twice as fast and carry twice as much | doubled |
 
 One or the other, not both. Either mixes with Ceasefire, Gold Rush and the
 rest. Harvester upgrades count on top.

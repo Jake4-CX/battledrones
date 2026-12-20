@@ -34,6 +34,7 @@ Researched at the HQ like any upgrade. They replace Construction Crews.
 | Unlocks | all that needs no Tech Lab | Tech Lab (so its units and the Recycler) | Gantry (so the Goliath) |
 | Other upgrades | up to Lv 1 | up to Lv 2 | up to Lv 3 (and a Tech Lab, as before) |
 | Buildings going up at once | 1 | 2 | 3 |
+| Army / Harvesters at most (TROOP-LIMIT.md, added after) | 15 / 3 | 35 / 5 | 60 / 7 |
 | All the side's buildings | normal | 30% tougher | 60% tougher |
 
 - **Toughness** works as it does for units: damage taken is divided by 1.3 or

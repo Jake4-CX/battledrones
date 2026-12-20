@@ -1,7 +1,8 @@
 # Troop limit
 
-Status: **agreed** with the player on 2026-12-20, being built
-(plans/2026-12-20-troop-limit.md).
+Status: **built** (plans/2026-12-20-troop-limit.md), as agreed with the player
+on 2026-12-20. The rules are in `src/sim/troops.ts`, the numbers in
+`src/sim/balance.ts` (`TROOPS`).
 
 ## Intent
 
