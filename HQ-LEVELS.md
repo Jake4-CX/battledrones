@@ -32,16 +32,18 @@ Researched at the HQ like any upgrade. They replace Construction Crews.
 | Unlocks | all that needs no Tech Lab | Tech Lab (so its units and the Recycler) | Gantry (so the Goliath) |
 | Other upgrades | up to Lv 1 | up to Lv 2 | up to Lv 3 (and a Tech Lab, as before) |
 | Buildings going up at once | 1 | 2 | 3 |
-| All the side's buildings | normal | 25% tougher | 50% tougher |
+| All the side's buildings | normal | 30% tougher | 60% tougher |
 
-- **Toughness** works as it does for units: damage taken is divided by 1.25 or
-  1.5; max HP stays. It counts at once for every building, sites and Recyclers
+- **Toughness** works as it does for units: damage taken is divided by 1.3 or
+  1.6; max HP stays. It counts at once for every building, sites and Recyclers
   included, and multiplies with a defence's own upgrade.
 - The HQ trains no Harvesters while it levels up; cancelling refunds in full
   (the rules every research has, UPGRADES.md).
 - A level belongs to the side and is never lost. A side whose HQ has fallen
   plays on round its Goliath at the level it had.
-- Prices, times and percentages are starting points, tuned with the pacing panel.
+- **Island maps** (the Archipelago): 10% and 20%. Matches there were long
+  already; see "Tuning".
+- The design said 25% and 50%. 30% and 60% came out of the pacing panel.
 
 ## Where it doesn't apply
 
@@ -56,7 +58,8 @@ Last Stand, duels, free-for-all and agent battles play with the levels.
 
 It levels up when its build order reaches something a level unlocks, and saves
 for it as for a building, so each personality goes up at its own pace (Ironclad
-after its first turret, Rush last). Level 3 when it wants a Gantry, or late
+after its first turret, Rush last). It raises an army worth 1,300 first, and
+puts every scrap into it until then. Level 3 when it wants a Gantry, or late
 with scrap to spare. Never during a raid on its base.
 
 ## What the player sees

@@ -641,10 +641,10 @@ losing the building loses it, an EMP pauses it.
 `toughness` in `upgrades.ts`). An HQ starts at Lv 1. Lv 2 (400 scrap, 45 s)
 unlocks the Tech Lab, Lv 3 (900, 75 s, with a Tech Lab) the Gantry; other
 upgrades go no higher than it, each level lets one more site go up at a time
-and makes every building of the side 25% tougher. The level is the side's and
+and makes every building of the side 30% tougher (10% on island maps). The level is the side's and
 outlives the HQ. Nomads, Goliath Armada and the ops lock nothing. The AI goes
-up when its build order reaches something locked (`ai/research.ts`
-`planHqLevel`).
+up when its build order reaches something locked and it has an army worth
+1,300 (`ai/research.ts` `planHqLevel`).
 
 ### Combat
 
