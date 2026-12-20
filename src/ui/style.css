@@ -187,6 +187,50 @@ button {
   border: 1px solid var(--line-hi);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
+/* the scoreboard under the minimap (SCOREBOARD.md): best first, a tap shrinks it to the places */
+.standings {
+  pointer-events: auto;
+  margin-top: 3px;
+  padding: 2px 4px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 17px;
+  cursor: pointer;
+}
+.st-row {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  gap: 4px;
+  align-items: center;
+}
+.st-place { color: var(--dim); font-size: 10px; }
+.st-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-score { font-variant-numeric: tabular-nums; color: #dfe6f2; }
+.st-blue .st-name { color: #6ea2ff; }
+.st-red .st-name { color: #ff7a68; }
+.st-green .st-name { color: #5fd88a; }
+.st-purple .st-name { color: #bb8cff; }
+.st-row.me .st-name::before { content: "▸"; margin-right: 1px; }
+.st-row.out { opacity: 0.5; }
+.st-row.out .st-name,
+.st-row.out .st-score { text-decoration: line-through; }
+.standings.compact .st-score { display: none; }
+.standings.compact .st-row { grid-template-columns: 12px minmax(0, 1fr); }
+/* short phones held sideways: beside the minimap, not under it (the calldown block sits there) */
+@media (orientation: landscape) and (max-height: 560px) {
+  .standings {
+    position: absolute;
+    right: calc(100% + 6px);
+    /* (below the top bar's first row, which reaches this far on narrow phones; its second row is short) */
+    top: 36px;
+    min-width: 96px;
+    margin: 0;
+    background: var(--panel);
+    border: 1px solid var(--line-hi);
+    box-shadow: var(--lift);
+  }
+}
 #minimap {
   display: block;
   pointer-events: auto;

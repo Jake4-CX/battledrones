@@ -2152,7 +2152,8 @@ Reasons to come back between matches. Spectated games never count.
   Career sheet — medals, star grid, Last Stand bests, rank ladder), the Daily
   Op card, a mutator picker, the 🤖 Opponents row (each rival's difficulty and
   style, and empty corners on a four-player map: OPPONENTS.md), ☆☆☆ on each map
-  card for the chosen difficulty.
+  card for the chosen difficulty. In a match, a scoreboard under the minimap
+  ranks every side (SCOREBOARD.md, `game/standings.ts`).
   Landscape puts these in a column over the key art.
 - **End screen**: a career block heads the after-action report (and the Last
   Stand screen): XP counts up and the bar fills, a promotion swaps the
