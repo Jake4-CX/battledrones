@@ -10,6 +10,8 @@ import { DUEL_MAPS } from "../src/versus/pairing";
 // Three bigger maps (NEW-MAPS.md): what makes each of them itself. (What every map must be: features.test.ts and friends.)
 type Tile = readonly [number, number];
 const NEW = ["blackwood", "highgate", "ring-of-fire"];
+/** The grids the painter was given (tools/export-maps.ts). */
+const PAINTED = import.meta.glob("../art/maps/*.json", { import: "default", eager: true }) as Record<string, { terrain: string[] }>;
 
 /** Every tile a `move` unit can get to from (sx, sy), with the tiles `shut` says closed off. */
 function reach(w: World, sx: number, sy: number, move: "ground" | "foot", shut: (x: number, y: number) => boolean = () => false): (x: number, y: number) => boolean {
@@ -30,7 +32,7 @@ const share = (w: World, t: Terrain) => w.terrain.reduce((n, v) => n + Number(v 
 
 describe("the new maps", () => {
   for (const id of NEW)
-    it(`${id}: is there, bigger than the old ones, and vehicles get from every HQ to every other and to each Uplink`, () => {
+    it(`${id}: is there, one of the big ones, and vehicles get from every HQ to every other and to each Uplink`, () => {
       const def = mapById(id);
       expect(def.id).toBe(id);
       expect(def.size).toBeGreaterThanOrEqual(84);
@@ -44,6 +46,13 @@ describe("the new maps", () => {
       }
       const can = reach(w, blue.tx + 1, blue.ty - 2, "ground");
       for (const u of w.objectives.uplinks) expect(can(Math.floor(u.x), Math.floor(u.y))).toBe(true);
+    });
+
+  for (const id of NEW)
+    it(`${id}: its painted ground is of the map as it plays (else: tools/export-maps.ts, then art/terrain.py)`, () => {
+      const w = createMapWorld(id);
+      const rows = Array.from({ length: w.height }, (_, y) => Array.from(w.terrain.subarray(y * w.width, (y + 1) * w.width), (t) => t.toString(36)).join(""));
+      expect(PAINTED[`../art/maps/${id}.json`]!.terrain).toEqual(rows);
     });
 
   it("leave the Daily Op's frozen maps alone, and fit the duel lobby", () => {
@@ -77,6 +86,23 @@ describe("Blackwood", () => {
     expect(open(west, middle)).toBe(true);
     expect(open(west, middle, south)).toBe(false);
   });
+
+  it("has roads no 2×2 building can shut", () => {
+    const w = createMapWorld("blackwood");
+    const b = hqOf(w, "blue")!;
+    // (along each road out, the last one open: a building anywhere across it leaves a way by)
+    const roads = [
+      { shut: (x: number, y: number) => (y === 60 && x >= 16 && x < 27) || (x === 25 && y > 66), x: [5, 16], y: [53, 64] },
+      { shut: (x: number, y: number) => (y === 60 && x < 16) || (x === 25 && y > 66), x: [16, 28], y: [53, 64] },
+      { shut: (x: number, y: number) => y === 60 && x < 27, x: [19, 28], y: [67, 80] }
+    ];
+    for (const r of roads)
+      for (let ty = r.y[0]!; ty < r.y[1]!; ty++)
+        for (let tx = r.x[0]!; tx < r.x[1]!; tx++) {
+          const built = (x: number, y: number) => x >= tx && x < tx + 2 && y >= ty && y < ty + 2;
+          expect(reach(w, b.tx + 1, b.ty - 2, "ground", (x, y) => r.shut(x, y) || built(x, y))(42, 42), `a building at ${tx},${ty}`).toBe(true);
+        }
+  });
 });
 
 describe("Highgate", () => {
@@ -90,6 +116,17 @@ describe("Highgate", () => {
     expect(open(north)).toBe(true);
     expect(open(east)).toBe(true);
     expect(open(north, east)).toBe(false);
+  });
+
+  it("has gates no building can shut, not even a Gantry", () => {
+    const w = createMapWorld("highgate");
+    const b = hqOf(w, "blue")!;
+    for (const [other, x0, x1, y0, y1] of [[east, 8, 20, 44, 52], [north, 31, 39, 63, 78]] as const)
+      for (let ty = y0; ty < y1; ty++)
+        for (let tx = x0; tx < x1; tx++) {
+          const built = (x: number, y: number) => x >= tx && x < tx + 3 && y >= ty && y < ty + 3;
+          expect(reach(w, b.tx + 1, b.ty - 2, "ground", (x, y) => other(x, y) || built(x, y))(42, 42), `a Gantry at ${tx},${ty}`).toBe(true);
+        }
   });
 
   it("keeps two scrap fields inside the wall, and every crystal outside", () => {

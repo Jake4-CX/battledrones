@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { TERRAIN_CHUNK, TERRAIN_PX } from "../src/game/assets";
-import { MAP_ART, terrainChunkUrl } from "../src/game/map-art";
+import { MAP_ART, MAP_ART_MAX, terrainChunkUrl } from "../src/game/map-art";
 import { PAINT_CHUNK, PAINT_PX } from "../src/game/terrain-paint";
 import { Terrain3D } from "../src/game/three/terrain";
 import { MAPS, createMapWorld } from "../src/sim/maps";
@@ -31,6 +31,13 @@ describe("terrain chunk URLs", () => {
       expect(MAP_ART.test(new URL(terrainChunkUrl("archipelago", 5, 5, revs), site).href)).toBe(true);
     expect(MAP_ART.test(new URL("assets/maps/archipelago/thumb.webp", site).href)).toBe(true);
     expect(MAP_ART.test(new URL("assets/textures/rock-tropical.webp", site).href)).toBe(false);
+  });
+});
+
+describe("the offline store of map art", () => {
+  it("holds every map's ground and thumbnail at once, with room for a few repaints", () => {
+    const files = MAPS.reduce((n, m) => n + Math.ceil((m.size * TERRAIN_PX) / TERRAIN_CHUNK) ** 2 + 1, 0);
+    expect(MAP_ART_MAX).toBeGreaterThanOrEqual(files * 1.25);
   });
 });
 

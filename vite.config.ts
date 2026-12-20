@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
-import { MAP_ART } from "./src/game/map-art";
+import { MAP_ART, MAP_ART_MAX } from "./src/game/map-art";
 import { duelHash, ffaHash, simHash } from "./tools/arena/files";
 
 /**
@@ -98,7 +98,7 @@ export default defineConfig({
           {
             urlPattern: MAP_ART,
             handler: "CacheFirst",
-            options: { cacheName: "battledrones-maps", expiration: { maxEntries: 120 } }
+            options: { cacheName: "battledrones-maps", expiration: { maxEntries: MAP_ART_MAX } }
           },
           {
             // (served from the cache, refreshed behind it: a re-tuned texture reaches players next game)

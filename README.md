@@ -29,11 +29,11 @@ reconnects to its seat and the match carries on.
 
 ## Battle up to three friends online
 
-**Compass Rose** is a four-player map: four bases, one in each corner of a
-frozen compass, the same corner turned four ways. Play it against three AI
+**Compass Rose** and **Ring of Fire** are four-player maps: four bases, one in
+each corner, the same corner turned four ways. Play them against three AI
 commanders, watch four AIs fight it out, or bring friends:
 
-1. On the **Skirmish** tab, pick **Compass Rose** and tap
+1. On the **Skirmish** tab, pick **Compass Rose** or **Ring of Fire** and tap
    **🌐 Battle friends online (up to 4)**.
 2. Each seat in the lobby has its own invite link
    (`…/battledrones/#ffa=<code>-<seat>`, with Share, Copy and a QR code).
