@@ -256,10 +256,13 @@ export function showCareerSheet(host: HTMLElement, c: CareerData = loadCareer())
   }).join("");
   // (built-in maps only: the total is out of MAPS.length × 9)
   const totalStars = Object.entries(c.stars).reduce((s, [k, m]) => s + (isRandomMapId(k) ? 0 : starCount(m)), 0);
-  // maps with their own ★★ time (the Archipelago: 12:00)
-  const ownTimes = MAPS.filter((m) => m.starSecs !== undefined)
-    .map((m) => ` (${starLabelsFor(m.id)[1]!.replace("Win in under ", "")} on ${m.name})`)
-    .join("");
+  // the bigger maps' own ★★ times, each with its maps ("12:00 on Blackwood, Highgate and Archipelago")
+  const byTime = new Map<string, string[]>();
+  for (const m of MAPS.filter((m) => m.starSecs !== undefined)) {
+    const t = starLabelsFor(m.id)[1]!.replace("Win in under ", "");
+    byTime.set(t, [...(byTime.get(t) ?? []), m.name]);
+  }
+  const ownTimes = ` (${[...byTime].map(([t, names]) => `${t} on ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]}`).join("; ")})`;
   const starRows = MAPS.map(
     (m) => `<tr><td>${m.name}</td>${diffs
       .map((d) => {

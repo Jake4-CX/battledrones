@@ -440,7 +440,7 @@ ping 8        this phone's link clock at the start of the packet carrying this f
 echo 8        the newest peer ping heard
 hold 7        10 ms units from hearing that ping to the start of this packet (127 = too old or none)
 hasConfig 1   (host only) then:
-  map 4       0–5: built-in MAPS index; 8–12: random map of biome 0–4, followed by seed 32; other values are invalid
+  map 4       0–7: DUEL_MAPS index (the built-in two-player maps: all eight codes are taken); 8–12: random map of biome 0–4, followed by seed 32; other values are invalid
   mutators 16 mask in MUTATOR_IDS order (12 up to lobby protocol 1)
   delay 3     D − 3
   hostSide 1  0: the host plays blue

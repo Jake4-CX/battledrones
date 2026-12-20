@@ -210,12 +210,12 @@ function frame(p: Page): void {
   }
 }
 
-function lobby(opts: { friends: number[]; picks?: Partial<Record<number, "blitz" | "industry" | "airwing">> } = { friends: [1, 2, 3] }) {
+function lobby(opts: { friends: number[]; map?: string; picks?: Partial<Record<number, "blitz" | "industry" | "airwing">> } = { friends: [1, 2, 3] }) {
   const time = fakeTime();
   const relay = new FakeRelay(time);
   let r = 0;
   const host = new FfaHost({
-    code: CODE, build: BUILD, map: "compass-rose", mutators: [], difficulty: "normal",
+    code: CODE, build: BUILD, map: opts.map ?? "compass-rose", mutators: [], difficulty: "normal",
     strategy: () => "balanced",
     // (a fixed stream: the same battle every run)
     random: () => ((r = (r * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff),
@@ -400,8 +400,8 @@ describe("a four-player battle over the relay", () => {
     expect(host.views()[1]!.kind).toBe("open");
   });
 
-  it("four pages play the same battle: orders cross the wire, every world hash agrees", () => {
-    const { time, relay, host, guests } = lobby();
+  it.each(["compass-rose", "ring-of-fire"])("four pages play the same battle on %s: orders cross the wire, every world hash agrees", (map) => {
+    const { time, relay, host, guests } = lobby({ friends: [1, 2, 3], map });
     host.start();
     time.advance(200);
     const pages = [hostPage(host), ...guests.map((g) => guestPage(g))];

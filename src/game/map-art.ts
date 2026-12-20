@@ -16,6 +16,13 @@ const TERRAIN_REVS: Record<string, string> = typeof __TERRAIN_REVS__ === "undefi
 /** Requests for map art, revision query and all: the service worker serves them cache-first. */
 export const MAP_ART = /\/assets\/maps\/.*\.webp(\?|$)/;
 
+/**
+ * How many of those files the service worker keeps (vite.config.ts), least
+ * recently used first out: enough for every built-in map, so one played once
+ * stays playable offline, with room for repaints (each has new URLs).
+ */
+export const MAP_ART_MAX = 240;
+
 export function mapAssetBase(mapId: string): string {
   return `assets/maps/${mapId}`;
 }

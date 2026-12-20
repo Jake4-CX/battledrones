@@ -90,7 +90,10 @@ chevron (`ui/hscroll.ts`).
 | Dune Sea | 56² | Desert | Open sands between mesas, a palm oasis in the middle, three lanes |
 | Frostbite | 48² | Arctic | A frozen sea in the centre — short, brutal, hover-friendly |
 | Ashlands | 64² | Volcanic | Lava rivers carve three plateaus joined by bridges; air rules |
+| Blackwood | 84² | Temperate | Woods over half the map, which no vehicle crosses: tanks keep to three roads and their glades, squads come through the trees (NEW-MAPS.md) |
+| Highgate | 84² | Desert | A rock wall round each base with two gates: two fields inside, the rest and every crystal outside |
 | Compass Rose | 72² | Arctic | Four players, one per corner: frozen streams with a bridge and a ford split the quarters, five Uplinks (the centre and one by each bridge); a free-for-all (see FFA.md) |
+| Ring of Fire | 88² | Volcanic | Four players round a lake of lava: four bridges to a rich island, a ring road, a small bridge between each two neighbours |
 | Archipelago | 108² | Tropical | Seven island Uplinks only troops flown in by Condor can take; two bridges, scarce scrap (see *The Archipelago*) |
 
 Terrain matters (numbers in `TERRAIN` in `src/sim/balance.ts`):

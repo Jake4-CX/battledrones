@@ -2,8 +2,8 @@
 
 ## Status
 
-Built. **Compass Rose** is a four-player map with four-way rotational
-symmetry. On it you can:
+Built. **Compass Rose** and **Ring of Fire** (NEW-MAPS.md) are four-player maps
+with four-way rotational symmetry. On them you can:
 
 - play a free-for-all against three AI commanders (**▶ Play**);
 - watch four AIs fight it out (**🤖 Watch AI vs AI**);
@@ -85,7 +85,7 @@ knocked out", "Red was knocked out by Purple").
 
 ## Getting in
 
-The host picks Compass Rose on the Skirmish tab, with any mutators and an AI
+The host picks a four-player map on the Skirmish tab, with any mutators and an AI
 difficulty, and taps **🌐 Battle friends online (up to 4)**. The lobby sheet
 shows:
 
