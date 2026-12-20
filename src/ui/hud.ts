@@ -1031,7 +1031,7 @@ export function createHud(api: HudApi): Hud {
           .join("")}</div>`
       : "";
     const html = `<img class="pi" src="${icon(b.kind, b.faction)}" alt=""/><div class="pt"><b>${BUILDINGS[b.kind].name} ×${ids.length}${tag}</b>
-      <span class="hp">${live.hp}</span>${research || queue ? `<div class="work">${research}${queue}</div>` : `<span class="hint">${isProducer(b.kind) ? "One rally point and one menu for all" : "One menu for all"}</span>`}</div>`;
+      <span class="hp">${live.hp}</span>${research || queue ? `<div class="work many">${research}${queue}</div>` : `<span class="hint">${isProducer(b.kind) ? "One rally point and one menu for all" : "One menu for all"}</span>`}</div>`;
     return { key, html, live };
   }
 
@@ -1606,7 +1606,7 @@ export function createHud(api: HudApi): Hud {
         chips.push({ id: "sell", label, cls: n > 1 && ctrl.sellAsked ? "warn ask" : "warn", on: () => ctrl.sellSelected() });
       }
       if (b && !b.site && b.faction === PLAYER && !ctrl.rallying && isProducer(b.kind))
-        chips.push({ id: "rally", label: narrow ? "⚑" : n > 1 ? `⚑ Rally all ${n}` : "⚑ Rally", on: () => (ctrl.rallying = true) });
+        chips.push({ id: "rally", label: narrow || (n > 1 && window.innerWidth < 740) ? "⚑" : n > 1 ? `⚑ Rally all ${n}` : "⚑ Rally", on: () => (ctrl.rallying = true) });
       chips.push({ id: "clear", label: "✕", on: () => ctrl.clearSelection() });
     } else if (!ctrl.spectator) {
       // (anchored Goliaths stay put: they're neither the army ⚔ grabs nor idle)

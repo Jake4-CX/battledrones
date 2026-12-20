@@ -6079,6 +6079,12 @@ button {
   color: #fff;
   text-shadow: 0 1px 2px #000, 0 0 3px #000;
 }
+/* (no room for both on a small phone held sideways: their research is on the Upgrades tab and in the strip) */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 740px) {
+  .selpanel .many .resrow:not(:last-child) {
+    display: none;
+  }
+}
 /* "Sell all 3?": the second tap sells them */
 .chip.warn.ask {
   background: #a3392e;
@@ -6161,20 +6167,17 @@ button {
 }
 /* short landscape screens: the waiting queue beside the research, so the panel stays off the calldowns */
 @media (orientation: landscape) and (max-height: 500px) {
-  .selpanel {
-    max-width: min(100%, 450px);
-  }
   .selpanel .work {
     display: flex;
     align-items: center;
     gap: 8px;
-    min-width: 0;
   }
-  /* (several buildings can train six kinds at once: a second row where one won't fit) */
   .selpanel .work .queue {
     margin-top: 0;
-    flex-wrap: wrap;
-    min-width: 0;
+  }
+  /* (several buildings can train six kinds at once) */
+  .selpanel:has(.many) {
+    max-width: 450px;
   }
   .selpanel .work .qi {
     width: 26px;
