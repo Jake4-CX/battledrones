@@ -289,6 +289,18 @@ describe("orders", () => {
     expect(row(help, "gantry")).toContain("HQ Lv 3, fab-plant, airpad, tech-lab, assembly-bay");
     const nomads = new Arena({ map: "riverlands", seed: 1, seats: { blue: parseSeat("agent"), red: parseSeat("agent") }, mutators: ["nomads"] }).briefing("blue");
     expect(nomads).not.toMatch(/HQ Lv|HQ levels/);
+    expect(nomads).toMatch(/The army limit is 60 and the harvester limit 7/);
+  });
+
+  it("the troop limit: in the briefing and each observation, and an order past it stops there and says why", () => {
+    const a = industry();
+    a.w.factions.blue.scrap = 5000;
+    expect(a.briefing("blue")).toMatch(/- Troop limit:[^\n]*15\/35\/60[^\n]*3\/5\/7/);
+    expect(a.observe("blue")).toMatch(/TROOPS army 1\/15, harvesters 3\/3/);
+    for (let i = 0; i < 12; i++) spawnUnit(a.w, "stinger", "blue", 10 + i, 30);
+    expect(a.orders("blue", [{ produce: "stinger", count: 5 }, { produce: "harvester" }])).toMatch(
+      /ok: queued 2 stinger[^]*3 not queued: Army full: HQ Lv 2 raises it to 35[^]*refused: Harvesters full: HQ Lv 2 raises it to 5/
+    );
   });
 
   it("a Recycler: in the briefing, placed and upgraded like the rest, its scrap in the news", () => {

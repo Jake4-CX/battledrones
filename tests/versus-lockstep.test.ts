@@ -1674,7 +1674,7 @@ describe("two phones in lockstep over PacketAir, an AI on each", () => {
       // every unit hears an order at least as new as each one given within 6 s, none waiting for ever behind the
       // rest (in plain FIFO order the queue grew for as long as the orders kept coming: 20–40 s behind at 2 s)
       let worst = 0;
-      const checked = orders.filter(({ at }) => at + 50 <= end);
+      const checked = orders.filter(({ at }) => at + 60 <= end); // (as long as one may take to land, below)
       expect(checked.length).toBeGreaterThan(400 / every);
       for (const [n, { at, ids }] of checked.entries())
         for (const id of ids) {

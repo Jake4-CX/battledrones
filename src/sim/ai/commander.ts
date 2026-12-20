@@ -27,6 +27,7 @@ import {
   huntGoliaths,
   liftCondors,
   liftWantsCondors,
+  savingForGoliath,
   lostHome,
   noteGantryFailed,
   noteNoRoom,
@@ -70,6 +71,7 @@ import {
 } from "../world";
 import { ceasefireLeft, openTo } from "../ceasefire";
 import { hqGate, levelOf, trackBlocker } from "../upgrades";
+import { roomOf, troopBlocker, troopLimit, type Troops } from "../troops";
 import { wantRecycler } from "./recycler";
 import { RESEARCH_AI, planHqLevel, planResearch } from "./research";
 
@@ -293,6 +295,8 @@ const RETREAT_ARMY_VALUE = 350;
  * and the side ahead at 4:00 won 87–90%).
  */
 const WAVE_LAUNCH = 0.75;
+/** …or of its whole army, when that is full (some of it stays on guard). */
+const FULL_LAUNCH = 0.6;
 /** No raids before this: an opener's starting units guard home while both sides settle in. */
 const OPENING_GRACE = 45 * TICK_RATE;
 /** Enemy army value at the HQ that, if it outguns the home guard, recalls everyone. */
@@ -531,10 +535,15 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
     return at ? { x: at.x + 0.5, y: at.y + 0.5 } : null;
   });
   cmds.push(...goliathFields.cmds);
-  const wantHarvesters = Math.max(1, s.strategy.harvesters + diff.extraHarvesters + depots + goliathFields.extra);
+  const limit = troopLimit(w, faction);
+  const wantHarvesters = Math.min(limit?.harvesters ?? Infinity, Math.max(1, s.strategy.harvesters + diff.extraHarvesters + depots + goliathFields.extra));
+  /** What this pass has ordered already: it counts toward the troop limit (TROOP-LIMIT.md) before it's in the world. */
+  const coming: Troops = { army: 0, harvesters: 0 };
+  /** No room for another unit, `spare` of it kept free. */
+  const armyFull = (spare = 0) => troopBlocker(w, faction, "stinger", { army: coming.army + spare, harvesters: 0 }) !== null;
   // (Nomads: no HQ ever — the dug-in Goliath builds them, goliath.ts trainableAt)
   const harvesterDue = !!hq && (hq.queue.length > 0 || (fieldsLeft && harvesters.length < wantHarvesters));
-  const level = planHqLevel(w, faction, s, { due: levelSaving, threatened, harvesterDue, harvesters: harvesters.length, scrap: f.scrap - placed });
+  const level = planHqLevel(w, faction, s, { due: levelSaving || armyFull(), threatened, harvesterDue, harvesters: harvesters.length, scrap: f.scrap - placed });
   cmds.push(...level.cmds);
   const yard = hq ? { id: hq.id, queue: hq.queue } : baseGoliath && trainableAt(w, "harvester") ? { id: baseGoliath.id, queue: baseGoliath.goliath!.queue } : null;
   if (yard && !level.spent && fieldsLeft && harvesters.length < wantHarvesters && yard.queue.length === 0 && f.scrap >= UNITS.harvester.cost)
@@ -563,6 +572,8 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   const fundCtx = { gantry: !!gantry, armyValue, threatened };
   const fund = goliathFund(w, faction, s, fundCtx);
   let spendable = f.scrap - reserve - fund;
+  /** Room kept for the Goliath it saves for. */
+  let spare = savingForGoliath(w, faction, s, fundCtx) ? roomOf("goliath") : 0;
   /** The building a research goes to this pass (it trains nothing meanwhile). */
   let researchAt: number | null = null;
   const liftHeld = liftCondors(w, faction, s);
@@ -571,14 +582,18 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
     if (!kind || unitBlocker(w, faction, kind) || spendable < unitCost(w, faction, kind)) return;
     const at = w.buildings.get(b.id);
     if (at?.site || at?.research || b.id === researchAt) return; // (a factory still going up, or researching, trains nothing)
+    if (troopBlocker(w, faction, kind, { ...coming, army: coming.army + spare })) return;
+    coming.army += roomOf(kind);
     spendable -= unitCost(w, faction, kind);
     cmds.push({ type: "produce", faction, buildingId: b.id, unit: kind });
   };
   // --- the Gantry: a Goliath once the fund (and the bank) covers its escalating price
-  if (gantry && isComplete(gantry) && gantry.queue.length === 0 && wantGoliath(w, faction, s, { ...fundCtx, spendable: f.scrap - reserve })) {
+  if (gantry && isComplete(gantry) && gantry.queue.length === 0 && !troopBlocker(w, faction, "goliath") && wantGoliath(w, faction, s, { ...fundCtx, spendable: f.scrap - reserve })) {
     cmds.push({ type: "produce", faction, buildingId: gantry.id, unit: "goliath" });
     spendable = f.scrap - reserve - unitCost(w, faction, "goliath");
     noteGoliathOrdered(w, s);
+    coming.army += roomOf("goliath");
+    spare = 0;
   }
   const tech = has("tech-lab");
   const enemyDefenses = knownBuildings(w, faction).filter(
@@ -740,6 +755,7 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
     !busy &&
     wanted === null &&
     s.extraProduction < 3 &&
+    !armyFull(spare) && // (no room for what it would make)
     producers.length > 0 &&
     producers.every((b) => b.queue.length > 0 || b.research)
   )
@@ -768,7 +784,8 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
     s.seenAA <= raiders.length / 2 && w.tick >= OPENING_GRACE
   )
     s.mode = "harass";
-  if (armyValue >= assaultAt && s.mode !== "assault") {
+  // (a full army has nothing to wait for, whatever it's worth; not one told never to attack)
+  if ((armyValue >= assaultAt || (armyFull(spare) && Number.isFinite(assaultAt) && !airlifts)) && s.mode !== "assault") {
     s.mode = "assault";
     s.waveValue = armyValue;
   }
@@ -914,7 +931,8 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
     const stagedValue = value(staged) + Math.min(goliathStaged, value(staged));
     // Air War: fragile aircraft trickling in just feed the defences, so launch one big wave
     const airWar = bannedBy(w, "fab-plant", faction) !== null && !infantryWar;
-    const launchAt = airWar ? assaultAt : Math.max(450, assaultAt * WAVE_LAUNCH);
+    // (a full army goes with most of what it has, however cheap: no more is coming, TROOP-LIMIT.md)
+    const launchAt = Math.min(airWar ? assaultAt : Math.max(450, assaultAt * WAVE_LAUNCH), armyFull(spare) ? armyValue * FULL_LAUNCH : Infinity);
 
     if (stagedValue >= launchAt) {
       const target = pickPriorityTarget(w, faction, seen, enemyHqPos, focus);

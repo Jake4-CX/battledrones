@@ -396,6 +396,10 @@ export interface FundContext {
   threatened: boolean;
 }
 
+/** Is it saving for a Goliath: a Gantry up, another one wanted, and nothing more urgent (the base under attack, too little army)? */
+export const savingForGoliath = (w: World, faction: Faction, s: AiState, ctx: FundContext): boolean =>
+  ctx.gantry && roomForGoliath(w, faction, s) && !ctx.threatened && ctx.armyValue >= GOLIATH_AI.armyFloor;
+
 /**
  * One pass of the Goliath savings (call once per decision pass, before
  * production): a GOLIATH_AI.save share of the income since the last pass
@@ -413,7 +417,7 @@ export function goliathFund(w: World, faction: Faction, s: AiState, ctx: FundCon
   const f = w.factions[faction];
   // nothing to save for (no Gantry, or room for no more), or the army comes first (the base
   // under attack, or too little army): nothing held back
-  if (!ctx.gantry || !roomForGoliath(w, faction, s) || ctx.threatened || ctx.armyValue < GOLIATH_AI.armyFloor) {
+  if (!savingForGoliath(w, faction, s, ctx)) {
     m.fund = Math.min(m.fund, f.scrap);
     return 0;
   }

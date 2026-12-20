@@ -9,6 +9,7 @@ import { carrierOf, freeSeats, isLoaded } from "../sim/transport";
 import type { BuildingKind, Command, Faction, GoliathMode, PowerKind, Track, Unit, UnitKind, UnitOrder, World } from "../sim/types";
 import { buildingAtTile, distToBuilding, domainOf, isResource, moveClassOf, onHomeLand, regionAt, sitesOf, tileIndex } from "../sim/world";
 import { engageable } from "../sim/combat";
+import { roomOf, type Troops } from "../sim/troops";
 import { levelOf, maxLevel, researching, trackCost } from "../sim/upgrades";
 import { Squads } from "./squads";
 
@@ -98,6 +99,8 @@ export interface BuildView {
   sites(kind: BuildingKind): number;
   /** Units queued at producer `id` beyond its queue in the world (of `kind` only, when given; negative: cancels on their way). */
   extra(id: number, kind?: UnitKind): number;
+  /** Troops ordered (or, negative, called off) on their way: they count toward the limit (sim/troops.ts). */
+  coming: Troops;
   /** Is producer `id` gone (sold), or a Goliath packing up (it trains only anchored)? */
   closed(id: number): boolean;
   /** Is `track` being researched, or a research order for it on its way (and none calling it off)? */
@@ -112,7 +115,7 @@ export function buildView(w: World, side: Faction, orders: readonly Command[] | 
   const inWorld = (kind: BuildingKind) => sitesOf(w, side).filter((b) => b.kind === kind).length;
   if (!orders?.length)
     return {
-      scrap: f.scrap, sites: inWorld, extra: () => 0, closed: () => false,
+      scrap: f.scrap, sites: inWorld, extra: () => 0, coming: { army: 0, harvesters: 0 }, closed: () => false,
       researching: (t) => !!researching(w, side, t), busy: (id) => !!w.buildings.get(id)?.research
     };
   let scrap = f.scrap;
@@ -218,8 +221,11 @@ export function buildView(w: World, side: Faction, orders: readonly Command[] | 
         }
         break;
     }
+  const coming: Troops = { army: 0, harvesters: 0 };
+  for (const q of queued) if (q.kind === "harvester") coming.harvesters += q.n; else coming.army += q.n * roomOf(q.kind);
   return {
     scrap,
+    coming,
     sites: (kind) => Math.max(0, inWorld(kind) + (siteDelta.get(kind) ?? 0)),
     extra: (id, kind) => queued.reduce((n, q) => n + (q.id === id && (kind === undefined || q.kind === kind) ? q.n : 0), 0),
     closed: (id) => closed.has(id),

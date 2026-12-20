@@ -424,6 +424,16 @@ export const HQ_LEVELS = {
   needs: { "tech-lab": 2, gantry: 3 } as Partial<Record<BuildingKind, number>>
 };
 
+/** The troop limit (TROOP-LIMIT.md), by HQ level. */
+export const TROOPS = {
+  /** Room for an army: everything but Harvesters, aboard a Condor and in training too. */
+  army: [15, 35, 60],
+  /** Harvesters, counted apart: nobody should scrap one to fit another tank. */
+  harvesters: [3, 5, 7],
+  /** Room a unit takes (the rest: 1), or the best full army would be Mastodons only. */
+  room: { mastodon: 2, hornet: 2, goliath: 5 } as Partial<Record<UnitKind, number>>
+};
+
 export const COMBAT = {
   /** Default seconds between shots; damage per shot = dps * this. */
   shotInterval: 0.5,

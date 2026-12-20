@@ -99,7 +99,7 @@ export function scriptedPlayer(p: PlayerProfile): (w: World) => Command[] {
     }
     // economy: four harvesters, idle ones back to work
     let orders = p.ordersPerLook;
-    if (harv.length + hq.queue.length < p.harvesters && scrap >= UNITS.harvester.cost) {
+    if (harv.length + hq.queue.length < p.harvesters && scrap >= UNITS.harvester.cost && !unitBlocker(w, "blue", "harvester")) {
       orders--;
       cmds.push({ type: "produce", faction: "blue", buildingId: hq.id, unit: "harvester" });
       scrap -= UNITS.harvester.cost;

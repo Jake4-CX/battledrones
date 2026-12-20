@@ -40,6 +40,8 @@ export interface Rules {
   fieldMult: number;
   /** How much faster Harvesters dig and unload, and how much more they carry. */
   digMult: number;
+  /** Multiplier on the army limit (TROOP-LIMIT.md), not on the Harvesters'. */
+  armyMult: number;
   /** Build progress per tick: 2 = units and buildings take half the time. */
   buildSpeed: number;
   /** Multiplier on every weapon's damage. */
@@ -106,6 +108,7 @@ export const DEFAULT_RULES: Readonly<Rules> = Object.freeze({
   incomeMult: 1,
   fieldMult: 1,
   digMult: 1,
+  armyMult: 1,
   buildSpeed: 1,
   dmgMult: 1,
   bannedUnits: [],
@@ -288,11 +291,12 @@ export const MUTATORS: Record<MutatorId, MutatorDef> = {
     id: "ludicrous",
     name: "Ludicrous Fields",
     icon: "💎",
-    desc: "Ten times the scrap in every field, and Harvesters dig and carry twice as much",
+    desc: "Ten times the scrap in every field, Harvesters dig and carry twice as much, and armies can be twice as big",
     conflicts: ["richfields"],
     apply: (r) => {
       r.fieldMult = 10;
       r.digMult = 2; // (or the Harvesters are the limit, and it plays like Rich Fields)
+      r.armyMult = 2; // (somewhere for all that scrap to go)
     }
   }
 };

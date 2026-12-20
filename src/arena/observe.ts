@@ -11,7 +11,7 @@
  * leaks); `renderObservation` turns it into the text an agent reads, and
  * nothing else goes into that text.
  */
-import { BUILDINGS, CEASEFIRE, DAMAGE_VS, ECONOMY, GOLIATH, HQ_LEVELS, INFANTRY, OBJECTIVES, POWERS, RECYCLER, TICK_RATE, UNITS, UPGRADES } from "../sim/balance";
+import { BUILDINGS, CEASEFIRE, DAMAGE_VS, ECONOMY, GOLIATH, HQ_LEVELS, INFANTRY, OBJECTIVES, POWERS, RECYCLER, TICK_RATE, TROOPS, UNITS, UPGRADES } from "../sim/balance";
 import { seenEnemies } from "../sim/ai/intel";
 import { isExplored, isVisible, knownBuildings } from "../sim/fog";
 import { mapById } from "../sim/maps";
@@ -26,6 +26,7 @@ import type { BuildingKind, Faction, Track, Unit, UnitKind, World } from "../sim
 import { Terrain } from "../sim/types";
 import { hqOf, siteProgress, sitesOf } from "../sim/world";
 import { clock, enemyOf, frameOf, type Frame } from "./frame";
+import { troopLimit, troopLimitAt, troopsOf } from "../sim/troops";
 import { TRACKS, carryOf, hqLocks, hqTough, levelOf, researchShare, researchTicks, shownLevel } from "../sim/upgrades";
 
 export interface OwnUnit {
@@ -78,6 +79,8 @@ export interface Observation {
   sites: { id: number; kind: BuildingKind; at: [number, number]; pct: number; hp: number; waiting: boolean }[];
   /** Researched levels (UPGRADES.md), by track, those above 0. */
   upgrades: { track: Track; level: number }[];
+  /** Troops against the limit (TROOP-LIMIT.md); null: none. */
+  troops: { army: number; maxArmy: number; harvesters: number; maxHarvesters: number } | null;
   /** Research going on, by building. */
   research: { id: number; kind: BuildingKind; track: Track; level: number; pct: number }[];
   buildings: OwnBuilding[];
@@ -240,6 +243,8 @@ export function observeState(w: World, side: Faction): Observation {
     hp: pct(b.hp, BUILDINGS[b.kind].hp),
     waiting: i >= f.crews
   }));
+  const has = troopsOf(w, side);
+  const max = troopLimit(w, side);
   const upgrades = TRACKS.filter((track) => levelOf(w, side, track) > 0).map((track) => ({ track, level: shownLevel(track, levelOf(w, side, track)) }));
   const research = buildings.flatMap(({ id, kind }) => {
     const r = w.buildings.get(id)!.research;
@@ -250,7 +255,7 @@ export function observeState(w: World, side: Faction): Observation {
     tick: w.tick,
     scrap: Math.floor(f.scrap),
     meter: Math.floor(w.powers.meter[side]),
-    sites, upgrades, research,
+    sites, upgrades, research, troops: max && { army: has.army, maxArmy: max.army, harvesters: has.harvesters, maxHarvesters: max.harvesters },
     buildings, units, enemies, enemyBuildings, uplinks, crates, strikes, powers, wrecks,
     winner: w.winner
   };
@@ -279,6 +284,7 @@ export function renderObservation(o: Observation, x: ObserveExtras): string {
   for (const c of o.sites)
     L.push(`CONSTRUCTION ${c.kind} #${c.id} at ${c.at.join(",")} ${c.waiting ? "waiting for a crew" : `${c.pct}% built`}, hp ${c.hp}%`);
   if (o.sites.length === 0) L.push("CONSTRUCTION idle: you can place a building");
+  if (o.troops) L.push(`TROOPS army ${o.troops.army}/${o.troops.maxArmy}, harvesters ${o.troops.harvesters}/${o.troops.maxHarvesters}`);
   if (o.upgrades.length) L.push(`UPGRADES ${o.upgrades.map((t) => `${t.track} ${t.level}`).join(", ")}`);
   for (const r of o.research) L.push(`RESEARCH ${r.track} Lv ${r.level} at ${r.kind} #${r.id} ${r.pct}%`);
   L.push("BUILDINGS");
@@ -593,6 +599,9 @@ export function briefing(w: World, side: Faction, opts: BriefingOptions): string
     `- Research: every unit kind (not the Goliath) and the turret, sam-site and radar can be upgraded to Lv 3, for all you have and will build, on top of veteran ranks. Each level: armed units, turrets and SAM sites deal ${UPGRADES.dmg * 100}% more damage; everything upgraded is ${UPGRADES.tough * 100}% tougher (damage taken is divided by 1 + ${UPGRADES.tough} x level). Harvesters also carry ${UPGRADES.carry * 100}% more and mine ${UPGRADES.mine * 100}% faster, Menders repair ${UPGRADES.repair * 100}% faster, Condors fly ${UPGRADES.condorSpeed * 100}% faster, Scouts see ${UPGRADES.scoutSight} tile farther, Radars ${UPGRADES.radarSight}. A unit is researched where it is trained, turret/sam-site/radar at the Tech Lab; Lv 3 needs a Tech Lab. Level n costs the unit's price x (n + ${UPGRADES.costBase}) (radar ${UPGRADES.radarCost.join("/")}) and takes ${[1, 2, 3].map((n) => researchTicks("stinger", n) / TICK_RATE).join("/")} s; the building's training queue waits meanwhile. Cancelling refunds it all; losing the building loses it.`,
     hqLocks(w)
       ? `- HQ levels: your HQ starts at Lv 1 and is researched at itself ({"research": "hq"}). Lv 2 (${HQ_LEVELS.cost[0]} scrap, ${HQ_LEVELS.secs[0]} s) unlocks the tech-lab and Lv 2 upgrades; Lv 3 (${HQ_LEVELS.cost[1]} scrap, ${HQ_LEVELS.secs[1]} s, needs a Tech Lab) the gantry and Lv 3 upgrades. Each also lets one more construction site go up at a time and makes all your buildings ${hqTough(w) * 100}% tougher. The HQ trains no harvesters meanwhile.`
+      : "",
+    troopLimit(w, side)
+      ? `- Troop limit: your army and your harvesters are counted apart, queued and carried ones too. ${hqLocks(w) ? `At HQ Lv 1/2/3 the army limit is ${[1, 2, 3].map((n) => troopLimitAt(w, n).army).join("/")} and the harvester limit ${TROOPS.harvesters.join("/")}` : `The army limit is ${troopLimit(w, side)!.army} and the harvester limit ${troopLimit(w, side)!.harvesters}`}. A mastodon or hornet counts ${TROOPS.room.mastodon}, a goliath ${TROOPS.room.goliath}, anything else 1. Free units (drop pods, crates) may take you over it; you never lose any for that.`
       : "",
     `- Combat: units auto-fire at enemies in range. Damage depends on damage type vs armor (table below); infantry in woods take ${INFANTRY.woodsCover * 100}% damage. Units gain veterancy ranks (★1-★3, +${15}% damage each) from kills. Destroyed combat units leave wrecks worth 30% of their cost for the first ground unit (either side) that drives over them.`,
     w.objectives.uplinks.length

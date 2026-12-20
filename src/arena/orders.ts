@@ -35,6 +35,7 @@ import { POWER_KINDS, applyCalldown, calldownBlocker } from "../sim/powers";
 import { rulesOf } from "../sim/rules";
 import { applyTransportCommand, freeSeats, isLoaded } from "../sim/transport";
 import type { Building, BuildingKind, Command, Faction, PowerKind, Track, Unit, UnitKind, World } from "../sim/types";
+import { troopBlocker } from "../sim/troops";
 import { TRACKS, levelOf, pickResearchSite, researchTicks, researchedAt, shownLevel, trackBlocker, trackCost, trackOf } from "../sim/upgrades";
 import { buildingCenter, distToBuilding, domainOf, hqOf, inBounds, isResource, sitesOf, tileIndex } from "../sim/world";
 import { enemyOf, frameOf, type Frame } from "./frame";
@@ -224,6 +225,11 @@ function one(w: World, fr: Frame, side: Faction, verb: Verb, o: Record<string, u
       let stop = "";
       for (let i = 0; i < count; i++) {
         const f = w.factions[side];
+        const full = troopBlocker(w, side, kind!);
+        if (full) {
+          stop = full;
+          break;
+        }
         const cost = unitCost(w, side, kind!);
         if (f.scrap < cost) {
           stop = `Not enough scrap (have ${Math.floor(f.scrap)}, need ${cost})`;

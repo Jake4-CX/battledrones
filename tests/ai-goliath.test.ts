@@ -273,6 +273,7 @@ describe("the two-Condor lift", () => {
     const g = spawnUnit(w, "goliath", "red", c.x - 4, c.y + 6);
     for (let i = 0; i < 3; i++) spawnUnit(w, "condor", "red", c.x + 3 + i, c.y + 4);
     w.factions.red.scrap = 2000;
+    w.factions.red.upgrades.hq = 2; // (a side with a Goliath has been there: and room for its crew, TROOP-LIMIT.md)
     const home = regionAt(w, Math.floor(c.x), Math.floor(c.y), "ground");
     const lifts: Extract<FxEvent, { type: "goliathLift" }>[] = [];
     for (let i = 0; i < 150 * TICK_RATE && !lifts.some((e) => e.state === "setDown"); i++) {
