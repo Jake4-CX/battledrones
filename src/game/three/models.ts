@@ -543,8 +543,8 @@ const UNIT_MODELS: Record<UnitKind, UnitBuilder> = {
       at.push([x, 0.04, z]);
     }
     b.block(0.08, 0.03, 0.09, [0, 0.055, 0.02], t.main, { bevel: 0.012 });
-    // pale front rings; then armoured skirts round all four; then a scanner ring and eye over its back
-    if (lv >= 1) for (const s of [1, -1]) b.torus(0.085, 0.0175, [s * 0.14, 0.02, -0.14], t.light, { rot: [Math.PI / 2, 0, 0], seg: 14 });
+    // a pale stripe down its painted back (the player: no pale guards); then armoured skirts round all four; then a scanner ring and eye over its back
+    if (lv >= 1) b.block(0.024, 0.006, 0.066, [0, 0.0715, 0.02], t.light, { bevel: 0.002 });
     if (lv >= 2) {
       for (const z of [-0.14, 0.14]) for (const x of [-0.14, 0.14]) b.torus(0.097, 0.019, [x, 0.006, z], PLATE, { rot: [Math.PI / 2, 0, 0], seg: 14 });
       b.pairBlock(0.04, 0.035, 0.16, [0.075, 0.03, 0], PLATE, { rot: [0, 0, -0.5], bevel: 0.01, edge: 1.2 });

@@ -33,6 +33,8 @@ itself changes, so an army, or an enemy HQ, can be read from the map.
   outlines and pale plates do.
 - **Nothing lies across a hatch or hangs in the air:** a bar over the Stinger's
   turret hatch looked like a mistake (the player, 2026-12-20).
+- **No half-repainted sets:** the Scout's front two propeller guards in the pale
+  colour looked bad, and all four would have too (the player, 2026-12-20).
 - Same footprint, same scale, same moving parts in the same places at every
   level, so a model changes as it stands (`reskin`, `SquadRig.setLevel`).
 
