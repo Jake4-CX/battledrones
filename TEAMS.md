@@ -64,11 +64,10 @@ you and an AI against two AIs, or any other split a four-player map allows.
 ## Measured
 
 Four AIs of one difficulty, two seeds of each split on each four-player map
-(`.superpowers/sdd/teams.ts`): seven of eight 2v2 matches were decided in 11 to
-25 minutes and one ran past 30; a pair beat two loners in 11 to 28; one side
-alone against a team of three fell in 4 to 6. The same AIs every side for itself
-were undecided at 30 minutes in all four matches. Allies went to a raided base 3 to 43
-times a match.
+(`.superpowers/sdd/teams.ts`): seven of eight 2v2 matches were decided in 12 to
+30 minutes and one was still going at 30; a pair beat two loners in 15 to 25;
+one side alone against a team of three fell in 4 to 6. The same AIs every side
+for itself were undecided at 30 minutes in all four matches.
 
 ## Not now
 
