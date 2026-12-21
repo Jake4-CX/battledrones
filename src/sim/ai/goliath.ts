@@ -1,3 +1,4 @@
+import { sealsGround } from "../placement";
 import { ceasefireLeft, openTo } from "../ceasefire";
 import { BUILDINGS, ECONOMY, GOLIATH, TERRAIN, TICK_RATE, UNITS } from "../balance";
 import { engageable } from "../combat";
@@ -1053,6 +1054,7 @@ function outpostSpotFor(w: World, faction: Faction, g: Unit, site: Site, kind: B
       if (gap > GOLIATH.buildRing || gap < GOLIATH.footprint / 2 + 1) continue; // (a lane round its feet)
       if (!canPlaceBuilding(w, faction, kind, tx, ty)) continue;
       if (size > 1 && cramped(w, tx, ty, size)) continue;
+      if (sealsGround(w, tx, ty, size)) continue;
       best = { tx, ty };
       bestD = d;
     }

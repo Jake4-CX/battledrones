@@ -345,7 +345,7 @@ describe("orders", () => {
 
 describe("a whole match with no model", () => {
   function play(): BattleRecord {
-    const a = new Arena({ map: "proving-grounds", seed: 11, seats: { blue: parseSeat("scripted"), red: parseSeat("ai:rush:easy") }, maxTicks: 8 * 600 });
+    const a = new Arena({ map: "ashlands", seed: 11, seats: { blue: parseSeat("scripted"), red: parseSeat("ai:rush:easy") }, maxTicks: 8 * 600 });
     while (!a.over) {
       playScripted(a, "blue", DEFAULT_SCRIPT);
       a.advance();

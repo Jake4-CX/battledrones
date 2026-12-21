@@ -845,13 +845,19 @@ export class GameScene {
     }
   }
 
+  /** How long the last frame kept the processor busy, its draw calls left out (ms): stage.adapt. */
+  private workMs = 0;
+
   private frame = (now: number): void => {
     this.raf = requestAnimationFrame(this.frame);
     const raw = now - this.lastFrame;
     this.lastFrame = now;
     // a backgrounded tab resumes without a burst of catch-up ticks
-    if (raw < 1000) this.stage.adapt(raw);
+    if (raw < 1000) this.stage.adapt(raw, this.workMs);
+    const t = performance.now();
+    this.stage.drawMs = 0;
     this.update(Math.min(250, raw > 0 ? raw : 16));
+    this.workMs = performance.now() - t - this.stage.drawMs;
   };
 
   /** Advance one frame of `delta` real ms; `render` false skips drawing (fast-forwarding tools). */

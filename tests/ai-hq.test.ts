@@ -146,7 +146,8 @@ describe("the commander", () => {
         }
         for (const f of ["blue", "red"] as const) reached[f] = hqLevel(w, f);
       }
-      expect(reached, `${names[i]} and ${names[i + 1]}`).toEqual({ blue: 2, red: 2 });
+      // (one may be on Lv 3 by the time the other gets there)
+      expect(Math.min(reached.blue, reached.red), `${names[i]} and ${names[i + 1]}: ${JSON.stringify(reached)}`).toBeGreaterThanOrEqual(2);
     }
   }, 60_000);
 });
