@@ -35,7 +35,7 @@ function setup(o: { shown?: (u: Unit) => boolean } = {}): Rig {
     scene: new THREE.Scene(),
     terrain: { groundAt: () => 0, surfaceAt: () => 0, heightAt: () => 0, thinCanopy: () => {} },
     tweens: { add: () => {}, after: () => {} },
-    rig: { zoom: 45, pitchFor: () => 1, onScreen: () => true, shake: () => fxCalls.set("shake", (fxCalls.get("shake") ?? 0) + 1) }
+    rig: { zoom: 45, pitchFor: () => 1, onScreen: () => true, near: () => true, shake: () => fxCalls.set("shake", (fxCalls.get("shake") ?? 0) + 1) }
   };
   const visibleAt = (x: number) => x < 20;
   const r = new EntityRenderer(view as never, w, fx as never, visibleAt, () => false, (f) => f === "blue", o.shown ?? ((u) => visibleAt(u.x)));
