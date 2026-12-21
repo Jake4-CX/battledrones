@@ -81,7 +81,7 @@ describe("the camera's near()", () => {
 });
 
 /** A renderer whose camera shows x < 20 of the map; blue is the player, and sees everything. */
-function setup(): { w: World; r: EntityRenderer; sync: (n?: number) => void; ground: { calls: number }; fx: Map<string, number>; edge: { x: number } } {
+function setup(sees: () => boolean = () => true): { w: World; r: EntityRenderer; sync: (n?: number) => void; ground: { calls: number }; fx: Map<string, number>; edge: { x: number } } {
   const w = createWorld(64, 64);
   w.tick = 50;
   const fx = new Map<string, number>();
@@ -97,7 +97,7 @@ function setup(): { w: World; r: EntityRenderer; sync: (n?: number) => void; gro
     tweens: { add: () => {} },
     rig: { zoom: 45, pitchFor: () => 1, near: (x: number, _y: number, _h: number, r: number) => x < edge.x + r }
   };
-  const r = new EntityRenderer(view as never, w, calls as never, () => true, () => true, (f) => f === "blue", () => true);
+  const r = new EntityRenderer(view as never, w, calls as never, sees, () => true, (f) => f === "blue", sees);
   return { w, r, ground, fx, edge, sync: (n = 1) => { for (let i = 0; i < n; i++) r.sync(1, new Map(), 16); } };
 }
 const root = (r: EntityRenderer, id: number) => (r as unknown as { views: Map<number, { m: { root: THREE.Object3D } }> }).views.get(id)!.m.root;
@@ -165,6 +165,36 @@ describe("a building", () => {
     s.edge.x = 60;
     s.sync();
     expect(root(s.r, b.id).visible).toBe(true);
+  });
+
+  it("destroyed in the fog off screen, it still stands as remembered when the camera gets there", () => {
+    let inSight = true;
+    const s = setup(() => inSight);
+    const b = spawnBuilding(s.w, "fab-plant", "red", 45, 10);
+    s.sync();
+    inSight = false;
+    s.sync();
+    s.w.buildings.delete(b.id);
+    s.sync();
+    expect(s.r.isShown(b.id)).toBe(true);
+    expect(root(s.r, b.id).visible).toBe(false);
+    s.edge.x = 60;
+    s.sync();
+    expect(root(s.r, b.id).visible).toBe(true);
+    s.edge.x = 20;
+    s.sync();
+    expect(root(s.r, b.id).visible).toBe(false);
+  });
+
+  it("sold off screen, it can be seen sinking if the camera gets there", () => {
+    const s = setup();
+    const b = spawnBuilding(s.w, "fab-plant", "blue", 45, 10);
+    s.sync();
+    const o = root(s.r, b.id);
+    s.r.markSold(b.id);
+    s.w.buildings.delete(b.id);
+    s.sync();
+    expect(o.visible).toBe(true);
   });
 
   it("stands still until its turret turns, and once sold it sinks", () => {

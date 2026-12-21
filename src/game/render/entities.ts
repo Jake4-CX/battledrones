@@ -582,10 +582,13 @@ export class EntityRenderer {
       if (
         v.kind === "building" && v.visible && !this.sold.has(id) && !this.isFriendly(v.faction) && !w.winner &&
         !BUILDINGS[v.bkind].alwaysVisible && !this.footprintSeen(v)
-      )
+      ) {
+        this.showBuilding(v); // (gone from the world, it is still there to be scrolled to)
         continue;
+      }
       if (v.kind === "building") {
-        setStill(root, false); // (sold, it sinks)
+        setStill(root, false); // (sold, it sinks: the camera may get there in time to see it)
+        root.visible = v.visible;
         v.site?.dispose();
         v.site = null;
         if (!this.sold.has(id) && v.visible) this.fx.rubble(v.cx, v.cy, v.size);
@@ -1167,13 +1170,18 @@ export class EntityRenderer {
     return false;
   }
 
+  /** Draw a building the player sees or remembers while it is on screen, or nearly. */
+  private showBuilding(v: BuildingView): void {
+    v.near = v.visible && this.v.rig.near(v.cx, v.cy, v.base + v.top / 2, v.size / 2 + v.top + NEAR_BUILDING);
+    v.m.root.visible = v.near;
+  }
+
   private updateBuilding(b: Building, v: BuildingView, dtMs: number, turnK: number, alpha: number): void {
     const friendly = this.isFriendly(b.faction);
     const always = !!BUILDINGS[b.kind].alwaysVisible;
     const visible = friendly || always || this.buildingShown(b);
     v.visible = visible;
-    v.near = visible && this.v.rig.near(v.cx, v.cy, v.base + v.top / 2, v.size / 2 + v.top + NEAR_BUILDING);
-    v.m.root.visible = v.near;
+    this.showBuilding(v);
     if (!visible) {
       v.seen = false;
       return;
