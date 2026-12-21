@@ -96,6 +96,7 @@ export class MatchRecorder {
       ...(Object.keys(income).length ? { income } : {}),
       ...(o.survival ? { survival: { ...o.survival } } : {}),
       ...(o.op ? { op: o.op } : {}),
+      ...(w.teams ? { teams: { ...w.teams } } : {}),
       seats: Object.fromEntries(sidesOf(w).map((f) => [f, { ...this.seats[f] }])) as BattleRecord["seats"],
       frames: "own",
       turns: this.turns.map(([t, f, c]) => [t, f, c]),

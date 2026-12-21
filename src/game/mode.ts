@@ -6,7 +6,7 @@ import { opById, type OpDef } from "../sim/ops";
 import type { Faction } from "../sim/types";
 import { setLocalSide } from "./controller";
 import type { DailyOp } from "./daily";
-import { DEFAULT_OPPONENTS, parseOpponents, seatedSides, type Opponents } from "./opponents";
+import { DEFAULT_OPPONENTS, parseOpponents, seatedSides, teamsOf, type Opponents } from "./opponents";
 
 /** Skirmish (vs an AI commander), Last Stand (survive endless waves) or the Ops campaign. */
 export type GameType = "skirmish" | "survival" | "ops";
@@ -96,6 +96,7 @@ export function matchOptions(): MatchOptions {
   const mutators = activeMutators();
   const survival = gameMode.mode === "survival";
   const seated = seatedSides(mapById(gameMode.mapId), gameMode.opponents);
+  const teams = teamsOf(mapById(gameMode.mapId), gameMode.opponents);
   return {
     seed: (Math.random() * 0x7fffffff) | 0,
     // Uplinks and supply drops: skirmish (and the Daily Op); Last Stand has its waves
@@ -104,7 +105,7 @@ export function matchOptions(): MatchOptions {
     ...(mutators.length ? { mutators } : {}),
     ...(gameMode.daily ? { seed: gameMode.daily.seed } : {}),
     // (a four-player map's corners left empty: not the Daily Op's, nor Last Stand's)
-    ...(seated && !survival && !gameMode.daily ? { sides: seated } : {})
+    ...(seated && !survival && !gameMode.daily ? { sides: seated, ...(teams ? { teams } : {}) } : {})
   };
 }
 

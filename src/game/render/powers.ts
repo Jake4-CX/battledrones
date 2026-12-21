@@ -1,3 +1,4 @@
+import { allied } from "../../sim/sides";
 import * as THREE from "three";
 import { BUILDINGS, POWERS } from "../../sim/balance";
 import { POWER_NAMES } from "../../sim/powers";
@@ -106,8 +107,9 @@ export class PowerRenderer {
     v.scene.add(this.group);
   }
 
+  /** Ours, or an ally's (TEAMS.md): nothing to fear from it. */
   private friendly(f: Faction): boolean {
-    return f === this.opts.player;
+    return allied(this.world, f, this.opts.player);
   }
 
   /**
@@ -167,7 +169,7 @@ export class PowerRenderer {
         break;
       case "powerOnline":
         if (ev.power !== "hammer") break;
-        if (!this.hammerAnnounced && (this.friendly(ev.faction) || this.opts.spectator)) {
+        if (!this.hammerAnnounced && (ev.faction === this.opts.player || this.opts.spectator)) {
           this.hammerAnnounced = true;
           announce({
             key: "sky-hammer-online",

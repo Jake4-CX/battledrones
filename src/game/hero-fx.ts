@@ -1,3 +1,4 @@
+import { allied } from "../sim/sides";
 import { UNITS } from "../sim/balance";
 import type { Faction, FxEvent, PowerKind, Unit, World } from "../sim/types";
 import { announce } from "./announce";
@@ -79,6 +80,7 @@ export class HeroPresenter {
         // both sides' real heroes, not every rank-2 grunt
         if (ev.rank >= 3 || ev.kills >= 6) this.lost.push({ ...rec, line: `${SIDE_NAME[ev.faction]}'s ${rec.line}` });
       } else if (ev.faction === this.opts.player) this.lost.push(rec);
+      else if (allied(this.w, ev.faction, this.opts.player)) return; // (an ally's: neither ours to mourn nor an ace shot down)
       // an enemy veteran that actually hurt you, seen going down (a Goliath is seen anywhere: it can't hide)
       else if ((ev.rank >= 3 || ev.kills >= 3) && (UNITS[ev.unitKind].alwaysVisible || this.opts.seesPoint(ev.x, ev.y))) this.aces.push(rec);
     }

@@ -1,7 +1,7 @@
 import { CEASEFIRE, TICK_RATE } from "../../sim/balance";
 import { ceasefireLeft } from "../../sim/ceasefire";
 import { rulesOf } from "../../sim/rules";
-import { sidesOf } from "../../sim/sides";
+import { allied, sidesOf } from "../../sim/sides";
 import type { World } from "../../sim/types";
 import { announce } from "../announce";
 import { sfx } from "../audio";
@@ -21,10 +21,12 @@ export type BorderLine = readonly [number, number, number, number];
 export function borderLines(w: World): BorderLine[] {
   const rules = rulesOf(w);
   if (!rules.ceasefire || !rules.homes) return [];
-  const homes = sidesOf(w).flatMap((f) => (rules.homes![f] ? [rules.homes![f]!] : []));
+  const sides = sidesOf(w).filter((f) => rules.homes![f]);
+  const homes = sides.map((f) => rules.homes![f]!);
   const out: BorderLine[] = [];
   for (let i = 0; i < homes.length; i++)
     for (let j = i + 1; j < homes.length; j++) {
+      if (allied(w, sides[i]!, sides[j]!)) continue; // (allies cross into each other's ground: TEAMS.md)
       const [a, b] = [homes[i]!, homes[j]!];
       // every point of it is as far from one base as from the other: through the middle, square to the way between
       const [mx, my] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];

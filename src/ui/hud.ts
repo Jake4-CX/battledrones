@@ -16,7 +16,7 @@ import { mapThumbUrl } from "../game/assets";
 import type { BuildView, Controller } from "../game/controller";
 import { PLAYER, isArmyUnit, isProducer, isRooted, pickProducer, pickResearcher } from "../game/controller";
 import { keyLabel, menuSlot, nextFactory, nextPage } from "./hotkeys";
-import { StandingsTracker } from "../game/standings";
+import { StandingsTracker, teamTotals, type Standing } from "../game/standings";
 import { onAnnounce, type Announcement } from "../game/announce";
 import { radioCue } from "../game/announcer";
 import { mountAudioToggles } from "./audio-panel";
@@ -32,7 +32,7 @@ import { HINTS, HintQueue, type HintOffer } from "../game/hints";
 import { fullscreen } from "./fullscreen";
 import { mapById } from "../sim/maps";
 import { SIDE_NAME, iconUrl } from "../game/side-style";
-import { sidesOf } from "../sim/sides";
+import { sidesOf, allied, teamOf } from "../sim/sides";
 
 export interface HudApi {
   world: World;
@@ -44,7 +44,7 @@ export interface HudApi {
   matchSeconds(): number;
   /** Spectator mode: each side's AI strategy name (a four-player map's four), else null. */
   strategies: PerSide<string> | null;
-  enemy: { strategy: string; difficulty: string };
+  enemy: { strategy: string; difficulty: string; /** Your team's other sides (TEAMS.md), "Green and Red". */ allies?: string };
   /** Extra info-card line for a build option (the counter advisor). */
   cardNote?(kind: UnitKind | BuildingKind): string | null;
   /** Battlefield wrecks the player knows about (tiles), drawn as gold minimap dots. */
@@ -553,8 +553,18 @@ export function createHud(api: HudApi): Hud {
     const names = api.duel?.names ?? null;
     // (watching: the AIs by personality, as the versus pill names them)
     const name = (f: Faction) => (f === PLAYER && !api.ctrl.spectator ? "You" : names?.[f] ?? api.strategies?.[f] ?? SIDE_NAME[f]);
+    // (with teams: a line with its total over each team's sides, TEAMS.md)
+    const totals = teamTotals(rows);
+    const mine = api.ctrl.spectator ? undefined : rows.find((r) => r.faction === PLAYER)?.team;
+    const teamLine = (r: Standing, i: number) => {
+      const t = r.team && r.team !== rows[i - 1]?.team ? totals.find((x) => x.team === r.team) : undefined;
+      if (!t) return "";
+      const label = t.team === mine ? "Your team" : api.ctrl.spectator ? `Team ${t.team.toUpperCase()}` : "Their team";
+      return `<div class="st-team"><span>${label}</span><span class="st-score">${Math.round(t.score).toLocaleString("en-GB")}</span></div>`;
+    };
+    const ally = (f: Faction) => !api.ctrl.spectator && f !== PLAYER && allied(w, f, PLAYER);
     const html = rows
-      .map((r, i) => `<div class="st-row st-${r.faction}${r.out ? " out" : ""}${r.faction === PLAYER && !api.ctrl.spectator ? " me" : ""}" ${r.out ? ' title="Knocked out"' : ""}><b class="st-place">${r.out ? "✕" : i + 1}</b><span class="st-name">${escHtml(name(r.faction))}${r.out ? '<span class="st-gone"> · out</span>' : ""}</span><span class="st-score">${Math.round(r.score).toLocaleString("en-GB")}</span></div>`)
+      .map((r, i) => `${teamLine(r, i)}<div class="st-row${!r.team && rows[i - 1]?.team ? " apart" : ""} st-${r.faction}${r.out ? " out" : ""}${r.faction === PLAYER && !api.ctrl.spectator ? " me" : ""}" ${r.out ? ' title="Knocked out"' : ""}><b class="st-place">${r.out ? "✕" : r.place}</b><span class="st-name">${ally(r.faction) ? "🤝 " : ""}${escHtml(name(r.faction))}${r.out ? '<span class="st-gone"> · out</span>' : ""}</span><span class="st-score">${Math.round(r.score).toLocaleString("en-GB")}</span></div>`)
       .join("");
     if (html === standKey) return;
     standKey = html;
@@ -1434,12 +1444,13 @@ export function createHud(api: HudApi): Hud {
     const versus = $("#versus");
     versus.hidden = false;
     // (a four-player map's four commanders: two by two)
-    const sides = sidesOf(w);
+    // (and with teams, one after the other: a team to a row, two against two)
+    const sides = [...new Set(sidesOf(w).flatMap((f) => teamOf(w, f)))];
     const label = (f: Faction) => (roster ? (f === PLAYER ? "You" : roster[f] ?? SIDE_NAME[f]) : api.strategies?.[f] ?? SIDE_NAME[f]);
     versus.classList.toggle("multi", sides.length > 2);
     versus.innerHTML = sides.map((f) => `<span class="vs-${f}"></span>`).join("");
     for (const f of sides) versus.querySelector(`.vs-${f}`)!.textContent = label(f);
-    versus.title = sides.map(label).join(" vs ");
+    versus.title = sides.filter((f) => teamOf(w, f)[0] === f).map((f) => teamOf(w, f).map(label).join(" + ")).join(" vs ");
   }
   /** A free-for-all's knocked-out sides, struck through on the spectator's pill as they go. */
   let outShown = 0;
@@ -1458,7 +1469,7 @@ export function createHud(api: HudApi): Hud {
     const duel = api.duel;
     const line = duel
       ? `vs ${duel.opponent} · ${duel.online ? "🌐" : "🔊"} ${duel.delayMs()} ms`
-      : ops ? ops.pauseLine() : surv ? surv.pauseLine() : api.strategies ? "AI vs AI" : `vs ${api.enemy.strategy} AI · ${api.enemy.difficulty}`;
+      : ops ? ops.pauseLine() : surv ? surv.pauseLine() : api.strategies ? "AI vs AI" : `vs ${api.enemy.strategy} AI · ${api.enemy.difficulty}${api.enemy.allies ? ` · with ${api.enemy.allies}` : ""}`;
     pauseEl.innerHTML = `
       <div class="panel">
         <h1>PAUSED</h1>
@@ -1844,7 +1855,8 @@ export function createHud(api: HudApi): Hud {
     mctx.fillStyle = "#ffd66e";
     for (const r of api.wrecks?.() ?? []) mctx.fillRect(r.x * k - 2, r.y * k - 2, 4, 4);
     const enemyBuildings = fogOn
-      ? [...w.fog[PLAYER].known.values()]
+      ? // (an ally's are in sight, never "known" enemy ones: TEAMS.md)
+        [...w.fog[PLAYER].known.values(), ...(w.teams ? [...w.buildings.values()].filter((b) => b.faction !== PLAYER && allied(w, b.faction, PLAYER)) : [])]
       : [...w.buildings.values()].filter((b) => b.faction !== PLAYER);
     for (const kb of enemyBuildings) {
       const size = BUILDINGS[kb.kind].size;
@@ -2078,8 +2090,9 @@ function cargoHtml(c: Unit): string {
 export const HELP_HTML = `
   <h3>Goal</h3><p>Destroy the enemy HQ and every Goliath it has. Protect yours: while a Goliath stands you aren't beaten, even with your HQ gone.</p>
   <h3>Openers</h3><p>Every skirmish starts with a pick: <b>Blitz</b> (Fab Plant + 3 Stingers), <b>Industry</b> (Fab Plant, a third harvester, +200 scrap) or <b>Air Wing</b> (Airpad + 3 Wasps). The enemy picks one too.</p>
-  <h3>Scoreboard</h3><p>Under the minimap, every side's score, best first: its troops, buildings, research and kills. A side knocked out is crossed out at the bottom. Tap it to show the places alone.</p>
-  <h3>Opponents</h3><p>Tap <b>🤖 Opponents</b> on the menu to choose each AI's difficulty and style (Rush, Boom, Ironclad and so on). On a four-player map you can leave Green's or Purple's corner empty to play one or two AIs instead of three; Red always plays, opposite you when alone. A match counts at its easiest opponent's difficulty, and one with a corner empty earns no map stars or medals.</p>
+  <h3>Scoreboard</h3><p>Under the minimap, every side's score, best first: its troops, buildings, research and kills. A side knocked out is crossed out at the bottom. With teams, each team's total stands over its sides, and 🤝 marks your allies. Tap it to show the places alone.</p>
+  <h3>Opponents</h3><p>Tap <b>🤖 Opponents</b> on the menu to choose each AI's difficulty and style (Rush, Boom, Ironclad and so on). On a four-player map you can leave Green's or Purple's corner empty to play one or two AIs instead of three; Red always plays, opposite you when alone. A match counts at its easiest enemy's difficulty, and one with teams or a corner empty earns no map stars or medals.</p>
+  <h3>Teams</h3><p>On a four-player map, put yourself and any AI on the same team under <b>🤖 Opponents</b>: you and Green against Red and Purple, you against all three together, or any split that leaves you an enemy. Allies share their sight, can't hurt each other (splash and calldowns included), hold Uplinks for each other and win together, even if you are knocked out first. An AI ally comes when your base is raided by more than your guard can hold, and joins the enemy your army is attacking. Scrap, buildings and orders stay each side's own.</p>
   <h3>Commander powers</h3><p>The ⚡ meter on the right fills slowly, and faster when you lose units. Spend it on <b>Barrage</b> (3 shells), <b>EMP</b> (freezes enemies for 4 s) or <b>Drop Pod</b> (3 units land where you can see): tap the button, then the map. At 6:00 the <b>Sky Hammer</b> comes online for both sides, an orbital strike every ${POWERS.hammer.cooldown / 60} minutes. Every strike shows a warning circle first: red ones are the enemy's, so move out!</p>
   <h3>Objectives</h3><p>📡 <b>Uplinks</b> sit in the contested middle of every map: park units in the ring to fill its bar (aircraft count half, harvesters not at all; with both sides inside it freezes). Holding one pays ${OBJECTIVES.uplink.income} scrap/s, lights up the fog around it and charges your ⚡ meter. 📦 <b>Supply drops</b> land in pairs from 1:30, every 75 s, announced 10 s ahead to both sides: the first unit to reach a crate takes it (scrap, Veterans, Field Repair, ⚡ charge, or a rare free Lancer). Unclaimed crates burn out after 45 s.</p>
   <h3>Archipelago</h3><p>Every 📡 Uplink sits on an island only a <b>Condor</b> can reach, and only robot infantry count there: aircraft, the Condor itself and vehicles neither take nor contest them. An island Uplink pays only while your troops stand on it (a hollow pip means it's held but empty). Tap your Condor, then tap an island to drop the squads aboard. You start with a Condor and a squad aboard; lose your last Condor and a free one flies in ${LIFELINE.delay} s later from the map edge by your HQ, or your Goliath if the HQ is gone (with a free squad if you're short of infantry). The open sea stops everything but aircraft — hover tanks included — so the two bridges are the only way across by land.</p>

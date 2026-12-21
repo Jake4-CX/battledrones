@@ -770,6 +770,8 @@ export interface MoodHooks {
   factionOf(id: number): Faction | null;
   /** Would a strike of radius `r` at (x, y) catch any of our units or buildings? (Default: no.) */
   threatened?(x: number, y: number, r: number): boolean;
+  /** Is this side ours or an ally's (TEAMS.md)? Absent: only ours is. */
+  friendly?(f: Faction): boolean;
   /**
    * Is this unit of ours part of the base (awareness.ts baseGoliath: an
    * anchored Goliath, or any Goliath once the HQ is gone)? Hits on it raise
@@ -836,7 +838,7 @@ export class BattleMood {
           break;
         case "calldown":
           // the reticle is up over our things: hold your breath (a Sky Hammer's charge is 3 s)
-          if (!h.spectator && e.faction !== h.player && h.threatened?.(e.x, e.y, e.radius))
+          if (!h.spectator && !(h.friendly?.(e.faction) ?? e.faction === h.player) && h.threatened?.(e.x, e.y, e.radius))
             this.strike(t, MUSIC.telegraphBoost, Math.max(0.5, e.landTick / TICK_RATE - t), true);
           break;
         case "calldownImpact": {

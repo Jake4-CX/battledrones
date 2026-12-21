@@ -8,7 +8,7 @@ in `src/sim/maps.ts` (`MatchOptions.sides`).
 
 A four-player map always put you against three AIs, and every AI took the
 menu's difficulty and a random style. Now you choose how many, how hard each
-is and how each plays. Teams come next and will add a column here.
+is and how each plays. Teams add a column on four-player maps (TEAMS.md).
 
 ## What you see
 

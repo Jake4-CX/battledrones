@@ -12,7 +12,7 @@ import { createMapWorld } from "./maps";
 import type { SurvivalOptions } from "./modes/survival";
 import { applyOpener, type OpenerId } from "./openers";
 import type { MutatorId } from "./rules";
-import type { Faction, World } from "./types";
+import type { Faction, Teams, World } from "./types";
 import { sidesOf } from "./sides";
 
 export interface MatchSetup {
@@ -28,6 +28,8 @@ export interface MatchSetup {
   op?: string;
   /** A four-player map with corners left empty: the sides that play (MatchOptions.sides). */
   sides?: readonly Faction[];
+  /** Who is on which team (MatchOptions.teams). */
+  teams?: Teams;
 }
 
 export function setupWorld(r: MatchSetup): World {
@@ -37,7 +39,8 @@ export function setupWorld(r: MatchSetup): World {
     ...(r.mutators.length ? { mutators: r.mutators } : {}),
     ...(r.survival ? { survival: r.survival } : {}),
     ...(r.op ? { op: r.op } : {}),
-    ...(r.sides ? { sides: r.sides } : {})
+    ...(r.sides ? { sides: r.sides } : {}),
+    ...(r.teams ? { teams: r.teams } : {})
   });
   for (const f of sidesOf(w)) {
     const o = r.openers[f];

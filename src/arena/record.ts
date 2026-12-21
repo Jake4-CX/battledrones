@@ -11,7 +11,7 @@ import { type OpenerId } from "../sim/openers";
 import type { MutatorId } from "../sim/rules";
 import { FACTIONS } from "../sim/sides";
 import { step } from "../sim/sim";
-import type { Command, Faction, World } from "../sim/types";
+import type { Command, Faction, Teams, World } from "../sim/types";
 
 // setup and hashing live in the sim, shared with sound duels (SOUND-DUEL.md)
 export { setupWorld } from "../sim/setup";
@@ -92,6 +92,8 @@ export interface BattleRecord {
   survival?: SurvivalOptions;
   /** An op played in the game: its id (ops.ts). */
   op?: string;
+  /** Who was on which team (TEAMS.md); absent: every side for itself. */
+  teams?: Teams;
   /** Who played each side: blue and red always; green and purple too on a four-player map (sim/sides.ts). */
   seats: Record<"blue" | "red", SeatInfo> & Partial<Record<Faction, SeatInfo>>;
   /** Coordinates in `log` are each side's own frame; `turns` and `radio` ticks are true. */

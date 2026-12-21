@@ -8,7 +8,7 @@ import { isRandomMapId } from "../sim/mapgen";
 import type { Faction, World } from "../sim/types";
 import { chronicleOf, type Chronicle } from "./chronicle";
 import { today as todayIndex } from "./daily";
-import { perSide, rivalsOf } from "../sim/sides";
+import { enemiesOf, perSide, wonBy } from "../sim/sides";
 
 /**
  * The Commander career: XP and ten ranks, medal counts, map stars per
@@ -116,6 +116,8 @@ export interface MatchResult {
   mutators: MutatorId[];
   /** A four-player map with a corner left empty (OPPONENTS.md): no map stars, no medals. */
   partial?: boolean;
+  /** It had teams (TEAMS.md), which is why. */
+  teams?: boolean;
   /** Day index when this was the Daily Op, else null. */
   daily: number | null;
   /** Last Stand: waves survived. */
@@ -391,10 +393,10 @@ export function recapOf(w: World, chronicle: Chronicle, pov: Faction): MatchReca
   const mvp = chronicle.mvp();
   return {
     pov,
-    won: w.winner === pov,
+    won: wonBy(w, pov),
     secs: w.tick / TICK_RATE,
     stats: perSide((f) => w.factions[f].stats),
-    rivals: rivalsOf(w, pov),
+    rivals: enemiesOf(w, pov),
     samples: chronicle.samples,
     deaths: chronicle.deaths,
     bestUnitKills: mvp[pov]?.kills ?? 0,
@@ -415,8 +417,10 @@ export interface MatchMeta {
   difficulty: string;
   /** Daily Op day index and number, when this match was the Daily Op. */
   daily: { day: number; number: number } | null;
-  /** A four-player map with a corner left empty: no map stars, no medals. */
+  /** A four-player map with a corner left empty, or with teams: no map stars, no medals. */
   partial?: boolean;
+  /** …because it had teams (TEAMS.md). */
+  teams?: boolean;
 }
 
 const settled = new WeakMap<World, Settlement>();
@@ -437,12 +441,13 @@ export function settleMatch(w: World, meta: MatchMeta): Settlement {
     kind: op ? "op" : w.survival ? "survival" : "skirmish",
     mapId: w.mapId,
     difficulty: meta.difficulty,
-    won: op ? w.winner === meta.pov : !w.survival && w.winner === meta.pov,
+    won: op ? w.winner === meta.pov : !w.survival && wonBy(w, meta.pov),
     ...(!op && !w.survival && w.winner === "draw" ? { drawn: true } : {}),
     secs: Math.round(recap.secs),
     buildingsLost: w.factions[meta.pov].stats.buildingsLost,
     medals: op || meta.partial ? [] : computeMedals(recap),
     ...(meta.partial ? { partial: true } : {}),
+    ...(meta.teams ? { teams: true } : {}),
     mutators: isMutated(w) ? [...rulesOf(w).mutators] : [],
     daily: meta.daily ? meta.daily.day : null,
     ...(w.survival && !op ? { waves: recap.waves ?? 0 } : {}),

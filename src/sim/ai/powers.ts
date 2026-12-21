@@ -7,7 +7,7 @@ import { dist, domainOf, hqOf, moveClassOf, passable, regionAt } from "../world"
 import type { AiMode, AiState, Difficulty } from "./commander";
 import { seenEnemies } from "./intel";
 import { cos, hypot, sin } from "../fmath";
-import { QUARTER, turnVec } from "../sides";
+import { QUARTER, allied, turnVec } from "../sides";
 
 /**
  * The commander's use of calldowns (powers.ts), and its reflex for getting
@@ -64,7 +64,7 @@ export function dodgeCalldowns(w: World, faction: Faction, s: AiState): Command[
   const cmds: Command[] = [];
   const hq = hqOf(w, faction);
   for (const c of active) {
-    if (c.faction === faction || m.seen.has(c.id) || w.tick - c.startTick < delay) continue;
+    if (allied(w, c.faction, faction) || m.seen.has(c.id) || w.tick - c.startTick < delay) continue;
     m.seen.add(c.id);
     const left = endTick(c) - w.tick;
     if (left < 3) continue; // too late to get anywhere

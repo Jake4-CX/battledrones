@@ -3,7 +3,7 @@ import type { BuildingKind, Faction, FxEvent, PerSide, PowerKind, UnitKind, Worl
 import { buildingCenter, hqOf } from "../sim/world";
 import { CalldownCredit, powerName } from "./calldown-credit";
 import { SIDE_NAME } from "./side-style";
-import { FACTIONS, isMulti, otherSide, perSide, sidesOf } from "../sim/sides";
+import { FACTIONS, isMulti, otherSide, perSide, sidesOf, allied } from "../sim/sides";
 
 /**
  * The match chronicle: a render-side recorder (full information — it is
@@ -171,10 +171,10 @@ export class Chronicle {
     if (this.finished) return;
     const by = this.credit.see(ev);
     if (ev.type === "calldown") {
-      // (what there was to dodge: every other side's units under it)
+      // (what there was to dodge: every enemy unit under it)
       let exposed = 0;
       for (const u of this.w.units.values())
-        if (u.faction !== ev.faction && Math.hypot(u.x - ev.x, u.y - ev.y) <= ev.radius) exposed++;
+        if (!allied(this.w, u.faction, ev.faction) && Math.hypot(u.x - ev.x, u.y - ev.y) <= ev.radius) exposed++;
       this.strikes.push({
         id: ev.id, t: this.t, faction: ev.faction, power: ev.power, x: ev.x, y: ev.y, exposed, hits: 0, units: 0, buildings: 0, value: 0
       });

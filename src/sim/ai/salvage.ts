@@ -1,3 +1,4 @@
+import { allied } from "../sides";
 import { BUILDINGS, SALVAGE, UNITS } from "../balance";
 import { isVisible, knownBuildings } from "../fog";
 import { unitSeenBy } from "../infantry";
@@ -56,7 +57,7 @@ export function planSalvage(w: World, faction: Faction, ctx: SalvageContext): Co
   const enemies: Unit[] = [];
   for (const u of w.units.values())
     if (
-      u.faction !== faction &&
+      !allied(w, u.faction, faction) &&
       UNITS[u.kind].dps > 0 &&
       UNITS[u.kind].targets !== "air" &&
       unitSeenBy(w, faction, u)

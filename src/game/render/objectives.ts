@@ -11,7 +11,7 @@ import { Ease } from "../three/tween";
 import type { View } from "../three/view";
 import type { Fx } from "./fx";
 import { SIDE_CSS, SIDE_NAME } from "../side-style";
-import { isMulti } from "../../sim/sides";
+import { isMulti, allied } from "../../sim/sides";
 
 /** An Uplink's pip on the minimap, in its holder's colour. */
 const MINIMAP_OWNER: Record<Faction, string> = { blue: "#4fa3ff", red: "#ff5a4a", green: "#4fd86a", purple: "#b070ff" };
@@ -272,6 +272,9 @@ export class ObjectiveRenderer {
         sub: v?.l.infantryOnly ? "Fly troops back in by Condor to retake it" : "Get units back on it before they take it",
         tone: "bad", priority: 1, x: ev.x, y: ev.y
       });
+    } else if (ev.owner && allied(this.world, ev.owner, me)) {
+      this.sound("capture", x, y, 0.6, 0.2);
+      this.opts.notify(`📡 ${SIDE_NAME[ev.owner]}, our ally, took an Uplink`, "good");
     } else if (ev.owner) {
       this.sound("uplinkLost", x, y, 0.6, 0.2);
       this.opts.ping(ev.x, ev.y);
@@ -404,10 +407,11 @@ export class ObjectiveRenderer {
       });
     }
     const mine = this.friendly(ev.faction) && !this.opts.spectator;
-    this.fx.pulse(x, y, mine || this.opts.spectator ? GOLD : 0xff8a7a, 1.8);
+    const ally = !mine && allied(this.world, ev.faction, this.opts.player);
+    this.fx.pulse(x, y, mine || ally || this.opts.spectator ? GOLD : 0xff8a7a, 1.8);
     this.sound("crate", x, y, mine ? 1 : 0.6, mine ? 0.35 : 0);
     const label = rewardLabel(ev.reward, ev.amount, ev.scrap);
-    const color = this.opts.spectator ? TEAM_CSS[ev.faction] : mine ? "#ffd66e" : "#ff9a8a";
+    const color = this.opts.spectator || ally ? TEAM_CSS[ev.faction] : mine ? "#ffd66e" : "#ff9a8a";
     if (this.opts.visibleAt(ev.x, ev.y)) this.floatLabel(x, y, label, color, mine || this.opts.spectator ? 20 : 15);
     for (const id of ev.unitIds) {
       const u = this.world.units.get(id);

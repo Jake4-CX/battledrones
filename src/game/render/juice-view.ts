@@ -1,3 +1,4 @@
+import { allied } from "../../sim/sides";
 import * as THREE from "three";
 import { BUILDINGS, UNITS } from "../../sim/balance";
 import type { Faction, FxEvent, World } from "../../sim/types";
@@ -86,7 +87,8 @@ export class CombatJuice {
     const always = ev.buildingKind ? !!BUILDINGS[ev.buildingKind].alwaysVisible : !!ev.unitKind && !!UNITS[ev.unitKind].alwaysVisible;
     const seen = ours || always || (ev.buildingKind ? this.footprintSeen(ev.x, ev.y, BUILDINGS[ev.buildingKind].size) : h.sees(ev.x, ev.y));
     const visible = seen && this.v.rig.onScreen(ev.x, ev.y);
-    const cue = deathCue(ev, h.player, h.spectator, seen);
+    // (an ally's loss is no kill of ours: TEAMS.md)
+    const cue = deathCue(ev, h.player, h.spectator, seen && (ours || !allied(h.world, ev.faction, h.player)));
     if (cue.sound === "kill") sfx.play("kill", h.earshot(ev.x, ev.y));
     else if (cue.sound === "lost") {
       if (visible) sfx.play("lost", Math.max(0.6, h.earshot(ev.x, ev.y)));

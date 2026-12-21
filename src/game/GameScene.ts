@@ -1,3 +1,4 @@
+import { isOut } from "../sim/combat";
 import * as THREE from "three";
 import { DIFFICULTY, createAiState, tickAi, type AiState, type Difficulty } from "../sim/ai/commander";
 import { BUILDINGS, GOLIATH, TICK_RATE, UNITS } from "../sim/balance";
@@ -10,7 +11,7 @@ import { step } from "../sim/sim";
 import type { Building, Command, Faction, FxEvent, PerSide, Unit, World } from "../sim/types";
 import { buildingCenter, domainOf, hqOf, siteStatus } from "../sim/world";
 import { sfx } from "./audio";
-import { Controller, ENEMY, PLAYER, nearerHit, type TapHit } from "./controller";
+import { Controller, ENEMY, PLAYER, isAlly, nearerHit, type TapHit } from "./controller";
 import { applyOpenersCanonical, composeTick } from "./local-side";
 import { restoreWorld } from "./restore";
 import { GestureRecognizer, isHoldRelease, strandedPointers, type GesturePointer } from "./gestures";
@@ -54,8 +55,8 @@ import { Particles } from "./three/particles";
 import { GroundGfx } from "./three/ground-gfx";
 import { Tweens } from "./three/tween";
 import { AIR_H, type P3, type View } from "./three/view";
-import { isMulti, sidesOf } from "../sim/sides";
-import { SIDE_NAME } from "./side-style";
+import { isMulti, sidesOf, allied, teamOf, wonBy } from "../sim/sides";
+import { SIDE_NAME, teamName } from "./side-style";
 import { carryOf, researchShare } from "../sim/upgrades";
 
 /** "Rush", "Rush and Boom", "Rush, Boom and Skyforce". */
@@ -352,7 +353,7 @@ export class GameScene {
       this.fx,
       (x, y) => this.tileVisible(x, y),
       (b) => this.buildingShown(b),
-      (f) => f === this.fogSide || !this.ctrl.showFog,
+      (f) => allied(this.world, f as Faction, this.fogSide) || !this.ctrl.showFog,
       // (a Sniper Team hidden in the woods isn't drawn, though its tile is in sight)
       (u) => this.unitVisible(u)
     );
@@ -368,6 +369,7 @@ export class GameScene {
       factionOf: (id) => (this.world.units.get(id) ?? this.world.buildings.get(id))?.faction ?? null,
       // (the siren's rule: a strike that would catch our units or buildings)
       threatened: (x, y, r) => calldownThreatens(this.world, PLAYER, x, y, r),
+      friendly: (f) => allied(this.world, f, PLAYER),
       // (an anchored Goliath, or the last of the base once the HQ is gone, is the base)
       baseUnit: (id) => {
         const u = this.world.units.get(id);
@@ -455,8 +457,11 @@ export class GameScene {
         if (f) this.ctrl.enqueue({ type: "harvest", faction: PLAYER, unitIds: [u.id], x: f.x + 0.5, y: f.y + 0.5 });
       }
     /** The rival AIs' difficulty: one word for them all when they agree, "mixed" when not (OPPONENTS.md). */
+    /** The AIs we fight (watching: all of them), and our allies' names (TEAMS.md). */
+    const foes = [...this.ais].filter(([f]) => gameMode.spectator || !allied(this.world, f, PLAYER));
+    const allies = gameMode.spectator ? "" : teamName(teamOf(this.world, PLAYER).filter((f) => f !== PLAYER));
     const rivalsDifficulty = (): string => {
-      const ds = new Set([...this.ais].filter(([f]) => f !== PLAYER).map(([, a]) => a.difficulty));
+      const ds = new Set(foes.filter(([f]) => f !== PLAYER).map(([, a]) => a.difficulty));
       return ds.size === 1 ? [...ds][0]! : ds.size === 0 ? gameMode.difficulty : "mixed";
     };
     this.hud = createHud({
@@ -498,9 +503,10 @@ export class GameScene {
         : null,
       // (a free-for-all's rivals: their personalities, "Rush, Boom and Skyforce")
       enemy: {
-        strategy: multi ? listNames([...this.ais.values()].map((a) => a.strategy.label)) : this.ai?.strategy.label ?? "Last Stand",
+        strategy: multi ? listNames(foes.map(([, a]) => a.strategy.label)) : this.ai?.strategy.label ?? "Last Stand",
         // (each AI's own: one word for them all when they agree, "mixed" when not)
-        difficulty: rivalsDifficulty()
+        difficulty: rivalsDifficulty(),
+        ...(allies ? { allies } : {})
       },
       cardNote: (k) => this.command?.cardNote(k) ?? null,
       advice: () => this.command?.advice ?? { idle: new Set(), counter: new Set() },
@@ -568,9 +574,9 @@ export class GameScene {
     if (this.holdStart) {
       const d = rivalsDifficulty();
       const rivalsLabel = () => (d in DIFFICULTY ? DIFFICULTY[d as Difficulty].label : "mixed difficulty");
-      const rivals = multi ? `${this.ais.size} AIs` : this.ai ? `${this.ai.strategy.label} AI` : "the waves";
+      const rivals = multi ? (foes.length === 1 ? "1 AI" : `${foes.length} AIs`) : this.ai ? `${this.ai.strategy.label} AI` : "the waves";
       const picker = showOpenerPicker({
-        context: `${uncharted ? "Uncharted" : mapById(gameMode.mapId).name} · vs ${rivals} (${rivalsLabel()})`,
+        context: `${uncharted ? "Uncharted" : mapById(gameMode.mapId).name} · ${allies ? `with ${allies} ` : ""}vs ${rivals} (${rivalsLabel()})`,
         onPick: (id) => this.startWithOpener(id),
         blocked: (id) => openerBlocked(this.world, PLAYER, id),
         // islands are taken by troops and defended from the air: the Airpad matters most there
@@ -933,7 +939,7 @@ export class GameScene {
 
     if (this.world.winner && !this.ended) {
       this.ended = true;
-      const won = this.world.winner === PLAYER;
+      const won = wonBy(this.world, PLAYER);
       // Last Stand always ends in defeat; a new record still gets the fanfare
       const run = this.survival && !gameMode.spectator && !this.world.ops ? finishRun(this.world, this.world.mapId, this.survival.difficulty) : null;
       this.chronicle.finish();
@@ -1058,7 +1064,8 @@ export class GameScene {
             ? { key: "base-overrun", text: "Base overrun", sub: "The HQ has fallen", tone: "bad", priority: 0, x: at.x, y: at.y }
             : finaleBanner({
                 cause: at.cause, winner, player: PLAYER, spectator: spec, x: at.x, y: at.y,
-                ...(isMulti(this.world) ? { lastOut: this.world.out?.at(-1)?.faction ?? null } : {})
+                ...(isMulti(this.world) ? { lastOut: this.world.out?.at(-1)?.faction ?? null } : {}),
+                ...(this.world.teams && winner !== "draw" ? { team: teamOf(this.world, winner) } : {})
               })
         );
       },
@@ -1118,7 +1125,11 @@ export class GameScene {
     this.ctrl.locked = true;
     this.setFog(null);
     this.hud.watchOnly();
-    this.hud.notify(this.feed?.outNote ?? "You're out. The fog lifts: watch the rest, or leave from the menu", "bad");
+    const team = teamOf(this.world, PLAYER).some((f) => !isOut(this.world, f));
+    this.hud.notify(
+      this.feed?.outNote ?? (team ? "You're out, but your team fights on. The fog lifts: stay to the end and its win is yours too" : "You're out. The fog lifts: watch the rest, or leave from the menu"),
+      "bad"
+    );
   }
 
   private snapshotPrev(): void {
@@ -1179,7 +1190,7 @@ export class GameScene {
    */
   private noteDecider(ev: FxEvent): void {
     const w0 = this.world;
-    if (ev.type === "death" && w0.winner && w0.winner !== "draw" && ev.faction !== w0.winner) {
+    if (ev.type === "death" && w0.winner && w0.winner !== "draw" && !allied(w0, ev.faction, w0.winner)) {
       if (ev.buildingKind === "hq") this.finaleAt = { x: ev.x, y: ev.y, size: BUILDINGS.hq.size, cause: "hq" };
       else if (ev.unitKind === "goliath" && this.finaleAt?.cause !== "hq") this.finaleAt = { x: ev.x, y: ev.y, size: 2, cause: "goliath" };
     }
@@ -1307,13 +1318,13 @@ export class GameScene {
    * is in sight and it isn't a Sniper Team hidden in the woods (unitSeenBy).
    */
   private unitVisible(u: Unit): boolean {
-    if (u.faction === this.fogSide || !this.ctrl.showFog) return true;
+    if (allied(this.world, u.faction, this.fogSide) || !this.ctrl.showFog) return true;
     return unitSeenBy(this.world, this.fogSide, u);
   }
 
   private buildingShown(b: Building): boolean {
     if (!this.ctrl.showFog) return true;
-    if (b.faction === this.fogSide || this.world.fog[this.fogSide].known.has(b.id)) return true;
+    if (allied(this.world, b.faction, this.fogSide) || this.world.fog[this.fogSide].known.has(b.id)) return true;
     const c = buildingCenter(b);
     return this.tileVisible(c.x, c.y);
   }
@@ -1333,7 +1344,7 @@ export class GameScene {
     // (the death event right after the explosion says whose it was; a Gantry is always in sight)
     for (const e of this.world.fx)
       if (e.type === "death" && e.buildingKind !== null && e.x === x && e.y === y) {
-        if (e.faction === this.fogSide || BUILDINGS[e.buildingKind].alwaysVisible) return true;
+        if (allied(this.world, e.faction, this.fogSide) || BUILDINGS[e.buildingKind].alwaysVisible) return true;
         break;
       }
     const x0 = x - size / 2;
@@ -1469,11 +1480,11 @@ export class GameScene {
         const gw = Math.min(120, Math.max(60, (UNITS[u.kind].radius * 2.4) / rig.worldPerPx(p.x, p.y)));
         // (amber while that weapon is down: offline, or rebooting after the Menders brought it back)
         GOLIATH_MARK_WEAPONS.forEach((k, i) => (goliathDown[i] = !u.goliath!.weapons[k].online));
-        this.juice.healthBar(ctx, u.id, s.x - gw / 2, s.y - 11, gw, u.hp / max, u.faction === PLAYER, 5, GOLIATH_MARKS, goliathDown);
+        this.juice.healthBar(ctx, u.id, s.x - gw / 2, s.y - 11, gw, u.hp / max, allied(w, u.faction, PLAYER), 5, GOLIATH_MARKS, goliathDown);
         continue;
       }
       const bw = Math.min(64, Math.max(30, (UNITS[u.kind].radius * 2.2) / rig.worldPerPx(p.x, p.y)));
-      this.juice.healthBar(ctx, u.id, s.x - bw / 2, s.y - 10, bw, u.hp / max, u.faction === PLAYER);
+      this.juice.healthBar(ctx, u.id, s.x - bw / 2, s.y - 10, bw, u.hp / max, allied(w, u.faction, PLAYER));
       // the load rides 2 px under the health bar, in the same frame style
       if (harvesterLoad) this.juice.meter(ctx, s.x - bw / 2, s.y - 4, bw, 3, u.cargo / carryOf(this.world, u.faction), "#ffd66e");
     }
@@ -1498,7 +1509,7 @@ export class GameScene {
       const ratio = this.entities.shownHp(b.id);
       if (ratio !== null && (ratio < 1 || this.ctrl.selectedBuildings.has(b.id))) {
         const s = rig.project(p.x, p.y, p.top + 0.1);
-        if (!s.behind) this.juice.healthBar(ctx, b.id, s.x - bw / 2, s.y - 11, bw, ratio, b.faction === PLAYER, 5);
+        if (!s.behind) this.juice.healthBar(ctx, b.id, s.x - bw / 2, s.y - 11, bw, ratio, allied(w, b.faction, PLAYER), 5);
       }
       // build progress under our construction sites (an empty, faded bar while one waits for a crew)
       const site = b.faction === PLAYER ? siteStatus(w, b) : null;
@@ -1605,6 +1616,7 @@ export class GameScene {
     let unit: { hit: TapHit; d: number; body: number } | null = null;
     for (const u of w.units.values()) {
       // (a concealed Sniper Team can't be tapped, even before the renderer hides it)
+      if (!gameMode.spectator && isAlly(w, u.faction)) continue; // (nothing of an ally's is a target: TEAMS.md)
       if (u.faction !== PLAYER && (!this.canSee(u.id) || !this.unitVisible(u))) continue;
       const p = this.entities.pos(u.id);
       if (!p) continue;
@@ -1618,6 +1630,7 @@ export class GameScene {
     let bestD = Infinity;
     for (const b of w.buildings.values()) {
       if (b.faction !== PLAYER && !this.canSee(b.id)) continue;
+      if (!gameMode.spectator && isAlly(w, b.faction)) continue;
       const p = this.entities.pos(b.id);
       if (!p) continue;
       const size = BUILDINGS[b.kind].size;

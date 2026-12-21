@@ -8,7 +8,7 @@ import { applySpawnRank, bannedBy, rulesOf } from "./rules";
 import type { Calldown, Command, Faction, PowerKind, PowerState, UnitKind, World } from "./types";
 import { distToBuilding, hasBuilding, hqOf, inBounds, moveClassOf, onHomeLand, passable, regionAt, spawnUnit } from "./world";
 import { atan2, cos, hypot, sin } from "./fmath";
-import { QUARTER, isMulti, otherSide, perSide, rivalsOf, sidesOf, turnVec } from "./sides";
+import { QUARTER, allied, enemiesOf, isMulti, otherSide, perSide, sidesOf, turnVec } from "./sides";
 
 /**
  * Commander calldowns. Each side has a Command meter (0–100) that fills
@@ -232,8 +232,8 @@ function landEmp(w: World, c: Calldown): void {
   const r = POWERS.emp.radius;
   const until = w.tick + ticks(POWERS.emp.stun);
   let hits = 0;
-  // every side but the caster's (a duel's one enemy), each side's stun its own event
-  for (const victim of rivalsOf(w, c.faction)) {
+  // every enemy of the caster's (a duel's one), each side's stun its own event
+  for (const victim of enemiesOf(w, c.faction)) {
     const ids: number[] = [];
     for (const u of w.units.values())
       if (u.faction === victim && hypot(u.x - c.x, u.y - c.y) <= r) ids.push(u.id);
@@ -326,14 +326,14 @@ function podSpot(w: World, kind: UnitKind, x: number, y: number, i: number, n: n
 function landHammer(w: World, c: Calldown): void {
   const h = POWERS.hammer;
   const hits: { id: number; damage: number }[] = [];
-  // (every side but the caster's: a duel's one enemy)
+  // (every enemy of the caster's: a duel's one)
   for (const u of w.units.values()) {
-    if (u.faction === c.faction) continue;
+    if (allied(w, u.faction, c.faction)) continue;
     const d = hypot(u.x - c.x, u.y - c.y);
     if (d <= h.radius) hits.push({ id: u.id, damage: h.unitDamage * (1 - 0.5 * (d / h.radius)) });
   }
   for (const b of w.buildings.values())
-    if (b.faction !== c.faction && distToBuilding(b, c.x, c.y) <= h.radius) hits.push({ id: b.id, damage: h.buildingDamage });
+    if (!allied(w, b.faction, c.faction) && distToBuilding(b, c.x, c.y) <= h.radius) hits.push({ id: b.id, damage: h.buildingDamage });
   strikeDamage(w, hits, attackerOf(w, c.faction));
   impact(w, c, c.x, c.y, hits.length);
 }

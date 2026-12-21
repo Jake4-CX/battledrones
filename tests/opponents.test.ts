@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { starsFor, type MatchResult } from "../src/game/career";
 import {
-  DEFAULT_OPPONENTS, careerDifficulty, isFullMatch, opponentsLine, parseOpponents, seatDifficulty, seatedSides, type Opponents
+  DEFAULT_OPPONENTS, careerDifficulty, isFullMatch, opponentsLine, parseOpponents, seatDifficulty, seatedSides, teamsLine, teamsOf, type Opponents
 } from "../src/game/opponents";
 import { replay } from "../src/arena/record";
 import { createMapWorld, mapById } from "../src/sim/maps";
@@ -13,8 +13,8 @@ import { hqOf } from "../src/sim/world";
 // Choosing your opponents (OPPONENTS.md).
 const ring = mapById("ring-of-fire");
 const two = mapById("riverlands");
-const opp = (o: Partial<Record<"red" | "green" | "purple", Partial<Opponents["red"]>>>): Opponents =>
-  ({ red: { ...DEFAULT_OPPONENTS.red, ...o.red }, green: { ...DEFAULT_OPPONENTS.green, ...o.green }, purple: { ...DEFAULT_OPPONENTS.purple, ...o.purple } });
+const opp = (o: Partial<Record<"red" | "green" | "purple", Partial<Opponents["red"]>>> & { you?: Opponents["you"] }): Opponents =>
+  ({ red: { ...DEFAULT_OPPONENTS.red, ...o.red }, green: { ...DEFAULT_OPPONENTS.green, ...o.green }, purple: { ...DEFAULT_OPPONENTS.purple, ...o.purple }, you: o.you ?? null });
 
 describe("a four-player map with corners left empty", () => {
   it("seats only the sides asked for: no HQ, harvester or squad in an empty corner", () => {
@@ -98,6 +98,42 @@ describe("the menu's choice", () => {
   });
 });
 
+describe("teams (TEAMS.md)", () => {
+  const pair = opp({ you: "a", green: { team: "a", difficulty: "easy" }, red: { team: "b", difficulty: "hard" }, purple: { team: "b" } });
+
+  it("come from the picks of the sides that play; a duel, or nobody to fight, has none", () => {
+    expect(teamsOf(ring, DEFAULT_OPPONENTS)).toBeUndefined();
+    expect(teamsOf(ring, pair)).toEqual({ blue: "a", green: "a", red: "b", purple: "b" });
+    expect(teamsOf(two, pair)).toBeUndefined();
+    expect(teamsOf(ring, opp({ you: "a", green: { team: "a", on: false } }))).toBeUndefined();
+    expect(teamsOf(ring, opp({ you: "a", red: { team: "a" }, green: { team: "a" }, purple: { team: "a" } }))).toBeUndefined();
+  });
+
+  it("the menu's line marks your allies, and says who is with whom", () => {
+    expect(opponentsLine(ring, pair, "normal")).toBe("🤖 Hard · 🤝 Easy · 🤖 Normal");
+    expect(teamsLine(ring, pair)).toBe("You + Green vs Red + Purple");
+    expect(teamsLine(ring, opp({ you: "b", red: { team: "b" } }))).toBe("You + Red vs Green vs Purple");
+    expect(teamsLine(ring, opp({ red: { team: "b" }, green: { team: "b" }, purple: { team: "b" } }))).toBe("You vs Red + Green + Purple");
+    expect(teamsLine(ring, DEFAULT_OPPONENTS)).toBe("Every side for itself");
+    expect(teamsLine(ring, opp({ you: "a", red: { team: "a" }, green: { team: "a" }, purple: { team: "a" } }))).toBe("Everyone is on one team, so it's every side for itself");
+  });
+
+  it("a match counts at its easiest enemy, not its easiest ally, and earns no stars", () => {
+    expect(careerDifficulty(ring, pair, "normal")).toBe("normal");
+    expect(careerDifficulty(ring, { ...pair, purple: { ...pair.purple, difficulty: "hard" } }, "normal")).toBe("hard");
+    expect(isFullMatch(ring, pair)).toBe(false);
+    expect(isFullMatch(ring, opp({ you: "a" }))).toBe(true);
+    // (a team picked on a four-player map, then a two-player one: a duel as ever)
+    expect(careerDifficulty(two, pair, "normal")).toBe("hard");
+    expect(isFullMatch(two, pair)).toBe(true);
+  });
+
+  it("are saved, and read back whatever an older build or a bad save says", () => {
+    expect(parseOpponents(JSON.parse(JSON.stringify(pair)))).toEqual(pair);
+    expect(parseOpponents({ you: "c", red: { team: 3 }, green: { on: false } })).toEqual(opp({ green: { on: false } }));
+  });
+});
+
 describe("the career", () => {
   const won: MatchResult = { kind: "skirmish", mapId: "ring-of-fire", difficulty: "normal", won: true, secs: 600, buildingsLost: 0, medals: [], mutators: [], daily: null };
   it("gives no map stars for a match with a corner empty", () => {
@@ -141,7 +177,7 @@ describe("after the review", () => {
     expect(pair).toBeDefined();
     const [m, style] = pair!;
     Object.assign(gameMode, { mode: "skirmish", mapId: "riverlands", mutators: [m], daily: null, op: null });
-    const seat = { on: true, difficulty: "match" as const, style };
+    const seat = { on: true, difficulty: "match" as const, style, team: null };
     const got = seatStrategy(seat, "normal");
     expect(got).not.toBe(style);
     expect(strategyFits(STRATEGIES[got!], makeRules([m]))).toBe(true);

@@ -13,6 +13,7 @@
  * src/game/awareness-view.ts and src/ui/awareness.ts; this file is
  * unit-tested (tests/awareness.test.ts).
  */
+import { allied } from "../sim/sides";
 import { ceasefireLeft } from "../sim/ceasefire";
 import { BUILDINGS, TICK_RATE, UNITS } from "../sim/balance";
 import { isAnchored } from "../sim/goliath";
@@ -481,7 +482,7 @@ export class InboundWatch {
         const s = this.hitBy.get(ev.attackerId);
         if (s && t - s.last <= I.engagedS) s.last = t;
         else this.hitBy.set(ev.attackerId, { first: t, last: t });
-      } else if (ev.type === "calldownImpact" && ev.power === "droppod" && ev.faction !== this.h.player) {
+      } else if (ev.type === "calldownImpact" && ev.power === "droppod" && !allied(this.h.world, ev.faction, this.h.player)) {
         // an enemy Drop Pod's crew was announced by its own reticle, siren and radio line: not a new raid
         for (const id of ev.unitIds) this.seen.set(id, t);
       }
@@ -505,7 +506,7 @@ export class InboundWatch {
     if (guards.length === 0) return [];
     const near: { id: number; x: number; y: number; kind: UnitKind }[] = [];
     for (const u of w.units.values()) {
-      if (u.faction === player) continue;
+      if (allied(w, u.faction, player)) continue;
       const st = UNITS[u.kind];
       // only what can hurt what we guard: buildings and harvesters are ground targets
       // (a Condor counts: it may bring squads to land on top of us, and what it carries is hidden)
@@ -669,7 +670,7 @@ export class TempoGuard {
         // HQ hits are tracked at any speed, so speeding up mid-siege doesn't snap back
         if (t - this.lastHqHit > TEMPO.hqQuietS) hq ??= { cause: "hq", note: "HQ under attack", x: ev.x, y: ev.y };
         this.lastHqHit = t;
-      } else if (ev.type === "calldown" && ev.faction !== player && !calldown) {
+      } else if (ev.type === "calldown" && !allied(w, ev.faction, player) && !calldown) {
         if (calldownThreatens(w, player, ev.x, ev.y, ev.radius))
           calldown = { cause: "calldown", note: `enemy ${POWER_NAMES[ev.power]} inbound`, x: ev.x, y: ev.y };
       }
@@ -709,7 +710,7 @@ export function tallyView(
   for (const u of w.units.values()) {
     const st = UNITS[u.kind];
     if (st.targets === "none" || !inView(u.x, u.y)) continue;
-    const mine = u.faction === player;
+    const mine = allied(w, u.faction, player); // (allies fight on our side of it)
     if (!mine && !st.alwaysVisible && (!visible(u.x, u.y) || !seen(u))) continue;
     const side = mine ? own : enemy;
     side.n++;
@@ -720,7 +721,7 @@ export function tallyView(
     const st = BUILDINGS[b.kind];
     const s = st.size / 2;
     if (!inView(b.tx + s, b.ty + s)) continue;
-    const mine = b.faction === player;
+    const mine = allied(w, b.faction, player);
     if (!mine && !visible(b.tx + s, b.ty + s)) continue;
     (mine ? own : enemy).value += st.cost * Math.max(0, b.hp) / st.hp;
   }

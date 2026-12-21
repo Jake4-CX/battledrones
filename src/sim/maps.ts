@@ -1,7 +1,7 @@
 import { BUILDINGS } from "./balance";
 import { setupObjectives, type UplinkDef } from "./objectives";
 import { applyOpener, spawnStartUnits, type OpenerId } from "./openers";
-import { Terrain, type Biome, type Faction, type UnitKind, type World } from "./types";
+import { Terrain, type Biome, type Faction, type Teams, type UnitKind, type World } from "./types";
 import { createWorld, inBounds, regionLabels, setTerrain, spawnBuilding, spawnUnit, terrainAt } from "./world";
 import { setupSurvival, type SurvivalOptions } from "./modes/survival";
 import { applyMutators, applySpawnRank, bannedBy, makeRules, rulesOf, type MutatorId } from "./rules";
@@ -12,7 +12,7 @@ import { nomadStart } from "./goliath";
 import { armadaStart } from "./lift";
 import { cos, hypot, sin } from "./fmath";
 import { isRandomMapId, randomMapDef } from "./mapgen";
-import { sidesOf, FACTIONS, QUARTER, perSide, turnPoint, turnTile } from "./sides";
+import { cleanTeams, sidesOf, FACTIONS, QUARTER, perSide, turnPoint, turnTile } from "./sides";
 
 /**
  * Skirmish maps, in map-picker order (the classic Proving Grounds first, to
@@ -444,7 +444,7 @@ export const MAPS: MapDef[] = [
     name: "Compass Rose",
     biome: "arctic",
     size: 72,
-    blurb: "Four players, one in each corner. Frozen streams split the quadrants: every side for itself.",
+    blurb: "Four players, one in each corner. Frozen streams split the quadrants.",
     // blue's corner, bottom left; green's top left, red's top right, purple's bottom right (sides.ts)
     hq: [5, 64],
     players: 4,
@@ -726,6 +726,8 @@ export interface MatchOptions {
    * two-player map.
    */
   sides?: readonly Faction[];
+  /** A four-player map's teams (TEAMS.md). Default, and whenever they leave nobody to fight: every side for itself. */
+  teams?: Teams;
 }
 
 /**
@@ -741,6 +743,8 @@ export function createMapWorld(id: string, opts: MatchOptions = {}): World {
     const seats = FACTIONS.filter((f) => !opts.sides || opts.sides.includes(f) || f === "blue" || f === "red");
     // (two: a duel, which is what no side list means)
     if (seats.length > 2) w.sides = seats;
+    const teams = cleanTeams(seats, opts.teams);
+    if (teams) w.teams = teams;
   }
   w.mapId = def.id;
   w.biome = def.biome;

@@ -204,6 +204,17 @@ button {
   gap: 4px;
   align-items: center;
 }
+/* a team's own line over its sides (TEAMS.md) */
+.st-team {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--dim);
+  font-size: 10px;
+  line-height: 14px;
+}
+.st-row + .st-team, .standings:not(.compact) .st-row.apart { margin-top: 2px; border-top: 1px solid var(--line); }
+.standings.compact .st-team { display: none; }
 .st-place { color: var(--dim); font-size: 10px; }
 .st-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-score { font-variant-numeric: tabular-nums; color: #dfe6f2; }
@@ -3450,7 +3461,11 @@ button {
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--line);
 }
-.opp-row.you { margin-bottom: 8px; grid-template-columns: 1fr; }
+/* (a four-player map: a Team column too, TEAMS.md) */
+.opp-row.four { grid-template-columns: minmax(84px, 1fr) 84px 76px minmax(0, 1.1fr) minmax(0, 1.2fr); }
+.opp-row.you { margin-bottom: 8px; }
+.opp-row.you:not(.four) { grid-template-columns: 1fr; }
+.opp-teams { margin: 10px 2px 0; font-weight: 700; font-size: 14px; }
 .opp-row.off { opacity: 0.6; }
 .opp-who { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .opp-who small { color: var(--dim); font-size: 11px; white-space: nowrap; }
@@ -3473,9 +3488,10 @@ button {
 }
 /* narrow phones: the name over its three choices */
 @media (max-width: 480px) {
-  .opp-row { grid-template-columns: 76px minmax(0, 1fr) minmax(0, 1fr); }
+  .opp-row, .opp-row.four { grid-template-columns: 76px minmax(0, 1fr) minmax(0, 1fr); }
   .opp-row .opp-who { grid-column: 1 / -1; }
-  .opp-who small { margin-left: auto; }
+  .opp-row.four .opp-who { grid-column: 1 / 3; }
+  .opp-row:not(.four, .you) .opp-who small { margin-left: auto; }
 }
 .mapcard .mstars {
   position: absolute;

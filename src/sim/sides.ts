@@ -15,11 +15,13 @@
  * every 2-player world and every saved record, it is blue and red: nothing
  * about those matches changes.
  *
- * In a four-player match it is every side for itself: anything not yours is
- * hostile. A side is out once its HQ and every Goliath are gone (its forces
- * self-destruct, combat.ts eliminate); the last side standing wins.
+ * In a four-player match it is every side for itself, unless `World.teams`
+ * puts some on a team (TEAMS.md): then `allied` says who is a friend, and
+ * anything else is hostile. A side is out once its HQ and every Goliath are
+ * gone (its forces self-destruct, combat.ts eliminate); the last side, or the
+ * last team, standing wins.
  */
-import type { Faction, World } from "./types";
+import type { Faction, TeamId, Teams, World } from "./types";
 
 /** Every side there can be, in canonical order. */
 export const FACTIONS: readonly Faction[] = ["blue", "red", "green", "purple"];
@@ -39,8 +41,40 @@ export function perSide<T>(make: (f: Faction) => T): Record<Faction, T> {
   return { blue: make("blue"), red: make("red"), green: make("green"), purple: make("purple") };
 }
 
-/** The other sides playing, in canonical order. */
+/** The other sides playing, allies among them, in canonical order (who to fight: enemiesOf). */
 export const rivalsOf = (w: World, f: Faction): Faction[] => sidesOf(w).filter((s) => s !== f);
+
+/** Are `a` and `b` on the same side, or on the same team (TEAMS.md)? Everything that asks "is it hostile?" asks this. */
+export const allied = (w: World, a: Faction, b: Faction): boolean =>
+  a === b || (w.teams !== undefined && w.teams[a] !== undefined && w.teams[a] === w.teams[b]);
+
+/** The sides `f` fights, in canonical order. */
+export const enemiesOf = (w: World, f: Faction): Faction[] => sidesOf(w).filter((s) => !allied(w, s, f));
+
+/** `f` and its allies, in canonical order. */
+export const teamOf = (w: World, f: Faction): Faction[] => sidesOf(w).filter((s) => allied(w, s, f));
+
+/** Has the match been won by `f` or its team (a member knocked out on the way included)? */
+export const wonBy = (w: World, f: Faction): boolean => w.winner !== null && w.winner !== "draw" && allied(w, f, w.winner);
+
+/**
+ * The teams that mean something among the `sides` playing: a team's corner left
+ * empty is dropped. Undefined (every side for itself) unless two sides are on
+ * one team and somebody is left to fight, and in a duel.
+ */
+export function cleanTeams(sides: readonly Faction[], teams: Teams | undefined): Teams | undefined {
+  if (!teams || sides.length < 3) return undefined;
+  const out: Teams = {};
+  const size: Record<TeamId, number> = { a: 0, b: 0 };
+  for (const f of FACTIONS) {
+    const t = teams[f];
+    if (!sides.includes(f) || (t !== "a" && t !== "b")) continue;
+    out[f] = t;
+    size[t]++;
+  }
+  const paired = size.a > 1 || size.b > 1;
+  return paired && Math.max(size.a, size.b) < sides.length ? out : undefined;
+}
 
 /**
  * The one enemy of a duel. (A free-for-all has several: code that needs

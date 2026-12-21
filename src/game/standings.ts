@@ -3,8 +3,8 @@
  * points (a point is 10 scrap), and the ranking. Read-only on the world.
  */
 import { BUILDINGS, UNITS } from "../sim/balance";
-import { sidesOf } from "../sim/sides";
-import type { Faction, Track, Unit, World } from "../sim/types";
+import { sidesOf, teamOf } from "../sim/sides";
+import type { Faction, TeamId, Track, Unit, World } from "../sim/types";
 import { trackCost } from "../sim/upgrades";
 
 /** Points for each enemy unit and building a side has destroyed. */
@@ -32,21 +32,60 @@ export interface Standing {
   score: number;
   /** Knocked out of a free-for-all: its score is the one it had (`kept`). */
   out: boolean;
+  /** Its place among every side, whatever the teams. */
+  place: number;
+  /** Its team, when it shares one (TEAMS.md). */
+  team?: TeamId;
+}
+
+/** A team's line on the scoreboard: the score of its members still in. */
+export interface TeamTotal {
+  team: TeamId;
+  score: number;
 }
 
 /**
  * Every side, best score first; one knocked out goes below the rest with the
  * score it last had, which `kept` remembers between calls (its forces go with
- * it). Ties keep the canonical side order.
+ * it). Ties keep the canonical side order. With teams the sides of one stand
+ * together, the best team first (a side on its own counts as one), each side
+ * keeping its own place.
  */
 export function standings(w: World, kept: Map<string, number>): Standing[] {
   const gone = new Set((w.out ?? []).map((o) => o.faction));
   const rows = sidesOf(w).map((f): Standing => {
     const out = gone.has(f);
     if (!out) kept.set(f, scoreOf(w, f));
-    return { faction: f, score: kept.get(f) ?? scoreOf(w, f), out };
+    const team = teamOf(w, f).length > 1 ? w.teams![f] : undefined;
+    return { faction: f, score: kept.get(f) ?? scoreOf(w, f), out, place: 0, ...(team ? { team } : {}) };
   });
-  return rows.sort((a, b) => Number(a.out) - Number(b.out) || b.score - a.score);
+  const byScore = (a: Standing, b: Standing) => Number(a.out) - Number(b.out) || b.score - a.score;
+  rows.sort(byScore).forEach((r, i) => (r.place = i + 1));
+  if (!w.teams) return rows;
+  const totals = teamTotals(rows);
+  const group = (r: Standing): TeamTotal & { out: boolean } =>
+    r.team
+      ? { ...totals.find((t) => t.team === r.team)!, out: rows.every((q) => q.team !== r.team || q.out) }
+      : { team: "a", score: r.score, out: r.out };
+  const strength = new Map(rows.map((r) => [r, group(r)]));
+  return rows.sort((a, b) => {
+    if (a.team && a.team === b.team) return byScore(a, b);
+    const [p, q] = [strength.get(a)!, strength.get(b)!];
+    // (equal strength: whole teams still stay together)
+    return Number(p.out) - Number(q.out) || q.score - p.score || (a.team ?? "").localeCompare(b.team ?? "") || a.place - b.place;
+  });
+}
+
+/** Each shared team's total, in the order its rows stand. */
+export function teamTotals(rows: readonly Standing[]): TeamTotal[] {
+  const out: TeamTotal[] = [];
+  for (const r of rows) {
+    if (!r.team) continue;
+    let t = out.find((x) => x.team === r.team);
+    if (!t) out.push((t = { team: r.team, score: 0 }));
+    if (!r.out) t.score += r.score;
+  }
+  return out;
 }
 
 /** How often (ticks) a side's score is noted while it's in. */
