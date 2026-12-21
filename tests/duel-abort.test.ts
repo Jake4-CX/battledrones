@@ -21,7 +21,7 @@ function scene(): { s: GameScene; shown: Shown[] } {
     aborted: null,
     ended: false,
     finale: null,
-    glide: null,
+    glide: { stop: () => undefined },
     boxRect: null,
     powerUi: null,
     gest: { reset: () => undefined },
