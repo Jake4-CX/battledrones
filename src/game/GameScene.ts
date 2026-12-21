@@ -56,7 +56,7 @@ import { GroundGfx } from "./three/ground-gfx";
 import { Tweens } from "./three/tween";
 import { AIR_H, type P3, type View } from "./three/view";
 import { isMulti, sidesOf, allied, teamOf, wonBy } from "../sim/sides";
-import { SIDE_NAME } from "./side-style";
+import { SIDE_NAME, teamName } from "./side-style";
 import { carryOf, researchShare } from "../sim/upgrades";
 
 /** "Rush", "Rush and Boom", "Rush, Boom and Skyforce". */
@@ -457,8 +457,11 @@ export class GameScene {
         if (f) this.ctrl.enqueue({ type: "harvest", faction: PLAYER, unitIds: [u.id], x: f.x + 0.5, y: f.y + 0.5 });
       }
     /** The rival AIs' difficulty: one word for them all when they agree, "mixed" when not (OPPONENTS.md). */
+    /** The AIs we fight (watching: all of them), and our allies' names (TEAMS.md). */
+    const foes = [...this.ais].filter(([f]) => gameMode.spectator || !allied(this.world, f, PLAYER));
+    const allies = gameMode.spectator ? "" : teamName(teamOf(this.world, PLAYER).filter((f) => f !== PLAYER));
     const rivalsDifficulty = (): string => {
-      const ds = new Set([...this.ais].filter(([f]) => f !== PLAYER).map(([, a]) => a.difficulty));
+      const ds = new Set(foes.filter(([f]) => f !== PLAYER).map(([, a]) => a.difficulty));
       return ds.size === 1 ? [...ds][0]! : ds.size === 0 ? gameMode.difficulty : "mixed";
     };
     this.hud = createHud({
@@ -500,9 +503,10 @@ export class GameScene {
         : null,
       // (a free-for-all's rivals: their personalities, "Rush, Boom and Skyforce")
       enemy: {
-        strategy: multi ? listNames([...this.ais.values()].map((a) => a.strategy.label)) : this.ai?.strategy.label ?? "Last Stand",
+        strategy: multi ? listNames(foes.map(([, a]) => a.strategy.label)) : this.ai?.strategy.label ?? "Last Stand",
         // (each AI's own: one word for them all when they agree, "mixed" when not)
-        difficulty: rivalsDifficulty()
+        difficulty: rivalsDifficulty(),
+        ...(allies ? { allies } : {})
       },
       cardNote: (k) => this.command?.cardNote(k) ?? null,
       advice: () => this.command?.advice ?? { idle: new Set(), counter: new Set() },
@@ -570,9 +574,9 @@ export class GameScene {
     if (this.holdStart) {
       const d = rivalsDifficulty();
       const rivalsLabel = () => (d in DIFFICULTY ? DIFFICULTY[d as Difficulty].label : "mixed difficulty");
-      const rivals = multi ? `${this.ais.size} AIs` : this.ai ? `${this.ai.strategy.label} AI` : "the waves";
+      const rivals = multi ? (foes.length === 1 ? "1 AI" : `${foes.length} AIs`) : this.ai ? `${this.ai.strategy.label} AI` : "the waves";
       const picker = showOpenerPicker({
-        context: `${uncharted ? "Uncharted" : mapById(gameMode.mapId).name} · vs ${rivals} (${rivalsLabel()})`,
+        context: `${uncharted ? "Uncharted" : mapById(gameMode.mapId).name} · ${allies ? `with ${allies} ` : ""}vs ${rivals} (${rivalsLabel()})`,
         onPick: (id) => this.startWithOpener(id),
         blocked: (id) => openerBlocked(this.world, PLAYER, id),
         // islands are taken by troops and defended from the air: the Airpad matters most there

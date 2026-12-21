@@ -213,7 +213,7 @@ button {
   font-size: 10px;
   line-height: 14px;
 }
-.st-row + .st-team, .st-team + .st-row + .st-team { margin-top: 2px; border-top: 1px solid var(--line); }
+.st-row + .st-team, .standings:not(.compact) .st-row.apart { margin-top: 2px; border-top: 1px solid var(--line); }
 .standings.compact .st-team { display: none; }
 .st-place { color: var(--dim); font-size: 10px; }
 .st-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

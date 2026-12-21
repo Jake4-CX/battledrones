@@ -121,3 +121,41 @@ describe("the AI ally", () => {
     expect(w.factions.blue.stats.unitsLost + w.factions.red.stats.unitsLost).toBeGreaterThan(0);
   }, 60000);
 });
+
+describe("the AI ally's help, after the review", () => {
+  const two = () => createMapWorld("ring-of-fire", { seed: 3, teams: TWO });
+
+  it("goes in when it has arrived and the raiders stand just out of its reach", () => {
+    const w = two();
+    const b = home(w, "blue");
+    const dx = Math.sign(w.width / 2 - b.x);
+    const raid = Array.from({ length: 6 }, (_, i) => spawnUnit(w, "mortar", "red", b.x + dx * 6, b.y - 1 + i * 0.6));
+    const ours = Array.from({ length: 10 }, (_, i) => spawnUnit(w, "stinger", "green", b.x - dx * 1, b.y + 2.5 + (i % 5) * 0.8));
+    const cmds = pass(w, createAiState("balanced", "normal", 1));
+    const sent = sentTo(cmds, raid[0]!, 4);
+    expect(ours.filter((u) => sent.has(u.id)).length).toBeGreaterThanOrEqual(8);
+  });
+
+  it("sends nobody that can't hit the raiders", () => {
+    const w = two();
+    const g = home(w, "green");
+    const b = home(w, "blue");
+    const guns = Array.from({ length: 8 }, (_, i) => spawnUnit(w, "mortar", "green", g.x + 4 + (i % 4), g.y + 4 + (i >> 2)));
+    const flak = Array.from({ length: 6 }, (_, i) => spawnUnit(w, "flak-crawler", "green", g.x + 4 + (i % 3), g.y + 7 + Math.floor(i / 3)));
+    for (let i = 0; i < 4; i++) spawnUnit(w, "hornet", "red", b.x + 3, b.y - 2 + i);
+    const sent = sentTo(pass(w, createAiState("balanced", "normal", 1)), b);
+    expect(guns.filter((u) => sent.has(u.id))).toEqual([]);
+    expect(flak.some((u) => sent.has(u.id))).toBe(true);
+  });
+
+  it("isn't called off any enemy's base, whoever the raider is", () => {
+    const w = two();
+    const at = army(w, "green", home(w, "purple"), 12);
+    army(w, "red", home(w, "blue"), 8);
+    const s = createAiState("balanced", "normal", 1);
+    s.focus = "purple";
+    s.focusUntil = 1e9;
+    const sent = sentTo(pass(w, s), home(w, "blue"));
+    expect(at.filter((u) => sent.has(u.id))).toEqual([]);
+  });
+});

@@ -44,7 +44,7 @@ export interface HudApi {
   matchSeconds(): number;
   /** Spectator mode: each side's AI strategy name (a four-player map's four), else null. */
   strategies: PerSide<string> | null;
-  enemy: { strategy: string; difficulty: string };
+  enemy: { strategy: string; difficulty: string; /** Your team's other sides (TEAMS.md), "Green and Red". */ allies?: string };
   /** Extra info-card line for a build option (the counter advisor). */
   cardNote?(kind: UnitKind | BuildingKind): string | null;
   /** Battlefield wrecks the player knows about (tiles), drawn as gold minimap dots. */
@@ -564,7 +564,7 @@ export function createHud(api: HudApi): Hud {
     };
     const ally = (f: Faction) => !api.ctrl.spectator && f !== PLAYER && allied(w, f, PLAYER);
     const html = rows
-      .map((r, i) => `${teamLine(r, i)}<div class="st-row st-${r.faction}${r.out ? " out" : ""}${r.faction === PLAYER && !api.ctrl.spectator ? " me" : ""}" ${r.out ? ' title="Knocked out"' : ""}><b class="st-place">${r.out ? "✕" : r.place}</b><span class="st-name">${ally(r.faction) ? "🤝 " : ""}${escHtml(name(r.faction))}${r.out ? '<span class="st-gone"> · out</span>' : ""}</span><span class="st-score">${Math.round(r.score).toLocaleString("en-GB")}</span></div>`)
+      .map((r, i) => `${teamLine(r, i)}<div class="st-row${!r.team && rows[i - 1]?.team ? " apart" : ""} st-${r.faction}${r.out ? " out" : ""}${r.faction === PLAYER && !api.ctrl.spectator ? " me" : ""}" ${r.out ? ' title="Knocked out"' : ""}><b class="st-place">${r.out ? "✕" : r.place}</b><span class="st-name">${ally(r.faction) ? "🤝 " : ""}${escHtml(name(r.faction))}${r.out ? '<span class="st-gone"> · out</span>' : ""}</span><span class="st-score">${Math.round(r.score).toLocaleString("en-GB")}</span></div>`)
       .join("");
     if (html === standKey) return;
     standKey = html;
@@ -1469,7 +1469,7 @@ export function createHud(api: HudApi): Hud {
     const duel = api.duel;
     const line = duel
       ? `vs ${duel.opponent} · ${duel.online ? "🌐" : "🔊"} ${duel.delayMs()} ms`
-      : ops ? ops.pauseLine() : surv ? surv.pauseLine() : api.strategies ? "AI vs AI" : `vs ${api.enemy.strategy} AI · ${api.enemy.difficulty}`;
+      : ops ? ops.pauseLine() : surv ? surv.pauseLine() : api.strategies ? "AI vs AI" : `vs ${api.enemy.strategy} AI · ${api.enemy.difficulty}${api.enemy.allies ? ` · with ${api.enemy.allies}` : ""}`;
     pauseEl.innerHTML = `
       <div class="panel">
         <h1>PAUSED</h1>

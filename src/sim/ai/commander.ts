@@ -407,7 +407,12 @@ interface AllyRaid {
   value: number;
   guard: number;
   by: Map<Faction, number>;
+  /** Where the raiders are to be shot at: on the ground, in the air. */
+  domains: Set<Domain>;
 }
+
+/** Can this unit hurt any of the raiders? */
+const answers = (u: Unit, raid: AllyRaid): boolean => [...raid.domains].some((d) => canHitDomain(UNITS[u.kind].targets, d));
 
 /** The enemies we can see at each ally's base (within DEFENSE_RADIUS of its HQ, else of its first dug-in Goliath). */
 function allyRaids(w: World, faction: Faction, seen: readonly Unit[]): AllyRaid[] {
@@ -417,7 +422,7 @@ function allyRaids(w: World, faction: Faction, seen: readonly Unit[]): AllyRaid[
     const hq = hqOf(w, a);
     const at = hq ? buildingCenter(hq) : goliathsOf(w, a).filter(isAnchored).sort((p, q) => p.id - q.id)[0];
     if (!at) continue;
-    const raid: AllyRaid = { x: 0, y: 0, value: 0, guard: 0, by: new Map() };
+    const raid: AllyRaid = { x: 0, y: 0, value: 0, guard: 0, by: new Map(), domains: new Set() };
     let nearest = Infinity;
     for (const u of seen) {
       const d = dist(u.x, u.y, at.x, at.y);
@@ -425,6 +430,7 @@ function allyRaids(w: World, faction: Faction, seen: readonly Unit[]): AllyRaid[
       const v = threatValue(u);
       raid.value += v;
       raid.by.set(u.faction, (raid.by.get(u.faction) ?? 0) + v);
+      raid.domains.add(domainOf(u));
       if (d < nearest) {
         nearest = d;
         raid.x = u.x;
@@ -433,7 +439,7 @@ function allyRaids(w: World, faction: Faction, seen: readonly Unit[]): AllyRaid[
     }
     if (raid.value === 0) continue;
     for (const u of w.units.values())
-      if (u.faction === a && COMBAT_KINDS.includes(u.kind) && dist(u.x, u.y, at.x, at.y) <= DEFENSE_RADIUS) raid.guard += UNITS[u.kind].cost;
+      if (u.faction === a && COMBAT_KINDS.includes(u.kind) && answers(u, raid) && dist(u.x, u.y, at.x, at.y) <= DEFENSE_RADIUS) raid.guard += UNITS[u.kind].cost;
     out.push(raid);
   }
   return out;
@@ -442,25 +448,33 @@ function allyRaids(w: World, faction: Faction, seen: readonly Unit[]): AllyRaid[
 /**
  * Help for the ally in most trouble (TEAMS.md): when a raid outguns its own
  * guard, up to HELP_SHARE of our army goes, enough to beat it with what is
- * already there or on its way. Never a handful that would only feed it.
+ * already there or on its way. Never a handful that would only feed it, nor
+ * anyone who can't hit the raiders, nor whoever is at an enemy's base already
+ * (`enemyHomes`: that helps too).
  */
 function planHelp(
-  w: World, faction: Faction, raids: readonly AllyRaid[], army: readonly Unit[], used: Set<number>, enemyHome: { x: number; y: number }
+  w: World, faction: Faction, raids: readonly AllyRaid[], army: readonly Unit[], used: Set<number>, enemyHomes: readonly { x: number; y: number }[]
 ): Command[] {
   const worst = raids.filter((r) => r.value >= HOME_ALARM_VALUE && r.value > r.guard).sort((a, b) => b.value - b.guard - (a.value - a.guard))[0];
   if (!worst) return [];
   const there = (p: { x: number; y: number }) => dist(p.x, p.y, worst.x, worst.y) <= DEFENSE_RADIUS;
-  const coming = army.filter((u) => there(u) || (u.order.type === "attackMove" && there(u.order)));
-  // (whoever is there or on the way isn't called off again)
+  const gets = (u: Unit) => canGetWithin(w, moveClassOf(u.kind), u.x, u.y, worst.x, worst.y, UNITS[u.kind].range);
+  const coming = army.filter((u) => answers(u, worst) && (there(u) || (u.order.type === "attackMove" && there(u.order))));
+  // (whoever is there or on the way isn't called off again; whoever arrived and found the raiders
+  // just out of reach goes in after them)
+  const idlers = coming.filter(
+    (u) => !used.has(u.id) && u.order.type === "idle" && u.autoTargetId === null && dist(u.x, u.y, worst.x, worst.y) > UNITS[u.kind].range && gets(u)
+  );
   for (const u of coming) used.add(u.id);
+  const send = (us: readonly Unit[]): Command[] =>
+    us.length > 0 ? [{ type: "attackMove", faction, unitIds: us.map((u) => u.id), x: worst.x, y: worst.y }] : [];
   let need = Math.min(HELP_SHARE * value([...army]), 1.5 * worst.value) - value(coming);
-  if (need <= 0) return [];
+  if (need <= 0) return send(idlers);
   const squad: Unit[] = [];
   const free = army
     .filter(
       (u) =>
-        !used.has(u.id) && dist(u.x, u.y, enemyHome.x, enemyHome.y) > STRIKE_RADIUS && // (already at an enemy's base: that helps too)
-        canGetWithin(w, moveClassOf(u.kind), u.x, u.y, worst.x, worst.y, UNITS[u.kind].range)
+        !used.has(u.id) && answers(u, worst) && enemyHomes.every((h) => dist(u.x, u.y, h.x, h.y) > STRIKE_RADIUS) && gets(u)
     )
     .sort((a, b) => dist(a.x, a.y, worst.x, worst.y) - dist(b.x, b.y, worst.x, worst.y));
   for (const u of free) {
@@ -468,10 +482,9 @@ function planHelp(
     squad.push(u);
     need -= UNITS[u.kind].cost;
   }
-  if (value(squad) + value(coming) + worst.guard < 0.6 * worst.value) return [];
-  if (squad.length === 0) return [];
+  if (value(squad) + value(coming) + worst.guard < 0.6 * worst.value) return send(idlers);
   for (const u of squad) used.add(u.id);
-  return [{ type: "attackMove", faction, unitIds: squad.map((u) => u.id), x: worst.x, y: worst.y }];
+  return send([...idlers, ...squad]);
 }
 
 const canHitDomain = (targets: TargetDomain, domain: Domain): boolean =>
@@ -954,7 +967,10 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
     }
   }
   // --- 1b2. an ally's base in trouble, and ours not: go and help ----------
-  if (raids && raidValue < HOME_ALARM_VALUE) cmds.push(...planHelp(w, faction, raids, army, used, enemyHome));
+  if (raids && raidValue < HOME_ALARM_VALUE) {
+    const enemyHomes = enemiesOf(w, faction).filter((e) => !isOut(w, e)).map((e) => homeOf(w, faction, e, origin));
+    cmds.push(...planHelp(w, faction, raids, army, used, enemyHomes));
+  }
   // --- 1c. Goliaths: ours dig in, hold, move on, lift, walk with a wave; theirs are hunted (ai/goliath.ts)
   // (escorts and strikes already under way stay on task)
   for (const id of goliathHolds(w, s)) used.add(id);

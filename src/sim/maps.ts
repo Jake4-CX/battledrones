@@ -444,7 +444,7 @@ export const MAPS: MapDef[] = [
     name: "Compass Rose",
     biome: "arctic",
     size: 72,
-    blurb: "Four players, one in each corner. Frozen streams split the quadrants: every side for itself.",
+    blurb: "Four players, one in each corner. Frozen streams split the quadrants.",
     // blue's corner, bottom left; green's top left, red's top right, purple's bottom right (sides.ts)
     hq: [5, 64],
     players: 4,

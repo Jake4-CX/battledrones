@@ -1,7 +1,7 @@
 import { DIFFICULTY, type Difficulty } from "./sim/ai/commander";
 import { MAPS, isKnownMapId, mapById } from "./sim/maps";
 import { mountOpponents } from "./ui/opponents";
-import { seatedSides } from "./game/opponents";
+import { seatedSides, teamsLine, teamsOf } from "./game/opponents";
 import { BIOMES, RANDOM_MAP_SIZE, RANDOM_PREFIX, isRandomMapId, parseRandomMapId, randomMapId, rollRandomMapId, seedCode, seedFromText } from "./sim/mapgen";
 import type { Biome } from "./sim/types";
 import { sfx } from "./game/audio";
@@ -431,7 +431,10 @@ function showMenu(linkedMap?: string | null): void {
 
   // career: rank badge, Daily Op card, mutator picker, map stars (ui/career.ts)
   // who sits in each rival corner (OPPONENTS.md)
-  const opponents = mountOpponents(menu, () => saveSettings());
+  const opponents = mountOpponents(menu, () => {
+    saveSettings();
+    sync(); // (the line under the title says who is with whom)
+  });
   const career = mountMenuCareer(menu, {
     playDaily: (op) => void begin(false, () => startDaily(op)),
     changed: () => saveSettings()
@@ -559,7 +562,9 @@ function showMenu(linkedMap?: string | null): void {
       : survival
         ? "Hold your base against endless, themed waves. How long can you last?"
         : four && (seatedSides(m, gameMode.opponents)?.length ?? 4) > 2
-          ? "Four commanders, one survivor. Knock out every rival's HQ and Goliaths."
+          ? teamsOf(m, gameMode.opponents)
+            ? `${teamsLine(m, gameMode.opponents)}. Knock out every enemy's HQ and Goliaths; allies win together.`
+            : "Four commanders, one survivor. Knock out every rival's HQ and Goliaths."
           : "Mine scrap. Build your swarm. Destroy the enemy HQ and its Goliaths.";
     // a four-player map: no sound duel (two phones only), and online seats up to four
     duelBtn.hidden = !duelable || four;
