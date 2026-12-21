@@ -1,6 +1,7 @@
 # Teams
 
-Status: **design approved** by the player on 2026-12-21 (plans/2026-12-21-teams.md).
+Status: **built** (plans/2026-12-21-teams.md), as agreed with the player on
+2026-12-21.
 The rule of who is an enemy lives in `src/sim/sides.ts`; the choice in
 `src/game/opponents.ts`.
 
@@ -19,8 +20,8 @@ you and an AI against two AIs, or any other split a four-player map allows.
   is on one team, the match is a free-for-all, and the panel says so.
 - The menu's summary marks your allies: "🤝 Normal · 🤖 Hard · 🤖 Normal".
 - **Allies** keep their own colours. The scoreboard marks them 🤝, and their
-  units and buildings are always in sight. A tap on one shows it; with your
-  units selected, it is a tap on the ground there, never an attack.
+  units and buildings are always in sight. A tap on one is a tap on the ground
+  there: your units go to it, and never attack it.
 - **The scoreboard** groups the sides by team, best team first, with the team's
   total on a line above its sides. The collapsed chips keep each side's place.
 - **The end:** the last team standing wins. "Your team won" even if you were
@@ -59,6 +60,15 @@ you and an AI against two AIs, or any other split a four-player map allows.
 - **Duels, online battles, the Daily Op, ops and Last Stand** have no teams.
 - **Replays** keep the teams. A match without teams plays exactly as before, to
   the tick, so older replays still work.
+
+## Measured
+
+Four AIs of one difficulty, two seeds of each split on each four-player map
+(`.superpowers/sdd/teams.ts`): seven of eight 2v2 matches were decided in 11 to
+25 minutes and one ran past 30; a pair beat two loners in 11 to 28; one side
+alone against a team of three fell in 4 to 6. The same AIs every side for itself
+were undecided at 30 minutes in all four matches. Allies went to a raided base 3 to 43
+times a match.
 
 ## Not now
 

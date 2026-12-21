@@ -22,7 +22,9 @@ scores beside the minimap, below the top bar's first row, and a tap puts the chi
 a tap pops the scores out under it, over the battlefield, and they go again
 after 4 seconds, or at the next tap anywhere (which still does what it does there). Taller screens held sideways move
 the ⚡ power block down below the scoreboard. Every skirmish and AI vs AI watch
-has it; Last Stand and ops, with goals of their own, don't. It updates every
+has it; Last Stand and ops, with goals of their own, don't. With teams (TEAMS.md)
+the sides stand by team, best team first, under a line with its total; places stay
+each side's own. It updates every
 2 seconds.
 
 ## The score
