@@ -2,18 +2,22 @@ import { describe, expect, it } from "vitest";
 import { DIFFICULTY, STRATEGIES, createAiState, tickAi, type Difficulty } from "../src/sim/ai/commander";
 import { TICK_RATE, UNITS } from "../src/sim/balance";
 import { tickFog } from "../src/sim/fog";
-import type { Command, World } from "../src/sim/types";
+import type { Command, Faction, World } from "../src/sim/types";
 import { buildingCenter, createWorld, hqOf, spawnBuilding, spawnUnit } from "../src/sim/world";
 
 /** AI attacks that arrive (AI-ATTACKS.md): a wave is a share of the army, and far-off trouble is left to whoever is near. */
 
-/** Open ground and two HQs, red's in the top right corner. */
-function field(size = 120): World {
+/** Open ground, a four-sided match and two HQs, red's in the top right corner. */
+function field(size = 120, sides: Faction[] = ["blue", "green", "red", "purple"]): World {
   const w = createWorld(size, size);
+  w.sides = sides;
   spawnBuilding(w, "hq", "blue", 2, size - 5);
   spawnBuilding(w, "hq", "red", size - 5, 2);
   return w;
 }
+
+/** A Balanced commander out to beat blue. */
+const commander = (d: Difficulty) => Object.assign(createAiState("balanced", d, 1), { focus: "blue" as const, focusUntil: 1e9 });
 
 const per = UNITS.stinger.cost;
 const bar = (d: Difficulty) => STRATEGIES.balanced.assaultValue * DIFFICULTY[d].assaultMult * 0.75;
@@ -35,6 +39,17 @@ function army(w: World, staged: number, out: number) {
   return { c, far };
 }
 
+/** A raid on red's HQ while a red squad is `d` tiles from home. */
+const raid = (d: number, difficulty: Difficulty, w = field()) => {
+  const c = buildingCenter(hqOf(w, "red")!);
+  const away = [0, 1, 2, 3].map((i) => spawnUnit(w, "stinger", "red", c.x - d * 0.7 + i * 0.8, c.y + d * 0.7));
+  for (const u of away) u.order = { type: "attackMove", x: 60, y: 60 };
+  for (let i = 0; i < 4; i++) spawnUnit(w, "stinger", "blue", c.x - 3 + i * 0.8, c.y + 4);
+  tickFog(w);
+  const cmds = tickAi(w, "red", commander(difficulty));
+  return cmds.some((k) => k.type === "attackMove" && Math.hypot(k.x - c.x, k.y - c.y) < 1 && away.every((u) => k.unitIds.includes(u.id)));
+};
+
 const waveSize = (cmds: Command[], far: { x: number; y: number }) =>
   cmds.reduce((n, c) => (c.type === "attackMove" && Math.hypot(c.x - far.x, c.y - far.y) < 3 ? n + c.unitIds.length : n), 0);
 
@@ -43,7 +58,7 @@ describe("the size of a wave", () => {
     for (const d of ["normal", "hard"] as const) {
       const w = field();
       const { far } = army(w, atBar(d), 26);
-      const s = createAiState("balanced", d, 1);
+      const s = commander(d);
       expect(waveSize(tickAi(w, "red", s), far)).toBe(0);
       expect(s.mode).toBe("assault");
     }
@@ -52,14 +67,14 @@ describe("the size of a wave", () => {
   it("goes once its share has gathered", () => {
     const w = field();
     const { far } = army(w, 20, 4);
-    expect(waveSize(tickAi(w, "red", createAiState("balanced", "normal", 1)), far)).toBe(20);
+    expect(waveSize(tickAi(w, "red", commander("normal")), far)).toBe(20);
   });
 
   it("goes with half that share once it has waited a minute", () => {
     const w = field();
     const n = atBar("normal");
     const { far } = army(w, n, 10);
-    const s = createAiState("balanced", "normal", 1);
+    const s = commander("normal");
     const total = (n + 18) * per;
     expect(n * per).toBeLessThan(total * DIFFICULTY.normal.waveShare); // (short of its share…)
     expect(n * per).toBeGreaterThan(total * DIFFICULTY.normal.waveShare * 0.5); // (…and over half of it)
@@ -74,7 +89,7 @@ describe("the size of a wave", () => {
     const w = field();
     const n = atBar("normal");
     army(w, n, 10);
-    const s = createAiState("balanced", "normal", 1);
+    const s = commander("normal");
     tickAi(w, "red", s);
     w.tick += 65 * TICK_RATE;
     tickAi(w, "red", s);
@@ -85,7 +100,7 @@ describe("the size of a wave", () => {
     const w = field();
     const n = atBar("normal");
     const { far } = army(w, n, 10);
-    const s = createAiState("balanced", "normal", 1);
+    const s = commander("normal");
     tickAi(w, "red", s);
     // too little left to attack with, for a while
     const all = [...w.units.values()].filter((u) => u.faction === "red");
@@ -101,13 +116,29 @@ describe("the size of a wave", () => {
   it("is what it always was for a small army", () => {
     const w = field();
     const { far } = army(w, atBar("normal"), 0);
-    expect(waveSize(tickAi(w, "red", createAiState("balanced", "normal", 1)), far)).toBe(atBar("normal"));
+    expect(waveSize(tickAi(w, "red", commander("normal")), far)).toBe(atBar("normal"));
   });
 
   it("is what it always was on Easy, however big the army", () => {
     const w = field();
     const { far } = army(w, atBar("easy"), 26);
-    expect(waveSize(tickAi(w, "red", createAiState("balanced", "easy", 1)), far)).toBe(atBar("easy"));
+    expect(waveSize(tickAi(w, "red", commander("easy")), far)).toBe(atBar("easy"));
+  });
+});
+
+describe("a 1v1", () => {
+  const duel = () => field(120, ["blue", "red"]);
+
+  it("keeps its steady waves, however big the army and the difficulty", () => {
+    for (const d of ["normal", "hard"] as const) {
+      const w = duel();
+      const { far } = army(w, atBar(d), 26);
+      expect(waveSize(tickAi(w, "red", commander(d)), far)).toBe(atBar(d));
+    }
+  });
+
+  it("still brings the whole army home", () => {
+    expect(raid(60, "normal", duel())).toBe(true);
   });
 });
 
@@ -122,7 +153,7 @@ describe("trouble far away", () => {
     for (const x of w.units.values()) if (x.faction === "red" && x.kind === "stinger" && x.id !== u.id) x.order = { type: "move", x: 100, y: 20 };
     tickFog(w);
     w.fog.red.vis.fill(2);
-    const cmds = tickAi(w, "red", createAiState("balanced", difficulty, 1));
+    const cmds = tickAi(w, "red", commander(difficulty));
     return cmds.some((c) => c.type === "attack" && c.targetId === foe.id && c.unitIds.includes(u.id));
   };
 
@@ -131,18 +162,6 @@ describe("trouble far away", () => {
     expect(intruder(55, "normal")).toBe(false);
     expect(intruder(55, "easy")).toBe(true);
   });
-
-  /** A raid on red's HQ while a red squad is `d` tiles from home. */
-  const raid = (d: number, difficulty: Difficulty) => {
-    const w = field();
-    const c = buildingCenter(hqOf(w, "red")!);
-    const away = [0, 1, 2, 3].map((i) => spawnUnit(w, "stinger", "red", c.x - d * 0.7 + i * 0.8, c.y + d * 0.7));
-    for (const u of away) u.order = { type: "attackMove", x: 60, y: 60 };
-    for (let i = 0; i < 4; i++) spawnUnit(w, "stinger", "blue", c.x - 3 + i * 0.8, c.y + 4);
-    tickFog(w);
-    const cmds = tickAi(w, "red", createAiState("balanced", difficulty, 1));
-    return cmds.some((k) => k.type === "attackMove" && Math.hypot(k.x - c.x, k.y - c.y) < 1 && away.every((u) => k.unitIds.includes(u.id)));
-  };
 
   it("doesn't bring an army home from across the map", () => {
     expect(raid(25, "normal")).toBe(true);
