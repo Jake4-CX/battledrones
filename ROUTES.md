@@ -1,6 +1,7 @@
 # Faster routes, and a picture that stays sharp
 
-Status: **approved** by the player on 2026-12-21 (plans/2026-12-21-routes.md).
+Status: **built** (plans/2026-12-21-routes.md), as agreed with the player on
+2026-12-21.
 Routes live in `src/sim/movement.ts`, the map of connected ground in
 `src/sim/world.ts`, the picture's sharpness in `src/game/three/adapt.ts`.
 
@@ -51,6 +52,25 @@ planned next (Continent, 250 tiles) can't work until routes are cheap.
 Units don't freeze, big fights run smoother, and the picture blurs less. Units can
 take slightly different routes, so replays from before this don't play back
 exactly. Two players in an online battle need the same version, as ever.
+
+## What it gave
+
+Four AIs, one match each, from 5:00 to 12:00, on half of one PC's processor:
+
+| Map | Mean tick before | after | Slowest 5% before | after |
+| --- | --- | --- | --- | --- |
+| Ring of Fire (88) | 2.3 ms | 2.4 ms | 8.8 ms | 9.4 ms |
+| Ring of Fire, 2v2, Ludicrous Fields | 5.1 ms | 4.6 ms | 14.7 ms | 13.5 ms |
+| Test map, 144 | 6.0 ms | 2.5 ms | 35.8 ms | 8.5 ms |
+| Test map, 250 | 11.8 ms | 4.3 ms | 38.9 ms | 14.0 ms |
+
+- Nobody stood sealed in for a second in ten minutes on either four-player map;
+  with the AI's rule switched off, 26 seconds on Ring of Fire.
+- Ten minutes into a 2v2 on Ludicrous Fields, a processor slowed four times: from
+  0.5x sharpness, no shadows and 90 ms a frame to 2x, shadows and 70 ms. What's left
+  is drawing that many units, not routes.
+- 36 AI duels on each engine came out alike: 16.3 and 16.6 minutes, the same scrap
+  and units by 8:00. Win rates moved by 8 points at most, on 12 matches a style.
 
 ## Not now
 
