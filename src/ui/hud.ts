@@ -16,10 +16,7 @@ import { mapThumbUrl } from "../game/assets";
 import type { BuildView, Controller } from "../game/controller";
 import { PLAYER, isArmyUnit, isProducer, isRooted, pickProducer, pickResearcher } from "../game/controller";
 import { keyLabel, menuSlot, nextFactory, nextPage } from "./hotkeys";
-import { standings } from "../game/standings";
-
-/** Text into HTML (online players name themselves). */
-const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
+import { StandingsTracker } from "../game/standings";
 import { onAnnounce, type Announcement } from "../game/announce";
 import { radioCue } from "../game/announcer";
 import { mountAudioToggles } from "./audio-panel";
@@ -143,6 +140,10 @@ export interface Hud {
   togglePause(): void;
   /** A key pressed (KeyboardEvent.code): the open menu's button or tab, or the way to a building (MULTI-SELECT.md). False: not one of ours now. */
   hotkey(code: string, shift: boolean): boolean;
+  /** A tick was stepped (played, or a replay's seek): the scoreboard notes the scores. */
+  observeTick(): void;
+  /** Redraw the scoreboard now (after a seek). */
+  refreshStandings(): void;
   destroy(): void;
 }
 
@@ -482,20 +483,23 @@ export function createHud(api: HudApi): Hud {
   // every side's score, best first (SCOREBOARD.md): not in Last Stand or an op, which have goals of their own
   const standEl = $("#standings");
   const showStandings = !w.survival && !w.ops;
-  /** The score each side had when last in (a knocked-out side keeps it). */
-  const kept = new Map<string, number>();
+  /** What each side had when last in (a knocked-out side keeps it): fed every tick by the scene (Hud.observeTick). */
+  const tracker = new StandingsTracker();
   let standAt = -Infinity;
   let standKey = "";
   // a tap shrinks it to the places alone, and back (remembered)
-  let compact = false;
+  // (no choice made yet: the chips alone where there's little room, short phones held sideways and narrow ones)
+  let compact = window.matchMedia("(orientation: landscape) and (max-height: 560px), (max-width: 380px)").matches;
   try {
-    compact = localStorage.getItem("battledrones.standings") === "compact";
+    const saved = localStorage.getItem("battledrones.standings");
+    if (saved) compact = saved === "compact";
   } catch {
     /* ignore */
   }
   standEl.addEventListener("click", () => {
     compact = !compact;
     standEl.classList.toggle("compact", compact);
+    standEl.setAttribute("aria-pressed", String(compact));
     try {
       localStorage.setItem("battledrones.standings", compact ? "compact" : "full");
     } catch {
@@ -504,6 +508,11 @@ export function createHud(api: HudApi): Hud {
     layout.refresh();
   });
   standEl.classList.toggle("compact", compact);
+  standEl.setAttribute("role", "button");
+  standEl.setAttribute("tabindex", "0");
+  standEl.setAttribute("aria-label", "Scoreboard: tap for the places alone, or the scores");
+  standEl.setAttribute("aria-pressed", String(compact));
+  standEl.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), standEl.click()));
   shield(standEl);
   /** Redrawn every 2 s of real time (scores swing tick to tick in a fight). */
   function renderStandings(): void {
@@ -511,11 +520,12 @@ export function createHud(api: HudApi): Hud {
     const now = performance.now();
     if (now - standAt < 2000) return;
     standAt = now;
-    const rows = standings(w, kept);
+    const rows = tracker.rows(w);
     const names = api.duel?.names ?? null;
-    const name = (f: Faction) => (f === PLAYER && !api.ctrl.spectator ? "You" : names?.[f] ?? SIDE_NAME[f]);
+    // (watching: the AIs by personality, as the versus pill names them)
+    const name = (f: Faction) => (f === PLAYER && !api.ctrl.spectator ? "You" : names?.[f] ?? api.strategies?.[f] ?? SIDE_NAME[f]);
     const html = rows
-      .map((r, i) => `<div class="st-row st-${r.faction}${r.out ? " out" : ""}${r.faction === PLAYER && !api.ctrl.spectator ? " me" : ""}" title="${r.out ? "Knocked out" : ""}"><b class="st-place">${i + 1}</b><span class="st-name">${esc(name(r.faction))}</span><span class="st-score">${Math.round(r.score).toLocaleString("en-GB")}</span></div>`)
+      .map((r, i) => `<div class="st-row st-${r.faction}${r.out ? " out" : ""}${r.faction === PLAYER && !api.ctrl.spectator ? " me" : ""}" ${r.out ? ' title="Knocked out"' : ""}><b class="st-place">${r.out ? "✕" : i + 1}</b><span class="st-name">${escHtml(name(r.faction))}${r.out ? '<span class="st-gone"> · out</span>' : ""}</span><span class="st-score">${Math.round(r.score).toLocaleString("en-GB")}</span></div>`)
       .join("");
     if (html === standKey) return;
     standKey = html;
@@ -2010,6 +2020,11 @@ export function createHud(api: HudApi): Hud {
     },
     togglePause,
     hotkey,
+    observeTick: () => tracker.observe(w),
+    refreshStandings: () => {
+      standAt = -Infinity;
+      renderStandings();
+    },
     destroy() {
       offAnnounce();
       offMute();

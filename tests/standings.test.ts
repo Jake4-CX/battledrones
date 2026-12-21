@@ -58,3 +58,51 @@ describe("the standings", () => {
     expect(standings(w, new Map()).map((s) => s.faction).sort()).toEqual(["blue", "red"]);
   });
 });
+
+describe("after the review", () => {
+  it("squads riding in a Condor still count", async () => {
+    const { stowAboard } = await import("../src/sim/transport");
+    const w = createMapWorld("riverlands");
+    const condor = spawnUnit(w, "condor", "blue", 20, 20);
+    const squad = spawnUnit(w, "trooper", "blue", 21, 20);
+    const before = scoreOf(w, "blue");
+    stowAboard(w, condor, squad);
+    expect(w.units.has(squad.id)).toBe(false);
+    expect(scoreOf(w, "blue")).toBeCloseTo(before, 5);
+  });
+
+  it("counts the HQ's levels at their price", async () => {
+    const { HQ_LEVELS } = await import("../src/sim/balance");
+    const w = createMapWorld("riverlands");
+    const s = scoreOf(w, "blue");
+    w.factions.blue.upgrades.hq = 2;
+    expect(scoreOf(w, "blue") - s).toBeCloseTo((HQ_LEVELS.cost[0]! + HQ_LEVELS.cost[1]!) / 10, 5);
+  });
+
+  it("the tracker keeps the score a side had just before it went out, however the match got there (a replay's seek)", async () => {
+    const { StandingsTracker } = await import("../src/game/standings");
+    const w = createMapWorld("ring-of-fire", { seed: 3 });
+    const t = new StandingsTracker();
+    for (let i = 0; i < 25; i++) {
+      step(w, []);
+      t.observe(w);
+    }
+    spawnUnit(w, "mastodon", "purple", 60, 30);
+    for (let i = 0; i < 12; i++) {
+      step(w, []);
+      t.observe(w);
+    }
+    const had = scoreOf(w, "purple");
+    for (const u of [...w.units.values()]) if (u.faction === "purple") u.hp = 0;
+    hqOf(w, "purple")!.hp = 0;
+    for (let i = 0; i < 3; i++) {
+      step(w, []);
+      t.observe(w);
+    }
+    const rows = t.rows(w);
+    expect(rows.at(-1)).toMatchObject({ faction: "purple", out: true });
+    expect(rows.at(-1)!.score).toBeCloseTo(had, 5);
+    // several out: still best first among themselves
+    expect(rows.filter((r) => !r.out).every((r, i, a) => i === 0 || a[i - 1]!.score >= r.score)).toBe(true);
+  });
+});

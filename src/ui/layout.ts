@@ -195,7 +195,24 @@ export function mountHudLayout(root: HTMLElement): HudLayout {
       }
     }
 
-    const vars = `${stripTop}|${stripW}|${tickNow}|${tickW}|${Math.round(bannerTop)}|${Math.round(cx)}|${under}|${pwTop}|${zoomTop}|${cardBottom}`;
+    // landscape: the calldown block, centred in the minimap's column, steps down below the minimap
+    // and the scoreboard under it when they reach that far (short screens put the scoreboard beside it)
+    let pwDown = false;
+    if (landscape && !window.matchMedia("(max-height: 560px)").matches) {
+      const powers = q(".powers");
+      const wrap = q(".minimap-wrap");
+      if (shown(powers) && shown(wrap)) {
+        const p = powers.getBoundingClientRect();
+        const m = wrap.getBoundingClientRect();
+        const h = powers.offsetHeight;
+        if (p.left < m.right && p.right > m.left && H / 2 - h / 2 < m.bottom + GAP.banner) {
+          pwTop = Math.round(Math.min(m.bottom + GAP.banner, H - h - 8));
+          pwDown = true;
+        }
+      }
+    }
+
+    const vars = `${stripTop}|${stripW}|${tickNow}|${tickW}|${Math.round(bannerTop)}|${Math.round(cx)}|${under}|${pwTop}|${zoomTop}|${cardBottom}|${pwDown}`;
     if (vars === lastVars) return;
     lastVars = vars;
     root.style.setProperty("--strip-top", `${stripTop}px`);
@@ -205,6 +222,7 @@ export function mountHudLayout(root: HTMLElement): HudLayout {
     root.style.setProperty("--banner-top", `${Math.round(bannerTop)}px`);
     root.style.setProperty("--banner-x", `${Math.round(cx)}px`);
     root.classList.toggle("tick-under", under);
+    root.classList.toggle("pw-down", pwDown);
     if (pwTop >= 0) root.style.setProperty("--pw-top", `${pwTop}px`);
     else root.style.removeProperty("--pw-top");
     if (zoomTop >= 0) root.style.setProperty("--zoom-top", `${zoomTop}px`);
