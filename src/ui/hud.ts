@@ -16,6 +16,7 @@ import { mapThumbUrl } from "../game/assets";
 import type { BuildView, Controller } from "../game/controller";
 import { PLAYER, isArmyUnit, isProducer, isRooted, pickProducer, pickResearcher } from "../game/controller";
 import { keyLabel, menuSlot, nextFactory, nextPage } from "./hotkeys";
+import { StandingsTracker } from "../game/standings";
 import { onAnnounce, type Announcement } from "../game/announce";
 import { radioCue } from "../game/announcer";
 import { mountAudioToggles } from "./audio-panel";
@@ -139,6 +140,10 @@ export interface Hud {
   togglePause(): void;
   /** A key pressed (KeyboardEvent.code): the open menu's button or tab, or the way to a building (MULTI-SELECT.md). False: not one of ours now. */
   hotkey(code: string, shift: boolean): boolean;
+  /** A tick was stepped (played, or a replay's seek): the scoreboard notes the scores. */
+  observeTick(): void;
+  /** Redraw the scoreboard now (after a seek). */
+  refreshStandings(): void;
   destroy(): void;
 }
 
@@ -397,7 +402,7 @@ export function createHud(api: HudApi): Hud {
     <div id="qstrip" class="qstrip" data-edge-avoid hidden></div>
     <div id="toasts" class="toasts"></div>
     <div id="banner" class="banner" hidden></div>
-    <div class="minimap-wrap"><canvas id="minimap"></canvas></div>
+    <div class="minimap-wrap"><canvas id="minimap"></canvas><div class="standings" id="standings" hidden></div><div class="standings pop" id="standpop" hidden></div></div>
     <div class="zoombtns">
       <button id="zoom-in" class="zb" title="Zoom in (+)">＋</button>
       <button id="zoom-out" class="zb" title="Zoom out (−)">−</button>
@@ -473,6 +478,93 @@ export function createHud(api: HudApi): Hud {
   };
   // Ops: goal pill under the clock, objectives card, end-screen stars (ui/ops.ts)
   const ops = w.ops ? createOpsHud($("#opspill"), root, w, { rematch: relaunch }) : null;
+
+  // ---------------------------------------------------------- scoreboard ---
+  // every side's score, best first (SCOREBOARD.md): not in Last Stand or an op, which have goals of their own
+  const standEl = $("#standings");
+  const showStandings = !w.survival && !w.ops;
+  /** What each side had when last in (a knocked-out side keeps it): fed every tick by the scene (Hud.observeTick). */
+  const tracker = new StandingsTracker();
+  let standAt = -Infinity;
+  let standKey = "";
+  // a tap shrinks it to the places alone, and back (remembered)
+  // (no choice made yet: the chips alone where there's little room, short phones held sideways and narrow ones)
+  let compact = window.matchMedia("(orientation: landscape) and (max-height: 560px), (max-width: 380px)").matches;
+  try {
+    const saved = localStorage.getItem("battledrones.standings");
+    if (saved) compact = saved === "compact";
+  } catch {
+    /* ignore */
+  }
+  // narrow phones held upright (SCOREBOARD.md): the chips stay a row under the minimap for good, and a
+  // tap pops the scores out below them for a few seconds, over the battlefield, then they go by themselves
+  const peekMode = window.matchMedia("(orientation: portrait) and (max-width: 380px)");
+  const popEl = $("#standpop");
+  let popTimer = 0;
+  const closePop = () => {
+    window.clearTimeout(popTimer);
+    popEl.hidden = true;
+    standEl.setAttribute("aria-expanded", "false");
+  };
+  const openPop = () => {
+    popEl.innerHTML = standEl.innerHTML;
+    popEl.hidden = false;
+    standEl.setAttribute("aria-expanded", "true");
+    window.clearTimeout(popTimer);
+    popTimer = window.setTimeout(closePop, 4000);
+  };
+  popEl.addEventListener("click", closePop);
+  shield(popEl);
+  // (a tap anywhere else closes it, and still does what it does there)
+  window.addEventListener("pointerdown", (e) => {
+    if (!popEl.hidden && !popEl.contains(e.target as Node) && !standEl.contains(e.target as Node)) closePop();
+  }, true);
+  const syncPeek = () => {
+    standEl.classList.toggle("compact", compact || peekMode.matches);
+    if (!peekMode.matches) closePop();
+  };
+  peekMode.addEventListener("change", syncPeek);
+  standEl.addEventListener("click", () => {
+    if (peekMode.matches) return popEl.hidden ? openPop() : closePop();
+    compact = !compact;
+    standEl.classList.toggle("compact", compact);
+    standEl.setAttribute("aria-pressed", String(compact));
+    try {
+      localStorage.setItem("battledrones.standings", compact ? "compact" : "full");
+    } catch {
+      /* ignore */
+    }
+    layout.refresh();
+  });
+  syncPeek();
+  standEl.setAttribute("role", "button");
+  standEl.setAttribute("tabindex", "0");
+  standEl.setAttribute("aria-label", "Scoreboard: tap for the places alone, or the scores");
+  standEl.setAttribute("aria-pressed", String(compact));
+  standEl.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), standEl.click()));
+  shield(standEl);
+  /** Redrawn every 2 s of real time (scores swing tick to tick in a fight). */
+  function renderStandings(): void {
+    if (!showStandings) return;
+    const now = performance.now();
+    if (now - standAt < 2000) return;
+    standAt = now;
+    const rows = tracker.rows(w);
+    const names = api.duel?.names ?? null;
+    // (watching: the AIs by personality, as the versus pill names them)
+    const name = (f: Faction) => (f === PLAYER && !api.ctrl.spectator ? "You" : names?.[f] ?? api.strategies?.[f] ?? SIDE_NAME[f]);
+    const html = rows
+      .map((r, i) => `<div class="st-row st-${r.faction}${r.out ? " out" : ""}${r.faction === PLAYER && !api.ctrl.spectator ? " me" : ""}" ${r.out ? ' title="Knocked out"' : ""}><b class="st-place">${r.out ? "✕" : i + 1}</b><span class="st-name">${escHtml(name(r.faction))}${r.out ? '<span class="st-gone"> · out</span>' : ""}</span><span class="st-score">${Math.round(r.score).toLocaleString("en-GB")}</span></div>`)
+      .join("");
+    if (html === standKey) return;
+    standKey = html;
+    standEl.innerHTML = html;
+    if (!popEl.hidden) popEl.innerHTML = html;
+    if (standEl.hidden) {
+      standEl.hidden = false;
+      layout.refresh();
+    }
+  }
 
   // ---------------------------------------------------------- build bar ---
   /** What the selection offers (ui/menus.ts), null: no bar; and the page of it that is open. */
@@ -1531,6 +1623,7 @@ export function createHud(api: HudApi): Hud {
     }
     surv?.update();
     ops?.update();
+    renderStandings();
 
     const ctrl = api.ctrl;
     tutorial();
@@ -1957,6 +2050,11 @@ export function createHud(api: HudApi): Hud {
     },
     togglePause,
     hotkey,
+    observeTick: () => tracker.observe(w),
+    refreshStandings: () => {
+      standAt = -Infinity;
+      renderStandings();
+    },
     destroy() {
       offAnnounce();
       offMute();
@@ -1980,6 +2078,7 @@ function cargoHtml(c: Unit): string {
 export const HELP_HTML = `
   <h3>Goal</h3><p>Destroy the enemy HQ and every Goliath it has. Protect yours: while a Goliath stands you aren't beaten, even with your HQ gone.</p>
   <h3>Openers</h3><p>Every skirmish starts with a pick: <b>Blitz</b> (Fab Plant + 3 Stingers), <b>Industry</b> (Fab Plant, a third harvester, +200 scrap) or <b>Air Wing</b> (Airpad + 3 Wasps). The enemy picks one too.</p>
+  <h3>Scoreboard</h3><p>Under the minimap, every side's score, best first: its troops, buildings, research and kills. A side knocked out is crossed out at the bottom. Tap it to show the places alone.</p>
   <h3>Opponents</h3><p>Tap <b>🤖 Opponents</b> on the menu to choose each AI's difficulty and style (Rush, Boom, Ironclad and so on). On a four-player map you can leave Green's or Purple's corner empty to play one or two AIs instead of three; Red always plays, opposite you when alone. A match counts at its easiest opponent's difficulty, and one with a corner empty earns no map stars or medals.</p>
   <h3>Commander powers</h3><p>The ⚡ meter on the right fills slowly, and faster when you lose units. Spend it on <b>Barrage</b> (3 shells), <b>EMP</b> (freezes enemies for 4 s) or <b>Drop Pod</b> (3 units land where you can see): tap the button, then the map. At 6:00 the <b>Sky Hammer</b> comes online for both sides, an orbital strike every ${POWERS.hammer.cooldown / 60} minutes. Every strike shows a warning circle first: red ones are the enemy's, so move out!</p>
   <h3>Objectives</h3><p>📡 <b>Uplinks</b> sit in the contested middle of every map: park units in the ring to fill its bar (aircraft count half, harvesters not at all; with both sides inside it freezes). Holding one pays ${OBJECTIVES.uplink.income} scrap/s, lights up the fog around it and charges your ⚡ meter. 📦 <b>Supply drops</b> land in pairs from 1:30, every 75 s, announced 10 s ahead to both sides: the first unit to reach a crate takes it (scrap, Veterans, Field Repair, ⚡ charge, or a rare free Lancer). Unclaimed crates burn out after 45 s.</p>

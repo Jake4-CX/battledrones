@@ -187,6 +187,114 @@ button {
   border: 1px solid var(--line-hi);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
+/* the scoreboard under the minimap (SCOREBOARD.md): best first, a tap shrinks it to the places */
+.standings {
+  pointer-events: auto;
+  margin-top: 3px;
+  padding: 2px 4px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 17px;
+  cursor: pointer;
+}
+.st-row {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  gap: 4px;
+  align-items: center;
+}
+.st-place { color: var(--dim); font-size: 10px; }
+.st-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-score { font-variant-numeric: tabular-nums; color: #dfe6f2; }
+.st-blue .st-name { color: #6ea2ff; }
+.st-red .st-name { color: #ff7a68; }
+.st-green .st-name { color: #5fd88a; }
+.st-purple .st-name { color: #bb8cff; }
+.st-row.me .st-name::before { content: "▸"; margin-right: 1px; }
+.st-row.out { opacity: 0.5; }
+.st-row.out .st-name,
+.st-row.out .st-score { text-decoration: line-through; }
+.st-gone { color: var(--dim); font-weight: 600; text-decoration: none; }
+/* the chips alone: a row of places in each side's colour (a tap brings the scores back) */
+.standings.compact {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  gap: 3px;
+  padding: 2px;
+  /* (as wide as its chips, at the right: clear of whatever reaches under the minimap) */
+  width: max-content;
+  margin-left: auto;
+}
+.standings.compact .st-row { display: block; }
+.standings.compact .st-name,
+.standings.compact .st-score { display: none; }
+.standings.compact .st-place {
+  display: block;
+  min-width: 20px;
+  height: 20px;
+  line-height: 20px;
+  border-radius: 5px;
+  text-align: center;
+  font-size: 11px;
+  color: #fff;
+  text-shadow: 0 1px 2px #000;
+}
+.standings.compact .st-blue .st-place { background: #2a6cf2; }
+.standings.compact .st-red .st-place { background: #e0322e; }
+.standings.compact .st-green .st-place { background: #1fae4c; }
+.standings.compact .st-purple .st-place { background: #8a42f0; }
+.standings.compact .st-row.me .st-place { box-shadow: 0 0 0 2px #fff; }
+/* the scores popped out from the chips (narrow phones held upright): see below */
+.standings.pop { display: none; }
+/* short phones held sideways: beside the minimap, not under it (the calldown block sits there);
+   a tap switches between the scores and the chips */
+@media (orientation: landscape) and (max-height: 560px) {
+  .standings {
+    position: absolute;
+    right: calc(100% + 6px);
+    /* (below the top bar's first row, which reaches this far on narrow phones) */
+    top: 36px;
+    min-width: 112px;
+    margin: 0;
+    background: var(--panel);
+    border: 1px solid var(--line-hi);
+    box-shadow: var(--lift);
+  }
+  /* (the chips: a column level with the minimap's foot, clear of the top bar's second row) */
+  .standings.compact {
+    top: auto;
+    bottom: 3px;
+    min-width: 0;
+    flex-direction: column;
+    padding: 3px;
+  }
+}
+/* narrow phones held upright: the scores pop out under the row of chips, at the right edge */
+@media (orientation: portrait) and (max-width: 380px) {
+  .standings.pop:not([hidden]) {
+    display: block;
+    position: absolute;
+    top: calc(100% + 14px); /* below the fight meter, which ends level with the minimap */
+    right: 0;
+    z-index: 7;
+    min-width: 124px;
+    margin: 0;
+    padding: 4px 6px;
+    background: var(--panel-solid);
+    border: 1px solid var(--line-hi);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+    animation: toastIn 0.16s ease-out;
+  }
+}
+/* landscape, taller: the calldown block steps down under the scoreboard (src/ui/layout.ts) */
+@media (orientation: landscape) and (min-height: 561px) {
+  #hud.pw-down .powers {
+    top: var(--pw-top);
+    transform: none;
+  }
+}
 #minimap {
   display: block;
   pointer-events: auto;

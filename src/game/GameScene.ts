@@ -672,12 +672,14 @@ export class GameScene {
       this.chronicle.tick();
       this.keepChronicle();
       feed.afterTick(this.world, true);
+      this.hud.observeTick();
     }
     this.world.fx = [];
     this.simSeconds = this.world.tick / TICK_RATE;
     this.snapshotPrev();
     // (the Uplinks and crates are new objects after a rewind, and a seek's steps ran with their events unseen)
     this.objFx.resync();
+    this.hud.refreshStandings();
   }
 
   /** A watched match: the chronicle at a keyframe tick, for a seek back (once per tick: a seek forward plays it again). */
@@ -1131,6 +1133,7 @@ export class GameScene {
   }
 
   private afterTick(): void {
+    this.hud.observeTick(); // (the scoreboard notes the scores)
     // first: game-speed safety may drop to 1× and say why, so the alerts below can stay quiet
     this.aware.events(this.world.fx, this.simSeconds);
     this.cine?.events(this.world.fx, this.simSeconds);
