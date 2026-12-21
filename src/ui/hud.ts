@@ -496,10 +496,9 @@ export function createHud(api: HudApi): Hud {
   } catch {
     /* ignore */
   }
-  // short phones held sideways (SCOREBOARD.md): the chips stand in a column by the minimap for good, and a
+  // narrow phones held upright (SCOREBOARD.md): the chips stay a row under the minimap for good, and a
   // tap pops the scores out below them for a few seconds, over the battlefield, then they go by themselves
-  // (and narrow phones held upright: their chips stay a row under the minimap)
-  const peekMode = window.matchMedia("(orientation: landscape) and (max-height: 560px), (orientation: portrait) and (max-width: 380px)");
+  const peekMode = window.matchMedia("(orientation: portrait) and (max-width: 380px)");
   const popEl = $("#standpop");
   let popTimer = 0;
   const closePop = () => {
