@@ -70,7 +70,7 @@ export function mountOpponents(menu: HTMLElement, changed: () => void): MenuOppo
       "oppsheet",
       `<h2>🤖 Opponents</h2>
        <p class="sh-sub">${four ? "Who sits in each corner of " : "Who you play on "}${def.name}, and how they play.</p>
-       <div class="opp-row you"><span class="opp-who"><i class="opp-dot blue"></i><b>You</b>${four ? `<small>${CORNER.blue}</small>` : ""}</span>${four ? teamHtml("Your", gameMode.opponents.you) : ""}</div>
+       <div class="opp-row you${four ? " four" : ""}"><span class="opp-who"><i class="opp-dot blue"></i><b>You</b>${four ? `<small>${CORNER.blue}</small>` : ""}</span>${four ? teamHtml("Your", gameMode.opponents.you) : ""}</div>
        <div class="opp-rows">${rows()}</div>
        ${four ? `<p class="opp-teams" aria-live="polite">🤝 <span>${teamsLine(def, gameMode.opponents)}</span></p>` : ""}
        <p class="sh-note">${four ? "Red always plays: alone, it takes the corner opposite you. Sides on one team are allies: they share sight and win together. A match with teams or a corner empty earns XP but no map stars or medals. " : ""}A match counts at its easiest enemy's difficulty.</p>
