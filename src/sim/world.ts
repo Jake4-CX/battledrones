@@ -240,8 +240,7 @@ const REACH_SLACK = 0.35;
  * is reachable; otherwise (an island, a target out over the sea) the centre
  * of some tile of that region — where pathing stops — must lie within range
  * of it, with a little slack. `dist` measures from a point to the target
- * (default: to (x, y); a building passes its footprint distance). `now`:
- * with the buildings in the way as they stand (liveGround), not terrain alone.
+ * (default: to (x, y); a building passes its footprint distance).
  */
 export function canGetWithin(
   w: World,
@@ -252,15 +251,13 @@ export function canGetWithin(
   y: number,
   range: number,
   dist: (px: number, py: number) => number = (px, py) => hypot(px - x, py - y),
-  span = 0,
-  now = false
+  span = 0
 ): boolean {
   if (mc === "air") return true;
-  const labels = now ? liveGround(w, mc).labels : regionLabels(w, mc);
-  const at = (px: number, py: number) => (inBounds(w, Math.floor(px), Math.floor(py)) ? labels[tileIndex(w, Math.floor(px), Math.floor(py))]! : 0);
-  const reg = at(fx, fy);
+  const reg = regionAt(w, Math.floor(fx), Math.floor(fy), mc);
   if (!reg) return true; // standing somewhere odd (a bail-out, a building edge): don't second-guess
-  if (at(x, y) === reg) return true;
+  if (regionAt(w, Math.floor(x), Math.floor(y), mc) === reg) return true;
+  const labels = regionLabels(w, mc);
   const R = Math.ceil(range + span);
   const x0 = Math.max(0, Math.floor(x - R));
   const x1 = Math.min(w.width - 1, Math.floor(x + R));

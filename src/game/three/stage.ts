@@ -251,15 +251,17 @@ export class Stage {
       frameMs, workMs
     );
     if (!step) return;
-    if ("ratio" in step) this.setRatio(step.ratio);
-    else if (step.shadows === "small") {
-      const shadow = this.sun.shadow;
+    if (step.ratio !== undefined) this.setRatio(step.ratio);
+    if (step.shadows === undefined) return;
+    const shadow = this.sun.shadow;
+    if (step.shadows === "small" && shadow.mapSize.x > 1024) {
       shadow.mapSize.set(1024, 1024);
       shadow.radius = 2;
       shadow.map?.dispose();
       shadow.map = null;
       this.shadowHalf = 0;
-    } else this.setShadows(step.shadows === "on");
+    }
+    if (shadowMap.enabled !== (step.shadows !== "off")) this.setShadows(step.shadows !== "off");
   }
 
   private setRatio(r: number): void {

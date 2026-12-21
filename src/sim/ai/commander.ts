@@ -1402,7 +1402,9 @@ function depotSite(
   if (!spot || dist(spot.tx + 1, spot.ty + 1, best.x, best.y) > 5) return null;
   // reachable by ground from just behind the HQ (in the side's own frame)
   const [bx, by] = fr.vec(0, 2.5);
-  if (!findPath(w, hqC.x + bx, hqC.y + by, best.x, best.y, "ground", faction)) return null;
+  // (a field buildings shut in: the way there ends short of it)
+  const end = findPath(w, hqC.x + bx, hqC.y + by, best.x, best.y, "ground", faction)?.at(-1);
+  if (!end || dist(end.x, end.y, best.x, best.y) > 1.5) return null;
   return { spot };
 }
 

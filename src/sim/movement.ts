@@ -3,12 +3,14 @@ import { borderMask, mayBeAt, openTo } from "./ceasefire";
 import { canWalk, distToFootprint, goliathReachAt, isLifted } from "./goliath";
 import { crushes, isInfantry, tickCrush } from "./infantry";
 import { Terrain, type Faction, type Unit, type World } from "./types";
-import { canGetWithin, domainOf, frameTileOf, inBounds, liveGround, moveClassOf, passable, regionAt, regionLabels, terrainAt, terrainSpeed, type LandClass, type MoveClass } from "./world";
+import { domainOf, frameTileOf, inBounds, liveGround, moveClassOf, passable, regionAt, regionLabels, terrainAt, terrainSpeed, type LandClass, type MoveClass } from "./world";
 import { NEIGHBOURS, QUARTER, allied, turnVec } from "./sides";
 import { atan2, cos, hypot, sin } from "./fmath";
 import { speedMult } from "./upgrades";
 
 const ARRIVE_DIST = 0.25;
+/** How far short of a tile's centre a unit may stop and still be in range from it. */
+const FIRING_SLACK = 0.35;
 /** How long (ticks) a unit leaves alone a target it found it can't get in range of. */
 export const IGNORE_TICKS = 30;
 /** Consume en-route waypoints loosely — tight radii livelock grouped units. */
@@ -50,8 +52,8 @@ let scratch: { g: Float32Array; from: Int32Array; seen: Uint32Array; shut: Uint3
 let heapF = new Float64Array(4096);
 let heapI = new Int32Array(4096);
 
-/** How many searches ran and how many tiles they closed, ever: for tests and measuring (nothing in the sim reads it). */
-export const SEARCH = { runs: 0, tiles: 0 };
+/** How many searches ran, tiles they closed, and spots tried for a goal out of reach, ever: for tests and measuring (nothing in the sim reads it). */
+export const SEARCH = { runs: 0, tiles: 0, probes: 0 };
 
 /**
  * 8-directional A* over the tile grid, weighted by terrain speed (roads are
@@ -108,10 +110,11 @@ export function findPath(
     for (let r = 1; r <= reach && !found; r++) {
       let bestD = Infinity;
       for (let i = -r; i <= r; i++)
-        for (let j = -r; j <= r; j++) {
+        // (the ring's edge alone: its first and last rows, and both ends of the rest)
+        for (let j = -r; j <= r; j += i === -r || i === r ? 1 : 2 * r) {
           const [dx, dy] = turnVec(q, j, i);
-          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-          if (!ok(gx + dx, gy + dy)) continue;
+          SEARCH.probes++;
+          if (!inBounds(w, gx + dx, gy + dy) || !ok(gx + dx, gy + dy)) continue;
           const d = hypot(gx + dx - sx, gy + dy - sy);
           if (d < bestD) {
             bestD = d;
@@ -285,8 +288,12 @@ function followRoute(w: World, u: Unit, x: number, y: number, mc: LandClass, sla
   const label = (px: number, py: number) => (inBounds(w, Math.floor(px), Math.floor(py)) ? labels[Math.floor(py) * w.width + Math.floor(px)]! : 0);
   if (label(on.x, on.y) === 0 || label(on.x, on.y) !== label(u.x, u.y)) return null;
   const onto = findPath(w, u.x, u.y, on.x, on.y, mc, u.faction);
-  if (!onto || onto.length > 3 * FOLLOW_AHEAD) return null;
-  return { path: [...onto, ...lead.path!.slice(FOLLOW_AHEAD)], goal: { ...lead.pathGoal! } };
+  // (a wall between them: the way onto its route would be a way round, or back past here)
+  if (!onto || onto.length > 1.3 * hypot(on.x - u.x, on.y - u.y) + 2) return null;
+  const rest = lead.path!.slice(FOLLOW_AHEAD);
+  const beside = (p: { x: number; y: number }) => Math.abs(p.x - u.x) < 1.5 && Math.abs(p.y - u.y) < 1.5;
+  if (rest.some((p) => beside(p) || onto.some((o, i) => i < onto.length - 1 && o.x === p.x && o.y === p.y))) return null;
+  return { path: [...onto, ...rest], goal: { ...lead.pathGoal! } };
 }
 
 /**
@@ -354,14 +361,67 @@ function reachFor(w: World, u: Unit, id: number): number {
   return goliathReachAt(u, t ? domainOf(t) : "ground");
 }
 
-/** Is there a spot on the ground `u` can get to right now from which it could hit target `id` (nearest point `p`)? */
-function inReachNow(w: World, u: Unit, id: number, p: { x: number; y: number }): boolean {
+/** The live label of the tile under a point (0: off the map, or nobody of this class can stand there). */
+function stretchAt(w: World, labels: Int32Array, x: number, y: number): number {
+  const tx = Math.floor(x);
+  const ty = Math.floor(y);
+  return inBounds(w, tx, ty) ? labels[ty * w.width + tx]! : 0;
+}
+
+/**
+ * Is target `id` cut off from the ground `u` stands on right now (a walled
+ * yard, the far shore)? A building is reached at the edge of its footprint.
+ */
+function cutOff(w: World, u: Unit, id: number, mc: LandClass): boolean {
+  const { labels } = liveGround(w, mc);
+  const here = stretchAt(w, labels, u.x, u.y);
+  if (here === 0) return false; // (standing somewhere odd: don't second-guess)
+  const b = w.buildings.get(id);
+  if (!b) {
+    const t = w.units.get(id);
+    return !!t && domainOf(t) === "ground" && stretchAt(w, labels, t.x, t.y) !== here && !t.goliath;
+  }
+  const size = BUILDINGS[b.kind].size;
+  for (let k = -1; k <= size; k++)
+    for (const [x, y] of [[b.tx + k, b.ty - 1], [b.tx + k, b.ty + size], [b.tx - 1, b.ty + k], [b.tx + size, b.ty + k]] as const)
+      if (stretchAt(w, labels, x, y) === here) return false;
+  return true;
+}
+
+/**
+ * Where to hit a target that is cut off (cutOff): the nearest tile of `u`'s
+ * own ground in range of it, or null when there is none. The spot it is on
+ * its way to already is kept while it will do.
+ */
+function firingSpot(w: World, u: Unit, id: number, p: { x: number; y: number }, mc: LandClass): { x: number; y: number } | null {
+  const { labels } = liveGround(w, mc);
+  const here = stretchAt(w, labels, u.x, u.y);
   const b = w.buildings.get(id);
   const size = b ? BUILDINGS[b.kind].size : 0;
-  return canGetWithin(
-    w, moveClassOf(u.kind), u.x, u.y, p.x, p.y, reachFor(w, u, id),
-    b ? (px, py) => distToFootprint(b.tx, b.ty, size, px, py) : undefined, size, true
-  );
+  const range = reachFor(w, u, id) - FIRING_SLACK;
+  const minRange = UNITS[u.kind].minRange ?? 0;
+  const good = (x: number, y: number) => {
+    const d = b ? distToFootprint(b.tx, b.ty, size, x, y) : hypot(x - p.x, y - p.y);
+    return d <= range && d >= minRange && stretchAt(w, labels, x, y) === here && openTo(w, u.faction, x, y);
+  };
+  if (u.path && u.pathGoal && good(u.pathGoal.x, u.pathGoal.y)) return u.pathGoal;
+  const q = QUARTER[u.faction];
+  const [cx, cy] = frameTileOf(w, u.faction, p.x, p.y);
+  const r = Math.ceil(range + size);
+  let best: { x: number; y: number } | null = null;
+  let bestD = Infinity;
+  for (let i = -r; i <= r; i++)
+    for (let j = -r; j <= r; j++) {
+      const [dx, dy] = turnVec(q, j, i);
+      const x = cx + dx + 0.5;
+      const y = cy + dy + 0.5;
+      const d = hypot(x - u.x, y - u.y);
+      if (d < bestD && good(x, y)) {
+        best = { x, y };
+        bestD = d;
+      }
+    }
+  return best;
 }
 
 /** Where to drive to reach a building: the nearest point of its footprint. */
@@ -417,11 +477,16 @@ export function tickMovement(w: World, pausedIds: Set<number>, spots: Map<number
       }
       const minRange = UNITS[u.kind].minRange ?? 0;
       const d = hypot(p.x - u.x, p.y - u.y);
+      // (it waited at the ceasefire line, with nowhere to go: the line is open now)
+      if (u.path?.length === 0 && openTo(w, u.faction, p.x, p.y)) u.path = null;
+      const mc = moveClassOf(u.kind);
+      const cut = mc !== "air" && cutOff(w, u, o.targetId, mc);
+      const at = (cut && firingSpot(w, u, o.targetId, p, mc)) || p;
       if (minRange > 0 && d < minRange) {
         // artillery: back off out of minimum range instead of closing in
         const k = (minRange + 0.8) / Math.max(d, 0.01);
         moveUnitToward(w, u, p.x + (u.x - p.x) * k, p.y + (u.y - p.y) * k);
-      } else if (!moveUnitToward(w, u, p.x, p.y)) {
+      } else if (!moveUnitToward(w, u, at.x, at.y)) {
         continue; // (on its way)
       } else if (!openTo(w, u.faction, p.x, p.y)) {
         // waiting at the ceasefire line, whatever its target stands on: it has arrived (no new search
@@ -432,9 +497,8 @@ export function tickMovement(w: World, pausedIds: Set<number>, spots: Map<number
         // (combat pauses it once in range.) Got as close as the ground allows and still out of
         // range of a target across the water, or shut in by buildings: give it up, so the unit
         // fights what it can reach (the walls round it, say)
-        const mc = moveClassOf(u.kind);
         const here = regionAt(w, Math.floor(u.x), Math.floor(u.y), mc);
-        if (here && (regionAt(w, Math.floor(p.x), Math.floor(p.y), mc) !== here || !inReachNow(w, u, o.targetId, p))) {
+        if (cut || (here && regionAt(w, Math.floor(p.x), Math.floor(p.y), mc) !== here)) {
           u.ignore = { id: o.targetId, until: w.tick + IGNORE_TICKS };
           u.order = { type: "idle" };
         }
