@@ -12,7 +12,8 @@ import { setLocalSide } from "./game/controller";
 import { activeMutators, duelSetup, gameMode, loadSettings, saveSettings, unchartedMatch, type GameType } from "./game/mode";
 import { loadBest } from "./game/survival";
 import { HELP_HTML } from "./ui/hud";
-import { mountMenuCareer, openSheet, starsText } from "./ui/career";
+import { openDialog } from "./ui/dialog";
+import { mountMenuCareer, starsText } from "./ui/career";
 import { dailyOp, today, type DailyOp } from "./game/daily";
 import { opById, type OpDef } from "./sim/ops";
 import type { MutatorId } from "./sim/rules";
@@ -796,13 +797,9 @@ function showMenu(linkedMap?: string | null): void {
     else d.showLobby(o);
   };
   const duelUpdate = () => {
-    const wrap = openSheet(
-      menu,
-      "duelupdate",
-      `<h2>🔊 Duel a friend</h2>
+    const wrap = openDialog({ host: menu, cls: "duelupdate", html: `<h2>🔊 Duel a friend</h2>
        <p class="sh-sub">${DUEL_UPDATE}</p>
-       <div class="sh-actions"><button class="cta alt sheet-close">Close</button><button class="cta" id="duel-reload">Reload</button></div>`
-    );
+       <div class="sh-actions"><button class="cta alt sheet-close">Close</button><button class="cta" id="duel-reload">Reload</button></div>` }).el;
     wrap.querySelector("#duel-reload")!.addEventListener("click", () => fullscreen.reload());
   };
   duelBtn.addEventListener("click", () => {
@@ -826,8 +823,8 @@ function showMenu(linkedMap?: string | null): void {
   };
   const ffaFailed = (e: unknown) => {
     console.warn("four-player battle:", e);
-    openSheet(menu, "ffaupdate", `<h2>🌐 Four-player battle</h2><p class="sh-sub">${DUEL_UPDATE}</p>
-       <div class="sh-actions"><button class="cta alt sheet-close">Close</button></div>`);
+    openDialog({ host: menu, cls: "ffaupdate", html: `<h2>🌐 Four-player battle</h2><p class="sh-sub">${DUEL_UPDATE}</p>
+       <div class="sh-actions"><button class="cta alt sheet-close">Close</button></div>` });
   };
   const ffaClosed = () => {
     if (!starting) music.play("menu", biomeOf(shownMap()));

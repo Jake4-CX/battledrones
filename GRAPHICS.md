@@ -12,7 +12,9 @@ cooler and longer on battery, or as good as it can look.
 
 ## What you see
 
-The pause menu gets a **🖥 Graphics** button that opens four rows:
+The pause menu gets a **🖥 Graphics** button. It opens a dialog of its own, and the
+pause menu steps aside meanwhile, so each change can be seen on the battlefield behind
+it. Done, Escape or a tap beside it goes back to the pause menu. It has four rows:
 
 - **Battery saver:** off or on. On, it draws 30 frames a second, a softer picture
   and no shadows, whatever the other rows say; off, they are as you left them.
@@ -22,8 +24,10 @@ The pause menu gets a **🖥 Graphics** button that opens four rows:
 - **Shadows:** **Auto**, On or Off.
 
 Under them, how it runs right now: "Drawing 60 frames a second at full sharpness,
-with shadows". Every choice takes effect at once, behind the menu, and is remembered
-on that device.
+with shadows". Every choice takes effect at once and is remembered on that device.
+
+The dialog is the game's one kind (`src/ui/dialog.ts` openDialog): the menu's Opponents,
+Mutators, Career and Replay panels use it too, and whatever comes next can.
 
 ## Rules
 

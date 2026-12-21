@@ -1,3 +1,4 @@
+import { openDialog } from "./dialog";
 import { DIFFICULTY, STRATEGIES, type Difficulty } from "../sim/ai/commander";
 import { AWARDS, MEDALS, MEDAL_IDS, type MedalId } from "../sim/awards";
 import { MAPS, mapById, mapBansMutator } from "../sim/maps";
@@ -188,20 +189,6 @@ export function mountMenuCareer(menu: HTMLElement, hooks: { playDaily(op: DailyO
   };
 }
 
-export function openSheet(host: HTMLElement, cls: string, html: string): HTMLElement {
-  host.querySelector(".sheet-wrap")?.remove();
-  const wrap = document.createElement("div");
-  wrap.className = "sheet-wrap";
-  wrap.innerHTML = `<div class="sheet ${cls}" role="dialog">${html}</div>`;
-  host.appendChild(wrap);
-  const close = () => wrap.remove();
-  wrap.addEventListener("click", (e) => {
-    if (e.target === wrap) close();
-  });
-  wrap.querySelectorAll(".sheet-close").forEach((b) => b.addEventListener("click", close));
-  return wrap;
-}
-
 /** Mutator picker: tap chips to toggle; applies to Skirmish (and AI vs AI). */
 export function showMutatorSheet(host: HTMLElement, onDone: () => void): void {
   const def = mapById(gameMode.mapId);
@@ -212,15 +199,11 @@ export function showMutatorSheet(host: HTMLElement, onDone: () => void): void {
     return `<button class="mutchip${on ? " on" : ""}${why ? " blocked" : ""}" data-id="${id}" aria-pressed="${on}">
       <em>${m.icon}</em><b>${m.name}</b><small>${why ?? m.desc}</small></button>`;
   }).join("");
-  const wrap = openSheet(
-    host,
-    "mutsheet",
-    `<h2>🧪 Mutators</h2>
+  const wrap = openDialog({ host, cls: "mutsheet", html: `<h2>🧪 Mutators</h2>
      <p class="sh-sub">Twist the rules of your next skirmish. Both sides play by them.</p>
      <div class="mutgrid">${chips}</div>
      <p class="sh-note">Mutated matches earn XP and medals but no map stars.</p>
-     <div class="sh-actions"><button class="cta alt" id="mut-clear">Clear all</button><button class="cta sheet-close" id="mut-done">Done</button></div>`
-  );
+     <div class="sh-actions"><button class="cta alt" id="mut-clear">Clear all</button><button class="cta sheet-close" id="mut-done">Done</button></div>` }).el;
   const refresh = () =>
     wrap.querySelectorAll<HTMLElement>(".mutchip").forEach((el) => {
       const on = gameMode.mutators.includes(el.dataset.id as MutatorId);
@@ -282,10 +265,7 @@ export function showCareerSheet(host: HTMLElement, c: CareerData = loadCareer())
   const ladder = RANKS.map(
     (k, i) => `<li class="${i < r.index ? "past" : i === r.index ? "now" : ""}">${insigniaSvg(i)}<span>${k.name}</span><small>${fmt(k.xp)}</small></li>`
   ).join("");
-  openSheet(
-    host,
-    "careersheet",
-    `<div class="cs-head">${insigniaSvg(r.index)}
+  openDialog({ host, cls: "careersheet", html: `<div class="cs-head">${insigniaSvg(r.index)}
        <div><h2>${r.name}</h2>
          <p class="cs-xp">${fmt(c.xp)} XP${r.next !== null ? ` · ${fmt(r.next - c.xp)} to ${r.nextName}` : " · top rank"}</p>
          <div class="rb-bar big"><i style="width:${(r.progress * 100).toFixed(1)}%"></i></div></div>
@@ -307,8 +287,7 @@ export function showCareerSheet(host: HTMLElement, c: CareerData = loadCareer())
      <table class="cs-table"><tr><th></th>${diffs.map((d) => `<th>${diffName(d)}</th>`).join("")}</tr>${lsRows}</table>
      <h3>Ranks</h3><ol class="ladder">${ladder}</ol>
      <p class="sh-note">XP: wins 100 · losses 30 (× Easy 1 / Normal 1.5 / Hard 2.2) · 25 per medal · Last Stand 10 per wave · Daily Op win +100 · Ops 60 per clear, +100 the first time, +40 per new star. Spectated games don't count.</p>
-     <div class="sh-actions"><button class="cta sheet-close">Close</button></div>`
-  );
+     <div class="sh-actions"><button class="cta sheet-close">Close</button></div>` });
 }
 
 // ------------------------------------------------------------- end screen ---

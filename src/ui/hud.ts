@@ -19,7 +19,8 @@ import { keyLabel, menuSlot, nextFactory, nextPage } from "./hotkeys";
 import { StandingsTracker, teamTotals, type Standing } from "../game/standings";
 import { onAnnounce, type Announcement } from "../game/announce";
 import { radioCue } from "../game/announcer";
-import { mountGraphicsPanel } from "./graphics-panel";
+import type { Dialog } from "./dialog";
+import { openGraphics } from "./graphics-panel";
 import type { DrawingNow } from "../game/graphics";
 import { mountAudioToggles } from "./audio-panel";
 import { createSurvivalHud } from "./survival";
@@ -1482,8 +1483,7 @@ export function createHud(api: HudApi): Hud {
         ${pauseRulesHtml(w)}
         <button class="cta" id="p-resume">▶ Resume</button>
         <div id="p-sound"></div>
-        <button class="cta alt" id="p-gfx" aria-expanded="false">🖥 Graphics</button>
-        <div id="p-gfxbox" class="gfx" hidden></div>
+        <button class="cta alt" id="p-gfx" aria-haspopup="dialog">🖥 Graphics</button>
         <button class="cta alt" id="p-help">How to play</button>
         <button class="cta alt" id="p-bb">Build bar: ${root.classList.contains("bb-bottom") ? "Bottom" : "Side"}</button>
         ${uncharted || duel ? "" : `<button class="cta alt" id="p-fog">${api.ctrl.showFog ? "Reveal map (debug)" : "Restore fog of war"}</button>`}
@@ -1492,15 +1492,10 @@ export function createHud(api: HudApi): Hud {
       </div>`;
     shield(pauseEl);
     const offSound = mountAudioToggles(pauseEl.querySelector<HTMLElement>("#p-sound")!);
-    let offGfx: (() => void) | null = null;
-    offToggles = () => (offSound(), offGfx?.());
-    pauseEl.querySelector("#p-gfx")!.addEventListener("click", (e) => {
-      const box = pauseEl.querySelector<HTMLElement>("#p-gfxbox")!;
-      box.hidden = !box.hidden;
-      (e.currentTarget as HTMLElement).setAttribute("aria-expanded", String(!box.hidden));
-      offGfx?.();
-      offGfx = box.hidden ? null : mountGraphicsPanel(box, api.drawing);
-    });
+    // a dialog over the pause menu (ui/dialog.ts): the menu steps aside while it's up, and a match that ends under it takes it along
+    let dialog: Dialog | null = null;
+    offToggles = () => (offSound(), dialog?.close());
+    pauseEl.querySelector("#p-gfx")!.addEventListener("click", () => (dialog = openGraphics(root, api.drawing, pauseEl)));
     pauseEl.querySelector("#p-resume")!.addEventListener("click", togglePause);
     pauseEl.querySelector("#p-help")!.addEventListener("click", () => {
       const h = pauseEl.querySelector<HTMLElement>("#p-helptext")!;

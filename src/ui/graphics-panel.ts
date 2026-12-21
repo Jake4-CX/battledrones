@@ -1,8 +1,9 @@
 /**
- * The pause menu's graphics choices (GRAPHICS.md): battery saver, frame rate,
- * sharpness and shadows for this device, and a line saying how the game runs
- * with them. Every tap takes effect at once.
+ * The graphics choices (GRAPHICS.md), in a dialog of their own over the pause
+ * menu: battery saver, frame rate, sharpness and shadows for this device, and
+ * a line saying how the game runs with them. Every tap takes effect at once.
  */
+import { openDialog, type Dialog } from "./dialog";
 import { describeNow, effective, graphics, onGraphics, setGraphics, type DrawingNow, type Graphics } from "../game/graphics";
 
 const ROWS: { k: keyof Graphics; label: string; options: [Graphics[keyof Graphics], string][] }[] = [
@@ -12,13 +13,26 @@ const ROWS: { k: keyof Graphics; label: string; options: [Graphics[keyof Graphic
   { k: "shadows", label: "Shadows", options: [["auto", "Auto"], ["on", "On"], ["off", "Off"]] }
 ];
 
-/** Fill `host` with the choices; `now` says how the game is drawn at the moment. Returns a cleanup function. */
-export function mountGraphicsPanel(host: HTMLElement, now: () => DrawingNow): () => void {
+/** Open them over `host`, `aside` out of the way; `now` says how the game is drawn at the moment. */
+export function openGraphics(host: HTMLElement, now: () => DrawingNow, aside?: HTMLElement): Dialog {
+  let stop = () => {};
+  const dialog = openDialog({
+    host, cls: "gfxsheet", clear: true, ...(aside ? { aside } : {}),
+    html: `<h2>🖥 Graphics</h2><p class="sh-sub">For this device. You can see each change behind this.</p>
+      <div class="gfx"></div><div class="sh-actions"><button class="cta sheet-close">Done</button></div>`,
+    onClose: () => stop()
+  });
+  stop = fill(dialog.el.querySelector<HTMLElement>(".gfx")!, now);
+  return dialog;
+}
+
+/** The choices themselves. Returns a cleanup function. */
+function fill(host: HTMLElement, now: () => DrawingNow): () => void {
   host.innerHTML =
     ROWS.map(
       (r, i) => `<div class="gfx-row" data-i="${i}"><span class="gfx-k" id="gfx-${r.k}">${r.label}</span>
         <div class="gfx-seg" role="group" aria-labelledby="gfx-${r.k}">${r.options.map(([, label], j) => `<button data-j="${j}">${label}</button>`).join("")}</div></div>`
-    ).join("") + `<p class="gfx-now"></p><p class="gfx-note">Battery saver draws less often, softer and without shadows, so a phone stays cooler. These are kept on this device.</p>`;
+    ).join("") + `<p class="gfx-now"></p><p class="gfx-note">Battery saver draws less often, softer and without shadows, so a phone stays cooler.</p>`;
   const sync = () => {
     const g = graphics();
     const shown = effective(g);
@@ -35,12 +49,11 @@ export function mountGraphicsPanel(host: HTMLElement, now: () => DrawingNow): ()
       });
     });
   };
-  // (one handler however often the panel is opened)
-  host.onclick = (e) => {
+  host.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>(".gfx-seg button");
     const r = b && ROWS[Number(b.closest<HTMLElement>(".gfx-row")!.dataset.i)];
     if (b && r) setGraphics({ [r.k]: r.options[Number(b.dataset.j)]![0] });
-  };
+  });
   const line = host.querySelector<HTMLElement>(".gfx-now")!;
   const tell = () => {
     const text = describeNow(now());
