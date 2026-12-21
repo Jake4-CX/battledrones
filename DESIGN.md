@@ -2773,6 +2773,9 @@ y up.
   mid-battle (a skinned squad, tracer and beam glows, light pools, each kind
   of ground mark), and every program is linked before the match starts, so
   the first enemy squad in sight doesn't stall a frame.
+  Units and buildings that aren't on screen or nearly aren't posed or drawn, and
+  still buildings aren't worked out again each frame (`three/scene-group.ts`,
+  `render/entities.ts`; DRAWING.md): seeing, selecting and shots go on as if they were.
   An adaptive controller (`three/adapt.ts`) watches the frame time and, when
   the graphics can't keep up, steps down in cost order — resolution to 1×, a
   smaller shadow map, no shadows, then resolution below 1× — and creeps back

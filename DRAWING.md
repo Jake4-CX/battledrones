@@ -1,6 +1,7 @@
 # Cheaper drawing
 
-Status: **approved** by the player on 2026-12-21 (plans/2026-12-21-drawing.md).
+Status: **built** (plans/2026-12-21-drawing.md), as agreed with the player on
+2026-12-21.
 Lives in `src/game/render/entities.ts` and `src/game/three/scene-group.ts`.
 
 ## Intent
@@ -34,6 +35,23 @@ was off screen: 1.3 and 9.6. Not working out again where things that never move 
 - **What stands still** keeps its place in the scene: the parts of a building are
   worked out again only when it rises, turns or sinks.
 - The engine isn't touched: replays, online play and match results are the same.
+
+## What it gave
+
+The same late 2v2 on Ludicrous Fields, frozen, before and after:
+
+| Battle | Units (on screen) | Posing | Drawing | Whole frame |
+| --- | --- | --- | --- | --- |
+| Ring of Fire, phone, processor 4x slower | 215 (18) | 6.1 to 2.0 ms | 10.3 to 5.4 ms | 27.7 to 16.0 ms |
+| Compass Rose, phone, processor 4x slower | 156 (23) | 3.5 to 2.2 ms | 10.6 to 6.8 ms | 23.7 to 17.7 ms |
+| Ring of Fire, 1920x1080, a fast PC | 234 (50) | 1.1 to 0.6 ms | 3.1 to 1.8 ms | 5.7 to 4.1 ms |
+
+And the pictures: one match played on both versions with a fixed clock, 36 pictures
+each of three battles, the camera still, panning, jumping and zoomed out. The old
+version against itself matches to the pixel. Old against new differs in where the
+robots of a squad that was off screen have got to in their stride and which way they
+look, in a hair's lean of a vehicle just back on screen, and in dust that was kicked
+up out of view.
 
 ## Not now
 
