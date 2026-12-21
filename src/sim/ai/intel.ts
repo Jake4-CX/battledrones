@@ -1,3 +1,4 @@
+import { allied } from "../sides";
 import { BUILDINGS, DAMAGE_VS, GOLIATH, UNITS, type ArmedStats } from "../balance";
 import { knownBuildings } from "../fog";
 import { GOLIATH_WEAPONS, weaponReady } from "../goliath";
@@ -15,7 +16,7 @@ import { hypot } from "../fmath";
 /** Enemy units `faction` can see right now (fog and Woods concealment applied). */
 export function seenEnemies(w: World, faction: Faction): Unit[] {
   const out: Unit[] = [];
-  for (const u of w.units.values()) if (u.faction !== faction && unitSeenBy(w, faction, u)) out.push(u);
+  for (const u of w.units.values()) if (!allied(w, u.faction, faction) && unitSeenBy(w, faction, u)) out.push(u);
   return out;
 }
 

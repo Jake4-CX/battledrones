@@ -1,3 +1,4 @@
+import { allied } from "../sides";
 import { openTo } from "../ceasefire";
 import { OBJECTIVES, TICK_RATE, UNITS } from "../balance";
 import { unitSeenBy } from "../infantry";
@@ -124,11 +125,17 @@ const value = (us: Unit[]) => us.reduce((v, u) => v + UNITS[u.kind].cost, 0);
 function enemyValueNear(w: World, faction: Faction, x: number, y: number, r: number): number {
   let v = 0;
   for (const u of w.units.values()) {
-    if (u.faction === faction || UNITS[u.kind].dps <= 0) continue;
+    if (allied(w, u.faction, faction) || UNITS[u.kind].dps <= 0) continue;
     if (!unitSeenBy(w, faction, u)) continue;
     if (hypot(u.x - x, u.y - y) <= r) v += UNITS[u.kind].cost;
   }
   return v;
+}
+
+/** Is there anything for `faction` to do at this Uplink: not its team's yet (nor being taken by an ally), or being pushed off it by an enemy? */
+function wantsHelp(w: World, faction: Faction, l: Uplink): boolean {
+  if (l.owner && allied(w, l.owner, faction)) return l.pushing !== null && !allied(w, l.pushing, faction);
+  return l.pushing === null || l.pushing === faction || !allied(w, l.pushing, faction);
 }
 
 /** Can we see (or remember) enemy anti-air covering this spot (half a Flak Crawler's worth or more)? */
@@ -196,7 +203,7 @@ export function planObjectives(w: World, faction: Faction, s: AiState, ctx: Obje
   const ownFlank = [...o.uplinks].sort((a, b) => near(a) - far(a) - (near(b) - far(b)))[0];
   const targets = o.uplinks
     // (island relays only a Condor's squads reach: the airlift's business, ai/airlift.ts)
-    .filter((l) => !l.infantryOnly && openTo(w, faction, l.x, l.y) && (l.owner !== faction || (l.pushing !== null && l.pushing !== faction)))
+    .filter((l) => !l.infantryOnly && openTo(w, faction, l.x, l.y) && wantsHelp(w, faction, l))
     // Boom only holds its own flank (the relay nearest its base); everyone else contests everything
     .filter((l) => s.strategy.name !== "boom" || l === ownFlank)
     // Easy takes neutral relays but never comes to take yours

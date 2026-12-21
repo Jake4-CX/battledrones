@@ -3,7 +3,7 @@ import { TICK_RATE } from "../balance";
 import { buildingBlocker, canPlaceBuilding, nearestReachableResource, nearestScrapTile, unitBlocker } from "../economy";
 import { isVisible, knownBuildings } from "../fog";
 import { isOut } from "../combat";
-import { QUARTER, isMulti, rivalsOf, turnPoint } from "../sides";
+import { QUARTER, allied, enemiesOf, isMulti, teamOf, turnPoint } from "../sides";
 import { isInfantry } from "../infantry";
 import { earlyCallBonus, survivalHoldPoint, waveBudget } from "../modes/survival";
 import { findPath } from "../movement";
@@ -320,6 +320,10 @@ const FOCUS_SECS = 100;
 /** A raid at home this big (scrap value) turns the focus on whoever sent it, for at least this long (s). */
 const GRUDGE_VALUE = 400;
 const GRUDGE_SECS = 70;
+/** The most of our army that goes to an ally's rescue. */
+const HELP_SHARE = 0.75;
+/** An army this close to a base (tiles) is attacking it. */
+const STRIKE_RADIUS = 14;
 
 /**
  * Where `rival`'s base is, from ours (`origin`, where our HQ stands or stood):
@@ -337,19 +341,30 @@ function homeOf(w: World, faction: Faction, rival: Faction, origin: { x: number;
  * rival that looks easiest: near (its base's distance from ours), and hurt
  * (its HQ's health, when we have seen it), with a seeded shuffle so four
  * commanders don't all pile onto the same one. Knocked-out sides are skipped.
+ * With allies (TEAMS.md) a raid on one of theirs counts after one on ours
+ * (`allyRaiders`), and short of an attack of our own we join the enemy an
+ * ally's army is at.
  */
-function pickFocus(w: World, faction: Faction, s: AiState, origin: { x: number; y: number }, raiders: Map<Faction, number>): Faction | null {
-  const rivals = rivalsOf(w, faction).filter((f) => !isOut(w, f));
+function pickFocus(
+  w: World, faction: Faction, s: AiState, origin: { x: number; y: number },
+  raiders: Map<Faction, number>, allyRaiders: Map<Faction, number> | null
+): Faction | null {
+  const rivals = enemiesOf(w, faction).filter((f) => !isOut(w, f));
   if (rivals.length === 0) return null;
-  let grudge: Faction | null = null;
-  let worst = GRUDGE_VALUE;
-  for (const f of rivals) {
-    const v = raiders.get(f) ?? 0;
-    if (v >= worst) {
-      worst = v;
-      grudge = f;
+  const worstOf = (by: Map<Faction, number>) => {
+    let who: Faction | null = null;
+    let worst = GRUDGE_VALUE;
+    for (const f of rivals) {
+      const v = by.get(f) ?? 0;
+      if (v >= worst) {
+        worst = v;
+        who = f;
+      }
     }
-  }
+    return who;
+  };
+  const grudge =
+    worstOf(raiders) ?? (allyRaiders && (worstOf(allyRaiders) ?? (s.mode === "assault" ? null : worstOf(allyStrikes(w, faction, rivals, origin)))));
   if (grudge) {
     if (s.focus !== grudge) s.focusUntil = w.tick + GRUDGE_SECS * TICK_RATE;
     s.focus = grudge;
@@ -372,6 +387,91 @@ function pickFocus(w: World, faction: Faction, s: AiState, origin: { x: number; 
   s.focus = best;
   s.focusUntil = w.tick + FOCUS_SECS * TICK_RATE;
   return best;
+}
+
+/** Per rival, the value of our allies' armies at its base: who they are attacking. */
+function allyStrikes(w: World, faction: Faction, rivals: readonly Faction[], origin: { x: number; y: number }): Map<Faction, number> {
+  const out = new Map<Faction, number>();
+  const homes = rivals.map((f) => [f, homeOf(w, faction, f, origin)] as const);
+  for (const u of w.units.values()) {
+    if (u.faction === faction || !allied(w, u.faction, faction) || !COMBAT_KINDS.includes(u.kind)) continue;
+    for (const [f, h] of homes) if (dist(u.x, u.y, h.x, h.y) <= STRIKE_RADIUS) out.set(f, (out.get(f) ?? 0) + UNITS[u.kind].cost);
+  }
+  return out;
+}
+
+/** An ally's base under attack: where the raiders are, whose they are, and what they and its own guard are worth. */
+interface AllyRaid {
+  x: number;
+  y: number;
+  value: number;
+  guard: number;
+  by: Map<Faction, number>;
+}
+
+/** The enemies we can see at each ally's base (within DEFENSE_RADIUS of its HQ, else of its first dug-in Goliath). */
+function allyRaids(w: World, faction: Faction, seen: readonly Unit[]): AllyRaid[] {
+  const out: AllyRaid[] = [];
+  for (const a of teamOf(w, faction)) {
+    if (a === faction) continue;
+    const hq = hqOf(w, a);
+    const at = hq ? buildingCenter(hq) : goliathsOf(w, a).filter(isAnchored).sort((p, q) => p.id - q.id)[0];
+    if (!at) continue;
+    const raid: AllyRaid = { x: 0, y: 0, value: 0, guard: 0, by: new Map() };
+    let nearest = Infinity;
+    for (const u of seen) {
+      const d = dist(u.x, u.y, at.x, at.y);
+      if (d > DEFENSE_RADIUS || (UNITS[u.kind].dps <= 0 && !UNITS[u.kind].heal)) continue;
+      const v = threatValue(u);
+      raid.value += v;
+      raid.by.set(u.faction, (raid.by.get(u.faction) ?? 0) + v);
+      if (d < nearest) {
+        nearest = d;
+        raid.x = u.x;
+        raid.y = u.y;
+      }
+    }
+    if (raid.value === 0) continue;
+    for (const u of w.units.values())
+      if (u.faction === a && COMBAT_KINDS.includes(u.kind) && dist(u.x, u.y, at.x, at.y) <= DEFENSE_RADIUS) raid.guard += UNITS[u.kind].cost;
+    out.push(raid);
+  }
+  return out;
+}
+
+/**
+ * Help for the ally in most trouble (TEAMS.md): when a raid outguns its own
+ * guard, up to HELP_SHARE of our army goes, enough to beat it with what is
+ * already there or on its way. Never a handful that would only feed it.
+ */
+function planHelp(
+  w: World, faction: Faction, raids: readonly AllyRaid[], army: readonly Unit[], used: Set<number>, enemyHome: { x: number; y: number }
+): Command[] {
+  const worst = raids.filter((r) => r.value >= HOME_ALARM_VALUE && r.value > r.guard).sort((a, b) => b.value - b.guard - (a.value - a.guard))[0];
+  if (!worst) return [];
+  const there = (p: { x: number; y: number }) => dist(p.x, p.y, worst.x, worst.y) <= DEFENSE_RADIUS;
+  const coming = army.filter((u) => there(u) || (u.order.type === "attackMove" && there(u.order)));
+  // (whoever is there or on the way isn't called off again)
+  for (const u of coming) used.add(u.id);
+  let need = Math.min(HELP_SHARE * value([...army]), 1.5 * worst.value) - value(coming);
+  if (need <= 0) return [];
+  const squad: Unit[] = [];
+  const free = army
+    .filter(
+      (u) =>
+        !used.has(u.id) && dist(u.x, u.y, enemyHome.x, enemyHome.y) > STRIKE_RADIUS && // (already at an enemy's base: that helps too)
+        canGetWithin(w, moveClassOf(u.kind), u.x, u.y, worst.x, worst.y, UNITS[u.kind].range)
+    )
+    .sort((a, b) => dist(a.x, a.y, worst.x, worst.y) - dist(b.x, b.y, worst.x, worst.y));
+  for (const u of free) {
+    if (UNITS[u.kind].cost > need) continue;
+    squad.push(u);
+    need -= UNITS[u.kind].cost;
+  }
+  if (value(squad) + value(coming) + worst.guard < 0.6 * worst.value) return [];
+  if (squad.length === 0) return [];
+  for (const u of squad) used.add(u.id);
+  return [{ type: "attackMove", faction, unitIds: squad.map((u) => u.id), x: worst.x, y: worst.y }];
 }
 
 const canHitDomain = (targets: TargetDomain, domain: Domain): boolean =>
@@ -442,7 +542,11 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   // (where our base is, for the raid tally below: the HQ, else a dug-in Goliath, else where the HQ stood)
   const home0 = hq ? origin : goliaths.find(isAnchored) ?? origin;
   // a free-for-all: who we're out to beat this pass (a raid on our base turns us on the raider)
-  const focus = multi ? pickFocus(w, faction, s, origin, raidersAt(w, threats, home0)) : null;
+  // (with allies: the raids on their bases too, TEAMS.md)
+  const raids = w.teams && !peace ? allyRaids(w, faction, seen) : null;
+  const allyRaiders = raids && new Map<Faction, number>();
+  if (raids) for (const r of raids) for (const [f, v] of r.by) allyRaiders!.set(f, (allyRaiders!.get(f) ?? 0) + v);
+  const focus = multi ? pickFocus(w, faction, s, origin, raidersAt(w, threats, home0), allyRaiders) : null;
   const enemyHome = focus ? homeOf(w, faction, focus, origin) : mirror(w, origin.x, origin.y);
   const ourSide = (tx: number, ty: number) =>
     dist(tx + 0.5, ty + 0.5, hqC.x, hqC.y) <= dist(tx + 0.5, ty + 0.5, enemyHome.x, enemyHome.y);
@@ -849,6 +953,8 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
       cmds.push({ type: "attackMove", faction, unitIds: away.map((u) => u.id), x: hqC.x, y: hqC.y });
     }
   }
+  // --- 1b2. an ally's base in trouble, and ours not: go and help ----------
+  if (raids && raidValue < HOME_ALARM_VALUE) cmds.push(...planHelp(w, faction, raids, army, used, enemyHome));
   // --- 1c. Goliaths: ours dig in, hold, move on, lift, walk with a wave; theirs are hunted (ai/goliath.ts)
   // (escorts and strikes already under way stay on task)
   for (const id of goliathHolds(w, s)) used.add(id);
