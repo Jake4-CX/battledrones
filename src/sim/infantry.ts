@@ -4,6 +4,7 @@ import { isVisible } from "./fog";
 import { Terrain, type Faction, type Unit, type UnitKind, type World } from "./types";
 import { distToBuilding, terrainAt } from "./world";
 import { hypot } from "./fmath";
+import { allied } from "./sides";
 
 /**
  * Robot infantry (INFANTRY.md). A squad is ONE sim unit with one HP pool,
@@ -44,7 +45,7 @@ export const isTransport = (kind: UnitKind): boolean => (UNITS[kind].capacity ??
  * whether it sees an enemy UNIT: targeting, the AI's eyes, the renderer.
  */
 export function unitSeenBy(w: World, faction: Faction, u: Unit): boolean {
-  if (u.faction === faction || UNITS[u.kind].alwaysVisible) return true; // (a Goliath can't hide)
+  if (allied(w, u.faction, faction) || UNITS[u.kind].alwaysVisible) return true; // (a Goliath can't hide)
   if (!isVisible(w, faction, Math.floor(u.x), Math.floor(u.y))) return false;
   return !concealedFrom(w, faction, u);
 }
@@ -58,20 +59,21 @@ const conceals = (kind: UnitKind): boolean => kind === "sniper";
  * seconds, and none of `faction`'s units or buildings is within
  * INFANTRY.concealRadius tiles. Independent of fog: it hides the unit even
  * where the tile is in sight (Clear Skies included — the woods still hide it).
- * Never true for a side's own units.
+ * Never true for a side's own units, nor its allies'; and any of its team spots
+ * for all of it (TEAMS.md).
  */
 export function concealedFrom(w: World, faction: Faction, u: Unit): boolean {
-  if (u.faction === faction || !conceals(u.kind)) return false;
+  if (allied(w, u.faction, faction) || !conceals(u.kind)) return false;
   if (terrainAt(w, Math.floor(u.x), Math.floor(u.y)) !== Terrain.Forest) return false;
   if (w.tick - u.firedTick <= INFANTRY.concealAfterShot * TICK_RATE) return false; // the muzzle flash gives it away
   const r = INFANTRY.concealRadius;
   for (const o of w.units.values()) {
-    if (o.faction !== faction) continue;
+    if (!allied(w, o.faction, faction)) continue;
     const dx = o.x - u.x;
     const dy = o.y - u.y;
     if (dx * dx + dy * dy <= r * r) return false;
   }
-  for (const b of w.buildings.values()) if (b.faction === faction && distToBuilding(b, u.x, u.y) <= r) return false;
+  for (const b of w.buildings.values()) if (allied(w, b.faction, faction) && distToBuilding(b, u.x, u.y) <= r) return false;
   return true;
 }
 
@@ -97,7 +99,7 @@ export function tickCrush(w: World, moved: readonly Unit[]): void {
     const reach = UNITS[t.kind].radius + INFANTRY.crushReach;
     const hits: { id: number; damage: number }[] = [];
     for (const v of w.units.values()) {
-      if (v.faction === t.faction || v.hp <= 0 || !isInfantry(v.kind)) continue;
+      if (allied(w, v.faction, t.faction) || v.hp <= 0 || !isInfantry(v.kind)) continue;
       const dx = v.x - t.x;
       const dy = v.y - t.y;
       if (dx > reach || dx < -reach || dy > reach || dy < -reach || hypot(dx, dy) > reach) continue;

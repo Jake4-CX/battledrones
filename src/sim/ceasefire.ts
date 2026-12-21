@@ -9,7 +9,7 @@ import { CEASEFIRE, TICK_RATE, UNITS } from "./balance";
 import { hypot } from "./fmath";
 import { isLifted } from "./goliath";
 import { rulesOf } from "./rules";
-import { FACTIONS, perSide, rivalsOf, sidesOf } from "./sides";
+import { FACTIONS, enemiesOf, perSide, sidesOf, teamOf } from "./sides";
 import type { Faction, Unit, World } from "./types";
 
 /** Ticks the ceasefire still has to run (0: there is none, or it's over). */
@@ -39,7 +39,7 @@ export function borderMask(w: World): BorderMask | null {
     const d = sides.map((f) => (homes[f]![0] - x) * (homes[f]![0] - x) + (homes[f]![1] - y) * (homes[f]![1] - y));
     const min = Math.min(...d);
     sides.forEach((f, k) => {
-      if (d[k] === min) mask[i] = mask[i]! | BIT[f];
+      if (d[k] === min) for (const a of teamOf(w, f)) mask[i] = mask[i]! | BIT[a]; // (a team's ground is all of its members')
     });
   }
   const m = { mask, bit: BIT };
@@ -56,26 +56,32 @@ export function openTo(w: World, f: Faction, x: number, y: number): boolean {
   return tx >= 0 && ty >= 0 && tx < w.width && ty < w.height && (b.mask[ty * w.width + tx]! & b.bit[f]) !== 0;
 }
 
-/** Whose tile (tx, ty) is while a ceasefire is on (null: on the line, or there is none). */
+/** Whose tile (tx, ty) alone is while a ceasefire is on (null: on the line, a team's, or there is none). */
 export function borderSide(w: World, tx: number, ty: number): Faction | null {
   const b = borderMask(w);
   const m = b ? b.mask[ty * w.width + tx] : 0;
   return FACTIONS.find((f) => m === BIT[f]) ?? null;
 }
 
-/** How far (x, y) lies over the line from `f`'s base, in tiles (negative: on its own side; -Infinity with no ceasefire). */
+/** How far (x, y) lies over the line from `f`'s base (its team's ground), in tiles (negative: on its own side; -Infinity with no ceasefire). */
 export function beyondLine(w: World, f: Faction, x: number, y: number): number {
   if (ceasefireLeft(w) === 0) return -Infinity;
   const homes = rulesOf(w).homes ?? {};
-  const [hx, hy] = homes[f] ?? [x, y];
-  let over = -Infinity;
-  for (const r of rivalsOf(w, f)) {
-    const h = homes[r];
-    if (!h) continue;
-    const gap = (hx - x) * (hx - x) + (hy - y) * (hy - y) - (h[0] - x) * (h[0] - x) - (h[1] - y) * (h[1] - y);
-    over = Math.max(over, gap / (2 * hypot(h[0] - hx, h[1] - hy)));
+  const enemies = enemiesOf(w, f);
+  // the nearest way back onto the ground of any of its team (a side alone: its own)
+  let nearest = Infinity;
+  for (const a of teamOf(w, f)) {
+    const [hx, hy] = homes[a] ?? [x, y];
+    let over = -Infinity;
+    for (const r of enemies) {
+      const h = homes[r];
+      if (!h) continue;
+      const gap = (hx - x) * (hx - x) + (hy - y) * (hy - y) - (h[0] - x) * (h[0] - x) - (h[1] - y) * (h[1] - y);
+      over = Math.max(over, gap / (2 * hypot(h[0] - hx, h[1] - hy)));
+    }
+    nearest = Math.min(nearest, over);
   }
-  return over;
+  return nearest;
 }
 
 /**

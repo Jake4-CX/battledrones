@@ -12,7 +12,7 @@ import { Terrain, type ArmorClass, type Building, type Domain, type Faction, typ
 import { rulesOf } from "./rules";
 import { buildingCenter, canGetWithin, distToBuilding, domainOf, hqOf, moveClassOf, removeBuilding, terrainAt } from "./world";
 import { atan2, hypot } from "./fmath";
-import { isMulti, otherSide, sidesOf } from "./sides";
+import { allied, isMulti, otherSide, sidesOf } from "./sides";
 import { damageBonus, repairMult, toughness } from "./upgrades";
 
 type Attacker = { unit: Unit } | { building: Building };
@@ -53,7 +53,7 @@ export function findTarget(
   let bestScore = Infinity;
   const range = shooter ? UNITS[shooter.kind].range : Infinity;
   for (const u of w.units.values()) {
-    if (u.faction === faction || !canHit(targets, unitDomain(u))) continue;
+    if (allied(w, u.faction, faction) || !canHit(targets, unitDomain(u))) continue;
     const d = hypot(u.x - x, u.y - y);
     if (d > radius || d < minRange) continue;
     if (concealedFrom(w, faction, u)) continue;
@@ -69,7 +69,7 @@ export function findTarget(
   // buildings are ground targets
   if (canHit(targets, "ground"))
     for (const b of w.buildings.values()) {
-      if (b.faction === faction) continue;
+      if (allied(w, b.faction, faction)) continue;
       const d = distToBuilding(b, x, y);
       if (d > radius || d < minRange) continue;
       const s = d + (BUILDINGS[b.kind].targets === "none" ? 3 : 1);
@@ -196,14 +196,14 @@ function splash(
   incidents: Incident[]
 ): void {
   for (const u of w.units.values()) {
-    if (u.faction === faction || !canHit(targets, unitDomain(u))) continue;
+    if (allied(w, u.faction, faction) || !canHit(targets, unitDomain(u))) continue;
     const d = hypot(u.x - x, u.y - y);
     if (d > radius) continue;
     applyDamage(w, u.id, damage * (1 - 0.5 * (d / radius)) * damageMult(w, u.id, dmgType), attackerId, incidents);
   }
   if (canHit(targets, "ground"))
     for (const b of w.buildings.values()) {
-      if (b.faction === faction) continue;
+      if (allied(w, b.faction, faction)) continue;
       const d = distToBuilding(b, x, y);
       if (d > radius) continue;
       applyDamage(w, b.id, damage * (1 - 0.5 * (d / radius)) * damageMult(w, b.id, dmgType), attackerId, incidents);
@@ -431,7 +431,7 @@ export function tickCombat(w: World): Set<number> {
         else if (d > stats.range && !engageable(w, u, u.autoTargetId)) u.autoTargetId = null;
         else if (healers.length > 0) {
           const cur = w.units.get(u.autoTargetId);
-          if (!cur || !UNITS[cur.kind].heal) u.autoTargetId = healerInRange(u, healers, stats.range, minRange) ?? u.autoTargetId;
+          if (!cur || !UNITS[cur.kind].heal) u.autoTargetId = healerInRange(w, u, healers, stats.range, minRange) ?? u.autoTargetId;
         }
       }
       if (u.autoTargetId === null && (u.order.type === "idle" || u.order.type === "attackMove")) {
@@ -537,12 +537,12 @@ function goliathWeapons(w: World, u: Unit, healers: Unit[], incidents: Incident[
 }
 
 /** The nearest enemy Mender `u` can hit right now (within weapon range), if any. */
-function healerInRange(u: Unit, healers: Unit[], range: number, minRange: number): number | null {
+function healerInRange(w: World, u: Unit, healers: Unit[], range: number, minRange: number): number | null {
   const targets = UNITS[u.kind].targets;
   let best: number | null = null;
   let bestD = range;
   for (const h of healers) {
-    if (h.faction === u.faction || !canHit(targets, unitDomain(h))) continue;
+    if (allied(w, h.faction, u.faction) || !canHit(targets, unitDomain(h))) continue;
     const d = hypot(h.x - u.x, h.y - u.y);
     if (d <= bestD && d >= minRange) {
       bestD = d;
@@ -786,8 +786,9 @@ function selfDestruct(w: World, f: Faction): boolean {
  * After a free-for-all's deaths: a side left with no HQ and no Goliath is
  * knocked out (by whoever killed the last of them this tick), and anything a
  * knocked-out side still has (squads that bailed out of a Condor it lost)
- * goes too, the dead cleared at once. Then the last side standing wins (none
- * left, a draw: the last ones fell together).
+ * goes too, the dead cleared at once. Then the last side standing wins, or the
+ * last team (`winner` is one of it: sides.ts wonBy). None left is a draw: the
+ * last ones fell together.
  */
 function settleFreeForAll(w: World): void {
   if (w.winner) return;
@@ -807,5 +808,5 @@ function settleFreeForAll(w: World): void {
   }
   if (again) return cleanupDeaths(w);
   const left = sidesLeft(w);
-  if (left.length <= 1) w.winner = left[0] ?? "draw";
+  if (left.every((f) => allied(w, f, left[0]!))) w.winner = left[0] ?? "draw";
 }

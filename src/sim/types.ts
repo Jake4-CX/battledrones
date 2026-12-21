@@ -1,5 +1,8 @@
 /** The sides: blue and red in every match; green and purple join them on a four-player map (sides.ts). */
 export type Faction = "blue" | "red" | "green" | "purple";
+/** The teams there can be (TEAMS.md), and the sides on them; a side with none is on its own. */
+export type TeamId = "a" | "b";
+export type Teams = Partial<Record<Faction, TeamId>>;
 /**
  * A value for each side playing: blue's and red's always, green's and
  * purple's when a four-player map adds them (records, recaps, reports). The
@@ -850,6 +853,8 @@ export interface World {
    * as in every 2-player match. A four-player map sets all four.
    */
   sides?: Faction[];
+  /** Who is on which team (TEAMS.md; sides.ts allied). Absent: every side for itself. */
+  teams?: Teams;
   /**
    * A free-for-all's eliminations so far, in order (combat.ts eliminate): the
    * side, the tick, and who finished it (null: nobody, or a resign).

@@ -2,7 +2,7 @@ import { BUILDINGS, OBJECTIVES, UNITS } from "./balance";
 import type { Building, BuildingKind, Faction, World } from "./types";
 import { rulesOf } from "./rules";
 import { inBounds } from "./world";
-import { perSide, sidesOf } from "./sides";
+import { allied, perSide, sidesOf, teamOf } from "./sides";
 import { sightBonus } from "./upgrades";
 
 export const enum Vis {
@@ -72,24 +72,31 @@ function footprintVisible(w: World, f: Faction, b: { kind: BuildingKind; tx: num
 export function tickFog(w: World): void {
   for (const f of sidesOf(w)) {
     const fog = w.fog[f];
+    // a team sees as one (TEAMS.md): what its first side worked out is the rest's too
+    const same = teamOf(w, f)[0]!;
+    if (same !== f) {
+      fog.vis.set(w.fog[same].vis);
+      fog.known = new Map(w.fog[same].known);
+      continue;
+    }
     // decay: everything visible becomes merely explored
     for (let i = 0; i < fog.vis.length; i++)
       if (fog.vis[i] === Vis.Visible) fog.vis[i] = Vis.Explored;
     for (const u of w.units.values())
-      if (u.faction === f) stamp(w, fog.vis, u.x, u.y, UNITS[u.kind].sight + sightBonus(w, f, u.kind));
+      if (allied(w, u.faction, f)) stamp(w, fog.vis, u.x, u.y, UNITS[u.kind].sight + sightBonus(w, u.faction, u.kind));
     for (const b of w.buildings.values())
-      if (b.faction === f) {
+      if (allied(w, b.faction, f)) {
         const size = BUILDINGS[b.kind].size;
         // (a construction site sees only round its own footprint)
-        stamp(w, fog.vis, b.tx + size / 2, b.ty + size / 2, (b.site ? 1 : BUILDINGS[b.kind].sight + sightBonus(w, f, b.kind)) + size / 2);
+        stamp(w, fog.vis, b.tx + size / 2, b.ty + size / 2, (b.site ? 1 : BUILDINGS[b.kind].sight + sightBonus(w, b.faction, b.kind)) + size / 2);
       }
     for (const l of w.objectives.uplinks)
-      if (l.owner === f) stamp(w, fog.vis, l.x, l.y, OBJECTIVES.uplink.sight); // a held Uplink sees around it
+      if (l.owner && allied(w, l.owner, f)) stamp(w, fog.vis, l.x, l.y, OBJECTIVES.uplink.sight); // a held Uplink sees around it
     // Clear Skies mutator: everything is in sight for both sides
     if (rulesOf(w).fogOff) fog.vis.fill(Vis.Visible);
     // memory: record enemy buildings whose footprint we can see now (a Gantry: always)
     for (const b of w.buildings.values())
-      if (b.faction !== f && (BUILDINGS[b.kind].alwaysVisible || footprintVisible(w, f, b)))
+      if (!allied(w, b.faction, f) && (BUILDINGS[b.kind].alwaysVisible || footprintVisible(w, f, b)))
         fog.known.set(b.id, { id: b.id, kind: b.kind, faction: b.faction, tx: b.tx, ty: b.ty, ...(b.site ? { site: true as const } : {}) });
     // forget remembered buildings we can re-see are gone (a Gantry's fall is seen at once)
     for (const [id, kb] of fog.known)

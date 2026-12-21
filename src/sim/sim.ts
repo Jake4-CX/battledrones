@@ -1,6 +1,6 @@
 import { tickCeasefire } from "./ceasefire";
 import { cleanupDeaths, eliminate, isOut, tickCombat } from "./combat";
-import { isMulti, otherSide, sidesOf } from "./sides";
+import { allied, isMulti, otherSide, sidesOf } from "./sides";
 import {
   applyEconomyCommand,
   tickConstruction,
@@ -21,7 +21,7 @@ import { tickObjectives } from "./objectives";
 import { applyCalldown, chargePowers, tickPowers } from "./powers";
 import { tickSalvage } from "./salvage";
 import { applyTransportCommand, tickTransport } from "./transport";
-import type { Command, World } from "./types";
+import type { Command, Faction, World } from "./types";
 import { isResource, tileIndex } from "./world";
 import { carryOf, tickResearch } from "./upgrades";
 
@@ -58,6 +58,12 @@ export function step(w: World, commands: Command[]): void {
   w.tick++;
 }
 
+/** Is `id` an ally's (not `f`'s own: a side may still shoot at its own things, as ever)? */
+function friendly(w: World, f: Faction, id: number): boolean {
+  const of = (w.units.get(id) ?? w.buildings.get(id))?.faction;
+  return of !== undefined && of !== f && allied(w, f, of);
+}
+
 function applyCommand(w: World, c: Command, held?: HeldLiftOrders): void {
   // a Goliath's lift (and its Condors) take their own orders (lift.ts)
   const lifting = routeLiftCommand(w, c, held);
@@ -77,6 +83,7 @@ function applyCommand(w: World, c: Command, held?: HeldLiftOrders): void {
       }
       break;
     case "attack":
+      if (friendly(w, c.faction, c.targetId)) break; // (nobody fires on an ally: TEAMS.md)
       for (const id of c.unitIds) {
         const u = w.units.get(id);
         if (!u || u.faction !== c.faction || lifting.has(id)) continue;

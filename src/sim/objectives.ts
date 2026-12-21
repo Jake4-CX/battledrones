@@ -3,7 +3,7 @@ import { isInfantry } from "./infantry";
 import { worldPick, worldRandom } from "./rand";
 import type { Crate, CrateReward, Faction, ObjectiveState, PerSide, Unit, UnitKind, Uplink, World } from "./types";
 import { FACE, buildingAtTile, inBounds, passable, spawnUnit } from "./world";
-import { isMulti, perSide, sidesOf, symmetryTurns, turnPoint, turnVec } from "./sides";
+import { allied, isMulti, perSide, sidesOf, symmetryTurns, turnPoint, turnVec } from "./sides";
 import { hypot } from "./fmath";
 
 /**
@@ -199,7 +199,8 @@ function tickUplink(w: World, l: Uplink): void {
  * A free-for-all's capture bar: `bar` is the side whose colour it is, and
  * `progress` how full (0–100). One side alone in the zone pushes it: its own
  * bar up, anyone else's down to empty first (and then up in its own colour),
- * as a duel's bar crosses neutral. Two or more sides inside freeze it; nobody
+ * as a duel's bar crosses neutral. Two or more sides inside freeze it, unless
+ * they are allies, who push as one (TEAMS.md); nobody
  * inside lets it settle back (full for the holder, empty for no one). The bar
  * is the holder's whenever it is held, so pushing it to empty takes it off them.
  */
@@ -208,17 +209,20 @@ function tickUplinkMulti(w: World, l: Uplink): void {
   const dt = 1 / TICK_RATE;
   if (l.infantryOnly) l.crewed = !!l.owner && (p[l.owner] ?? 0) > 0;
   const inside = sidesOf(w).filter((f) => (p[f] ?? 0) > 0);
-  l.contested = inside.length > 1;
+  const first = inside[0];
+  l.contested = first !== undefined && inside.some((f) => !allied(w, f, first));
   const bar = l.bar ?? null;
   if (l.contested) l.pushing = null;
-  else if (inside.length === 1) {
-    const f = inside[0]!;
+  else if (first !== undefined) {
+    // (allies push together: for the one whose bar it is, else the one with most in the ring)
+    const f = bar !== null && allied(w, bar, first) ? bar : inside.reduce((a, b) => (p[b]! > p[a]! ? b : a));
+    const weight = inside.reduce((s, k) => s + p[k]!, 0);
     if (bar === f && l.progress >= 100) l.pushing = null; // fully held already
     else {
       if (l.pushing !== f) w.fx.push({ type: "uplinkContest", id: l.id, x: l.x, y: l.y, faction: f, owner: l.owner });
       l.pushing = f;
       // the bar as f sees it: its own fill, or someone else's as negative
-      const v = towards(bar === f || bar === null ? l.progress : -l.progress, 100, Math.min(U.maxRate, U.perUnit * (p[f] ?? 0)) * dt);
+      const v = towards(bar === f || bar === null ? l.progress : -l.progress, 100, Math.min(U.maxRate, U.perUnit * weight) * dt);
       if (v > 0) l.bar = f;
       else if (v === 0) l.bar = null;
       l.progress = Math.abs(v);

@@ -4,7 +4,7 @@ import { canWalk, goliathReachAt, isLifted } from "./goliath";
 import { crushes, isInfantry, tickCrush } from "./infantry";
 import { Terrain, type Faction, type Unit, type World } from "./types";
 import { domainOf, frameTileOf, inBounds, moveClassOf, passable, regionAt, regionLabels, terrainAt, terrainSpeed, type LandClass, type MoveClass } from "./world";
-import { NEIGHBOURS, QUARTER, turnVec } from "./sides";
+import { NEIGHBOURS, QUARTER, allied, turnVec } from "./sides";
 import { atan2, cos, hypot, sin } from "./fmath";
 import { speedMult } from "./upgrades";
 
@@ -416,7 +416,7 @@ function separate(w: World, driving: Set<number>): void {
       const reach = Math.max(1.2, UNITS[a.kind].radius + UNITS[b.kind].radius);
       if (Math.abs(dx) > reach || Math.abs(dy) > reach) continue;
       const ib = isInfantry(b.kind);
-      if (ia !== ib && a.faction !== b.faction) continue; // enemy vehicle and squad: drive through
+      if (ia !== ib && !allied(w, a.faction, b.faction)) continue; // enemy vehicle and squad: drive through
       const d = hypot(dx, dy);
       const minD = Math.max(0.7, UNITS[a.kind].radius + UNITS[b.kind].radius);
       if (d >= minD) continue;
