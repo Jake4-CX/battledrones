@@ -402,7 +402,7 @@ export function createHud(api: HudApi): Hud {
     <div id="qstrip" class="qstrip" data-edge-avoid hidden></div>
     <div id="toasts" class="toasts"></div>
     <div id="banner" class="banner" hidden></div>
-    <div class="minimap-wrap"><canvas id="minimap"></canvas><div class="standings" id="standings" hidden></div></div>
+    <div class="minimap-wrap"><canvas id="minimap"></canvas><div class="standings" id="standings" hidden></div><div class="standings pop" id="standpop" hidden></div></div>
     <div class="zoombtns">
       <button id="zoom-in" class="zb" title="Zoom in (+)">＋</button>
       <button id="zoom-out" class="zb" title="Zoom out (−)">−</button>
@@ -496,7 +496,37 @@ export function createHud(api: HudApi): Hud {
   } catch {
     /* ignore */
   }
+  // short phones held sideways (SCOREBOARD.md): the chips stand in a column by the minimap for good, and a
+  // tap pops the scores out below them for a few seconds, over the battlefield, then they go by themselves
+  // (and narrow phones held upright: their chips stay a row under the minimap)
+  const peekMode = window.matchMedia("(orientation: landscape) and (max-height: 560px), (orientation: portrait) and (max-width: 380px)");
+  const popEl = $("#standpop");
+  let popTimer = 0;
+  const closePop = () => {
+    window.clearTimeout(popTimer);
+    popEl.hidden = true;
+    standEl.setAttribute("aria-expanded", "false");
+  };
+  const openPop = () => {
+    popEl.innerHTML = standEl.innerHTML;
+    popEl.hidden = false;
+    standEl.setAttribute("aria-expanded", "true");
+    window.clearTimeout(popTimer);
+    popTimer = window.setTimeout(closePop, 4000);
+  };
+  popEl.addEventListener("click", closePop);
+  shield(popEl);
+  // (a tap anywhere else closes it, and still does what it does there)
+  window.addEventListener("pointerdown", (e) => {
+    if (!popEl.hidden && !popEl.contains(e.target as Node) && !standEl.contains(e.target as Node)) closePop();
+  }, true);
+  const syncPeek = () => {
+    standEl.classList.toggle("compact", compact || peekMode.matches);
+    if (!peekMode.matches) closePop();
+  };
+  peekMode.addEventListener("change", syncPeek);
   standEl.addEventListener("click", () => {
+    if (peekMode.matches) return popEl.hidden ? openPop() : closePop();
     compact = !compact;
     standEl.classList.toggle("compact", compact);
     standEl.setAttribute("aria-pressed", String(compact));
@@ -507,7 +537,7 @@ export function createHud(api: HudApi): Hud {
     }
     layout.refresh();
   });
-  standEl.classList.toggle("compact", compact);
+  syncPeek();
   standEl.setAttribute("role", "button");
   standEl.setAttribute("tabindex", "0");
   standEl.setAttribute("aria-label", "Scoreboard: tap for the places alone, or the scores");
@@ -530,6 +560,7 @@ export function createHud(api: HudApi): Hud {
     if (html === standKey) return;
     standKey = html;
     standEl.innerHTML = html;
+    if (!popEl.hidden) popEl.innerHTML = html;
     if (standEl.hidden) {
       standEl.hidden = false;
       layout.refresh();

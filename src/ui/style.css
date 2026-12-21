@@ -246,24 +246,53 @@ button {
 .standings.compact .st-green .st-place { background: #1fae4c; }
 .standings.compact .st-purple .st-place { background: #8a42f0; }
 .standings.compact .st-row.me .st-place { box-shadow: 0 0 0 2px #fff; }
-/* short phones held sideways: beside the minimap, not under it (the calldown block sits there) */
+/* the scores popped out from the chips (short phones held sideways): see below */
+.standings.pop { display: none; }
+/* short phones held sideways: the chips in a column beside the minimap, level with its foot; a tap
+   pops the scores out under them, over the battlefield, left of the calldown block (src/ui/hud.ts) */
 @media (orientation: landscape) and (max-height: 560px) {
-  .standings {
+  .standings.compact {
     position: absolute;
     right: calc(100% + 6px);
-    /* (below the top bar's first row, which reaches this far on narrow phones) */
-    top: 36px;
-    min-width: 112px;
+    bottom: 3px;
+    flex-direction: column;
     margin: 0;
+    padding: 3px;
     background: var(--panel);
     border: 1px solid var(--line-hi);
     box-shadow: var(--lift);
   }
-  /* (the chips: level with the minimap's foot, clear of the top bar's second row) */
-  .standings.compact {
-    top: auto;
-    bottom: 3px;
-    min-width: 0;
+  .standings.pop:not([hidden]) {
+    display: block;
+    position: absolute;
+    top: calc(100% + 4px);
+    /* (clear of the ⚡ meter, which sits left of the power grid in this column) */
+    right: calc(100% + 30px);
+    z-index: 7;
+    min-width: 124px;
+    margin: 0;
+    padding: 4px 6px;
+    background: var(--panel-solid);
+    border: 1px solid var(--line-hi);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+    animation: toastIn 0.16s ease-out;
+  }
+}
+/* narrow phones held upright: the scores pop out under the row of chips, at the right edge */
+@media (orientation: portrait) and (max-width: 380px) {
+  .standings.pop:not([hidden]) {
+    display: block;
+    position: absolute;
+    top: calc(100% + 14px); /* below the fight meter, which ends level with the minimap */
+    right: 0;
+    z-index: 7;
+    min-width: 124px;
+    margin: 0;
+    padding: 4px 6px;
+    background: var(--panel-solid);
+    border: 1px solid var(--line-hi);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+    animation: toastIn 0.16s ease-out;
   }
 }
 /* landscape, taller: the calldown block steps down under the scoreboard (src/ui/layout.ts) */

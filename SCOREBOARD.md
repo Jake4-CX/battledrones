@@ -14,10 +14,12 @@ winning until the end screen. Age of Empires 2 keeps a ranking in a corner.
 Under the minimap: each side in its colour, best score first, "You" for you
 (watching AI vs AI, each AI by its style). A side knocked out stays in the
 list, greyed, struck through and marked ✕ · out, with the score it had just
-before. A tap (or Enter) switches to the **chips**, a row of places in each
-side's colour, and back; the choice is remembered. Where room is short (phones
-held sideways under 561 px tall, and phones under 381 px wide) it starts as the
-chips, beside the minimap's foot or under it. Taller screens held sideways move
+before. A tap (or Enter) switches to the **chips**, the places alone in each side's
+colour, and back; the choice is remembered. Phones under 381 px wide held upright
+keep a row of chips under the minimap, and a tap pops the scores out under it. **Phones held sideways** (under 561 px tall) keep
+the chips for good, in a column beside the minimap; a tap pops the scores out
+under them, over the battlefield, and they go again after 4 seconds, or at the
+next tap anywhere (which still does what it does there). Taller screens held sideways move
 the ⚡ power block down below the scoreboard. Every skirmish and AI vs AI watch
 has it; Last Stand and ops, with goals of their own, don't. It updates every
 2 seconds.
@@ -43,6 +45,4 @@ the one it had, however you got there.
 
 ## Known
 
-- On a 667-px-wide phone held sideways, with Ceasefire on, the scores form
-  (chosen with a tap) can reach the Ceasefire timer. The chips are clear.
 - The minimap's frame also outlines the scoreboard under it.
