@@ -32,20 +32,22 @@ planned next (Continent, 250 tiles) can't work until routes are cheap.
   Goliaths included. It is worked out again only after one comes or goes.
 - **No search in vain.** A route is only looked for on ground joined to the unit's
   own. When the goal isn't, the unit goes to the nearest spot that is.
-- **Can't get at it.** A unit with an attack order that got as close as it can, and
-  has no spot in range of its target, drops the order and fights what it can reach,
-  as it already did across water.
+- **Can't get at it.** A unit ordered at a target that is walled in goes to the
+  nearest spot it can hit it from. With none, it goes as near as it can, drops the
+  order and fights what it can reach, as it already did across water.
 - **Chasing.** The farther off the target, the more it may move before the route is
   planned again: a sixth of the distance, between 0.6 and 4 tiles.
 - **Following.** A unit more than 12 tiles from its goal, with a teammate of its
   movement class within 5 tiles already on a route there, joins that route a few
-  tiles ahead instead of searching the whole way.
+  tiles ahead instead of searching the whole way, unless getting onto it would be a
+  way round (a wall between them).
 - **No sealed pockets.** The AI doesn't put a building where it would cut a pocket
   off from the rest of the ground, unless nothing else fits. New units come out
   where they can walk away. A player may still build walls as they like.
-- **A sharp picture.** The resolution only drops when the graphics are what's
-  behind. When the processor is, it stays, and comes back if it had dropped.
-  Shadows that were dropped come back once when frames are fast again.
+- **A sharp picture.** The resolution only drops when that helps: every drop is a
+  short trial, undone if frames didn't get faster, and tried ever more rarely. So
+  it gives way when the graphics are behind and stays when the processor is. It
+  comes back when there's room; shadows that were dropped come back once.
 
 ## What changes for players
 
@@ -55,22 +57,25 @@ exactly. Two players in an online battle need the same version, as ever.
 
 ## What it gave
 
-Four AIs, one match each, from 5:00 to 12:00, on half of one PC's processor:
+Four AIs, one match each, from 5:00 to 12:00 (or its end), eight running at once on
+half of one PC's processor, so read each row across, not against another run:
 
-| Map | Mean tick before | after | Slowest 5% before | after |
-| --- | --- | --- | --- | --- |
-| Ring of Fire (88) | 2.3 ms | 2.4 ms | 8.8 ms | 9.4 ms |
-| Ring of Fire, 2v2, Ludicrous Fields | 5.1 ms | 4.6 ms | 14.7 ms | 13.5 ms |
-| Test map, 144 | 6.0 ms | 2.5 ms | 35.8 ms | 8.5 ms |
-| Test map, 250 | 11.8 ms | 4.3 ms | 38.9 ms | 14.0 ms |
+| Map | Mean tick before | after | Slowest 5% before | after | Units at most, before / after |
+| --- | --- | --- | --- | --- | --- |
+| Ring of Fire (88) | 4.1 ms | 4.0 ms | 17.4 ms | 17.7 ms | 107 / 116 |
+| Ring of Fire, 2v2, Ludicrous Fields | 9.3 ms | 7.0 ms | 30.4 ms | 21.1 ms | 213 / 166 |
+| Test map, 144 | 8.2 ms | 5.3 ms | 43.1 ms | 18.9 ms | 118 / 152 |
+| Test map, 250 | 11.0 ms | 6.6 ms | 37.1 ms | 21.0 ms | 170 / 215 |
 
 - Nobody stood sealed in for a second in ten minutes on either four-player map;
   with the AI's rule switched off, 26 seconds on Ring of Fire.
 - Ten minutes into a 2v2 on Ludicrous Fields, a processor slowed four times: from
-  0.5x sharpness, no shadows and 90 ms a frame to 2x, shadows and 70 ms. What's left
-  is drawing that many units, not routes.
-- 36 AI duels on each engine came out alike: 16.3 and 16.6 minutes, the same scrap
-  and units by 8:00. Win rates moved by 8 points at most, on 12 matches a style.
+  0.5x sharpness, no shadows and 90 ms a frame (236 units) to 2x, shadows and 36 ms
+  (189 units). Matches differ, so the frame times aren't like for like; what's left
+  is mostly drawing that many units, not routes.
+- 72 AI duels on each engine came out alike: 16.0 and 16.2 minutes, the same scrap,
+  units and buildings by 8:00. Win rates by style moved by up to 15 points either
+  way on 24 matches each, Rush down from 25% to 12%: it was the weakest already.
 
 ## Not now
 
