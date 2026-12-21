@@ -1,3 +1,4 @@
+import { allied } from "../sim/sides";
 import { BUILDINGS, ECONOMY, GOLIATH, TICK_RATE, UNITS } from "../sim/balance";
 import { buildingBlocker, paidFor, producerCap, producersOf, type Producer } from "../sim/economy";
 import { anchorBlocker, canWalk, goliathReachAt, unitCost } from "../sim/goliath";
@@ -1379,6 +1380,9 @@ export class Controller {
 
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
+/** Is `f` an ally of the player's (not the player's own side: TEAMS.md)? */
+export const isAlly = (w: World, f: Faction): boolean => f !== PLAYER && allied(w, f, PLAYER);
+
 export type TapHit =
   | { kind: "ownUnit"; id: number }
   | { kind: "ownBuilding"; id: number }
@@ -1402,7 +1406,8 @@ export function nearerHit(unit: { hit: TapHit; d: number; body: number } | null,
 
 /**
  * Hit-test a world point against entities with a forgiving radius.
- * `canSee` filters out enemies hidden in the fog.
+ * `canSee` filters out enemies hidden in the fog. An ally isn't there for a
+ * tap (TEAMS.md): nothing of its is ours to command or to shoot at.
  */
 export function hitTest(
   w: World,
@@ -1414,6 +1419,7 @@ export function hitTest(
   let best: TapHit = { kind: "ground" };
   let bestD = radiusTiles;
   for (const u of w.units.values()) {
+    if (isAlly(w, u.faction)) continue;
     // aircraft are drawn lifted: test against where they appear
     const lift = UNITS[u.kind].domain === "air" ? 0.35 : 0;
     const d = Math.hypot(u.x - wx, u.y - lift - wy);
@@ -1428,7 +1434,7 @@ export function hitTest(
   }
   if (best.kind !== "ground") return best;
   const b = buildingAtTile(w, Math.floor(wx), Math.floor(wy));
-  if (b) {
+  if (b && !isAlly(w, b.faction)) {
     if (b.faction === PLAYER) return { kind: "ownBuilding", id: b.id };
     if (canSee(b.id)) return { kind: "enemy", id: b.id, targetsAir: false };
   }

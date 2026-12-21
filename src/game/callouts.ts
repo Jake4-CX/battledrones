@@ -8,6 +8,7 @@
  * Times are sim seconds for detection windows and cooldowns (so a faster
  * game speed needs no change) and render seconds for the delivery queue.
  */
+import { isOut } from "../sim/combat";
 import { BUILDINGS, TICK_RATE, UNITS } from "../sim/balance";
 import { isVisible } from "../sim/fog";
 import { goliathsOf } from "../sim/goliath";
@@ -16,8 +17,8 @@ import { hqOf } from "../sim/world";
 import type { Announcement, AnnounceTone } from "./announce";
 import { baseGoliath, calldownThreatens } from "./awareness";
 import { CalldownCredit, powerName, powerPhrase, type CalldownKill } from "./calldown-credit";
-import { SIDE_NAME } from "./side-style";
-import { isMulti, perSide, rivalsOf, sidesOf } from "../sim/sides";
+import { SIDE_NAME, teamName } from "./side-style";
+import { isMulti, perSide, sidesOf, allied, enemiesOf, teamOf, wonBy } from "../sim/sides";
 
 /** A line for the radio announcer. */
 export interface RadioLine {
@@ -244,7 +245,7 @@ export class BattleCallouts {
    */
   inbound(domain: "air" | "ground" | "mixed", t: number): void {
     if (domain === "ground" || this.h.spectator) return;
-    for (const f of rivalsOf(this.h.world, this.h.player)) {
+    for (const f of enemiesOf(this.h.world, this.h.player)) {
       this.airArmed[f] = false;
       this.airSeen[f] = t;
     }
@@ -253,20 +254,27 @@ export class BattleCallouts {
   /** A free-for-all: a side is out. Everyone hears it; the side itself hears it its own way. */
   private knockedOut(ev: Extract<FxEvent, { type: "eliminated" }>, t: number): void {
     const h = this.h;
-    if (ev.left <= 1) return; // (the last one standing: the match's end says it)
+    if (ev.left <= 1 || h.world.winner) return; // (the last one, or the last team, standing: the match's end says it)
+    const ally = this.ofAlly(ev.faction);
+    const teamOn = !h.spectator && teamOf(h.world, h.player).some((f) => f !== h.player && !isOut(h.world, f));
     const mine = !h.spectator && ev.faction === h.player;
     const byUs = !h.spectator && ev.by === h.player;
     const by = ev.by ? (byUs ? "by us" : `by ${SIDE[ev.by]}`) : "";
     this.raise(
       {
         key: `out-${ev.faction}`,
-        text: mine ? "We're out of the fight" : `${SIDE[ev.faction]} knocked out`,
-        sub: mine ? `Our base has fallen${by ? ` ${by}` : ""} · ${ev.left} sides fight on` : `${by ? `${by.charAt(0).toUpperCase()}${by.slice(1)} · ` : ""}${ev.left} sides left`,
-        tone: mine ? "bad" : byUs ? "epic" : "info",
+        text: mine ? "We're out of the fight" : ally ? `${SIDE[ev.faction]}, our ally, is out` : `${SIDE[ev.faction]} knocked out`,
+        sub: mine ? `Our base has fallen${by ? ` ${by}` : ""} · ${teamOn ? "our team fights on" : `${ev.left} sides fight on`}` : `${by ? `${by.charAt(0).toUpperCase()}${by.slice(1)} · ` : ""}${ev.left} sides left`,
+        tone: mine || ally ? "bad" : byUs ? "epic" : "info",
         priority: 1
       },
       t
     );
+  }
+
+  /** Is `f` an ally of the player's (TEAMS.md)? Its news isn't the enemy's, nor ours. */
+  private ofAlly(f: Faction): boolean {
+    return !this.h.spectator && f !== this.h.player && allied(this.h.world, f, this.h.player);
   }
 
   /** An outside cue (HUD): "no-scrap", or "cant-build" for a refused placement. */
@@ -453,6 +461,8 @@ export class BattleCallouts {
       this.raise({ key: `hq-fell-${f}`, text: `${SIDE[f]} HQ destroyed`, sub: `${SIDE[f]}'s ${fightsOn(n)}`, tone: "epic", priority: 1, x: ev.x, y: ev.y }, t);
     else if (f === h.player)
       this.raise({ key: "hq-fell", text: "Our HQ has fallen", sub: `The ${fightsOn(n)}`, tone: "bad", priority: 0, x: ev.x, y: ev.y }, t);
+    else if (this.ofAlly(f))
+      this.raise({ key: `ally-hq-fell-${f}`, text: `${SIDE[f]}'s HQ has fallen`, sub: `Our ally's ${fightsOn(n)}`, tone: "bad", priority: 1, x: ev.x, y: ev.y }, t);
     else {
       // our kill: a banner like any other big kill (it spaces out the streak banners after it)
       this.last.set("enemy-hq-fell", t);
@@ -640,16 +650,19 @@ export class BattleCallouts {
         return;
       }
       const loser = SIDE[lastOut];
+      const team = teamOf(w, w.winner);
+      const wins = `${teamName(team)} ${team.length > 1 ? "win" : "wins"} the battle`;
+      const won = wonBy(w, h.player);
       const text = h.spectator
-        ? `${byGoliath ? `${loser}'s last Goliath destroyed. ` : ""}${SIDE[w.winner]} wins the battle`
+        ? `${byGoliath ? `${loser}'s last Goliath destroyed. ` : ""}${wins}`
         : isMulti(w)
-          ? w.winner === h.player
-            ? "Last rival knocked out. Victory!"
-            : lastOut === h.player ? `We're out. ${SIDE[w.winner]} wins the battle.` : `${SIDE[w.winner]} wins the battle.`
+          ? won
+            ? isOut(w, h.player) ? "Our team has won. Victory!" : "Last rival knocked out. Victory!"
+            : lastOut === h.player ? `We're out. ${wins}.` : `${wins}.`
           : w.winner === h.player
             ? byGoliath ? "Last enemy Goliath destroyed. Victory!" : "Enemy HQ destroyed. Victory!"
             : byGoliath ? "Our last Goliath has fallen. Mission failed." : "Our HQ has fallen. Mission failed.";
-      this.say({ key: w.winner === h.player || h.spectator ? "victory" : "defeat", text, priority: 0, tone: w.winner === h.player || h.spectator ? "epic" : "bad", caption: false }, t);
+      this.say({ key: won || h.spectator ? "victory" : "defeat", text, priority: 0, tone: won || h.spectator ? "epic" : "bad", caption: false }, t);
       return;
     }
     // streak banners whose hold has run out
@@ -768,6 +781,7 @@ export class BattleCallouts {
       return;
     }
     // the enemy lands troops where we can see it
+    if (this.ofAlly(ev.faction)) return;
     if (ev.bailout || !isVisible(h.world, h.player, Math.floor(ev.x), Math.floor(ev.y)) || !this.ready("enemy-drop", t)) return;
     this.say({ key: "enemy-drop", text: "Enemy troops landing!", priority: 1, tone: "bad", x: ev.x, y: ev.y, caption: true, staleS: 3 }, t);
   }
@@ -775,7 +789,7 @@ export class BattleCallouts {
   /** An enemy calldown aimed at our units or buildings: say what's coming while there's time to move. */
   private calldown(ev: Extract<FxEvent, { type: "calldown" }>, t: number): void {
     const h = this.h;
-    if (h.spectator || ev.faction === h.player) return;
+    if (h.spectator || allied(h.world, ev.faction, h.player)) return;
     if (!calldownThreatens(h.world, h.player, ev.x, ev.y, ev.radius)) return;
     // when it lands, "our units are under fire" would only repeat the warning
     this.strikeQuietUntil = Math.max(this.strikeQuietUntil, ev.landTick / TICK_RATE + 1.5);
@@ -806,7 +820,7 @@ export class BattleCallouts {
         );
       return;
     }
-    if (f === h.player) return;
+    if (f === h.player || this.ofAlly(f)) return;
     if (started) {
       if (this.ready("enemy-goliath-build", t))
         this.raise({ key: "enemy-goliath-build", text: "Enemy Goliath in production", sub: "Their Gantry has started one", tone: "bad", priority: 1, x: ev.x, y: ev.y }, t);
@@ -829,6 +843,9 @@ export class BattleCallouts {
     } else if (f === h.player) {
       if (this.ready("goliath-ready", t))
         this.say({ key: "goliath-ready", text: "Goliath ready", priority: 1, tone: "good", x: ev.x, y: ev.y, caption: true }, t);
+    } else if (this.ofAlly(f)) {
+      if (this.ready("ally-goliath", t, 10))
+        this.say({ key: "ally-goliath", text: `${SIDE[f]} has a Goliath on the field`, priority: 2, tone: "good", x: ev.x, y: ev.y, caption: true }, t);
     } else if (this.ready("enemy-goliath", t))
       this.raise({ key: "enemy-goliath", text: "Enemy Goliath on the field", sub: `Counter: ${GOLIATH_COUNTERS}`, tone: "bad", priority: 1, x: ev.x, y: ev.y }, t);
   }
@@ -852,6 +869,7 @@ export class BattleCallouts {
         this.say({ key: "goliath-anchored", text: "Goliath anchored", priority: 3, tone: "good", x: ev.x, y: ev.y, caption: !h.onScreen(ev.x, ev.y) }, t);
       return;
     }
+    if (this.ofAlly(f)) return;
     if (ev.mode === "anchoring" && this.ready("enemy-goliath-dig", t))
       this.say({ key: "enemy-goliath-dig", text: "Enemy Goliath digging in", priority: 2, tone: "bad", x: ev.x, y: ev.y, caption: true }, t);
     else if (ev.mode === "packing" && this.ready("enemy-goliath-pack", t))
@@ -870,7 +888,7 @@ export class BattleCallouts {
     if (h.world.winner) return;
     const news = new Map<string, { ev: (typeof list)[number]; weapons: GoliathWeapon[] }>();
     for (const ev of list) {
-      if (ev.state === "rebooting" || !GOLIATH_WORD[ev.weapon]) continue;
+      if (ev.state === "rebooting" || !GOLIATH_WORD[ev.weapon] || this.ofAlly(ev.faction)) continue;
       let st = this.weaponState.get(ev.id);
       if (!st) this.weaponState.set(ev.id, (st = {}));
       if ((st[ev.weapon] ?? "online") === ev.state) continue;
@@ -930,6 +948,7 @@ export class BattleCallouts {
         this.say({ key: "goliath-dropped", text: "Goliath dropped!", priority: 1, tone: "bad", ...at, caption: true }, t);
       return;
     }
+    if (this.ofAlly(f)) return;
     if (hooked && this.ready("enemy-goliath-airborne", t))
       this.say({ key: "enemy-goliath-airborne", text: "Enemy Goliath airborne", priority: 2, tone: "bad", ...at, caption: true }, t);
     else if (!hooked && this.ready("enemy-goliath-dropped", t))
@@ -940,7 +959,7 @@ export class BattleCallouts {
   private scanAir(t: number): void {
     const h = this.h;
     const w = h.world;
-    const sides: readonly Faction[] = h.spectator ? sidesOf(w) : rivalsOf(w, h.player);
+    const sides: readonly Faction[] = h.spectator ? sidesOf(w) : enemiesOf(w, h.player);
     for (const f of sides) {
       let spotted: { x: number; y: number } | null = null;
       for (const u of w.units.values()) {

@@ -15,8 +15,8 @@ import {
   type Sample
 } from "../game/chronicle";
 import { callsignOf, killsLabel, stars } from "../game/heroes";
-import { SIDE_NAME, iconUrl } from "../game/side-style";
-import { DUO, isMulti, perSide, rivalsOf, sidesOf } from "../sim/sides";
+import { SIDE_NAME, teamName, iconUrl } from "../game/side-style";
+import { DUO, isMulti, perSide, rivalsOf, sidesOf, allied, enemiesOf, teamOf } from "../sim/sides";
 
 /**
  * The after-action report: the end screen of a skirmish. It tells the
@@ -96,17 +96,18 @@ export function addReportSection(s: ReportSection): () => void {
 const icon = iconUrl;
 const short = (n: number) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(Math.round(n)));
 const sideName = (f: Faction, ctx: ReportOpts) =>
-  ctx.spectator ? SIDE_NAME[f] : f === ctx.pov ? "You" : isMulti(ctx.world) ? SIDE_NAME[f] : ctx.opponent ? "Friend" : "Enemy";
+  ctx.spectator ? SIDE_NAME[f] : f === ctx.pov ? "You" : isMulti(ctx.world) ? `${allied(ctx.world, f, ctx.pov) ? "🤝 " : ""}${SIDE_NAME[f]}` : ctx.opponent ? "Friend" : "Enemy";
 
 /**
  * A free-for-all's finishing order: the winner first, then the sides knocked
  * out, last out first (World.out); sides still in at an undecided end share
- * the places after the winner's.
+ * the places after the winner's. A winning team shares the first place, those
+ * knocked out on the way too (TEAMS.md).
  */
 export function placings(w: World): { faction: Faction; place: number }[] {
-  const out = [...(w.out ?? [])].reverse().map((o) => o.faction);
+  const won = w.winner && w.winner !== "draw" ? teamOf(w, w.winner) : [];
+  const out = [...(w.out ?? [])].reverse().map((o) => o.faction).filter((f) => !won.includes(f));
   const left = sidesOf(w).filter((f) => !out.includes(f));
-  const won = w.winner && w.winner !== "draw" ? [w.winner] : [];
   const rest = left.filter((f) => !won.includes(f));
   const rows: { faction: Faction; place: number }[] = [];
   for (const f of won) rows.push({ faction: f, place: 1 });
@@ -260,22 +261,25 @@ function mountChart(el: HTMLElement, ctx: ReportContext, select: (i: number | nu
  * when nobody did — Robot Love, whose lovers get a 💘 note — styled neither
  * as a win nor as a loss.
  */
-export function headline(o: { winner: Faction | "draw" | null; pov: Faction; spectator: boolean; love: boolean }): {
+export function headline(o: { winner: Faction | "draw" | null; pov: Faction; spectator: boolean; love: boolean; team?: readonly Faction[] }): {
   title: string;
   cls: "win" | "lose" | "draw";
   note: string | null;
 } {
   if (o.winner === null) return { title: "NO RESULT", cls: "draw", note: null };
   if (o.winner === "draw") return { title: "DRAW", cls: "draw", note: o.love ? "💘 They fell in love" : null };
-  if (o.spectator) return { title: `${SIDE_NAME[o.winner].toUpperCase()} WINS`, cls: o.winner === "blue" ? "win" : "lose", note: null };
-  const won = o.winner === o.pov;
+  const team = o.team ?? [o.winner];
+  if (o.spectator)
+    return { title: `${teamName(team).toUpperCase()} ${team.length > 1 ? "WIN" : "WINS"}`, cls: team.includes("blue") ? "win" : "lose", note: null };
+  const won = team.includes(o.pov);
   return { title: won ? "VICTORY" : "DEFEAT", cls: won ? "win" : "lose", note: null };
 }
 
 function headHtml(ctx: ReportContext): string {
   if (ctx.head) return `<h1 class="${ctx.head.cls}">${escapeHtml(ctx.head.title)}</h1><p class="time">${escapeHtml(ctx.head.sub)}</p>`;
   const spec = ctx.spectator;
-  const h = headline({ winner: ctx.winner, pov: ctx.pov, spectator: spec, love: !!ctx.world.love });
+  const team = ctx.winner && ctx.winner !== "draw" ? teamOf(ctx.world, ctx.winner) : undefined;
+  const h = headline({ winner: ctx.winner, pov: ctx.pov, spectator: spec, love: !!ctx.world.love, ...(team ? { team } : {}) });
   // (a free-for-all first: an online one has an opponent too, its head is the placings)
   if (isMulti(ctx.world)) return headMultiHtml(ctx, h);
   if (ctx.opponent && !spec) {
@@ -293,8 +297,13 @@ function headHtml(ctx: ReportContext): string {
 function headMultiHtml(ctx: ReportContext, h: { title: string; cls: string; note: string | null }): string {
   const rows = placings(ctx.world);
   const mine = rows.find((r) => r.faction === ctx.pov);
-  const place = !ctx.spectator && mine && ctx.winner !== null ? `${ordinal(mine.place)} of ${rows.length}` : null;
-  const line = [h.note, place, `${mapById(ctx.world.mapId).name} free\u2011for\u2011all`, fmtTime(ctx.secs), ctx.via].filter(Boolean).join(" · ");
+  const teams = !!ctx.world.teams;
+  // (with teams it's the team that won or lost: TEAMS.md)
+  const place = ctx.spectator || !mine || ctx.winner === null ? null
+    : !teams ? `${ordinal(mine.place)} of ${rows.length}`
+    : ctx.winner === "draw" ? null
+    : ctx.won ? (teamOf(ctx.world, ctx.pov).length > 1 ? "Your team won" : "You won") : `${teamName(teamOf(ctx.world, ctx.winner))} won`;
+  const line = [h.note, place, `${mapById(ctx.world.mapId).name} ${teams ? "team match" : "free\u2011for\u2011all"}`, fmtTime(ctx.secs), ctx.via].filter(Boolean).join(" · ");
   const named = (f: Faction) => (f !== ctx.pov || ctx.spectator ? ctx.names?.[f] : undefined);
   const who = (f: Faction) =>
     escapeHtml(
@@ -509,7 +518,7 @@ function tipHtml(ctx: ReportContext): string | null {
   let tip = pickTip({
     pov: ctx.pov, won: ctx.won, duration: ctx.secs, difficulty: duel ? "" : ctx.enemy.difficulty.toLowerCase(),
     built: c.built, firstBuilt: c.firstBuilt, deaths: c.deaths, samples: c.samples, factories: c.factories,
-    startGoliaths: c.startGoliaths, rivals: rivalsOf(ctx.world, ctx.pov)
+    startGoliaths: c.startGoliaths, rivals: enemiesOf(ctx.world, ctx.pov)
   });
   // (a duel's congratulations: there is no harder AI to try)
   if (duel && /\bAI\b/.test(tip))
@@ -527,7 +536,7 @@ export function showReport(endEl: HTMLElement, o: ReportOpts): void {
   const ctx: ReportContext = {
     ...o,
     chronicle,
-    won: !o.spectator && o.winner === o.pov,
+    won: !o.spectator && !!o.winner && o.winner !== "draw" && allied(o.world, o.winner, o.pov),
     mvp: chronicle.mvp(),
     moments: storyBeats(chronicle, o.spectator ? null : o.pov)
   };

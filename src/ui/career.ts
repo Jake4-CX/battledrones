@@ -362,7 +362,7 @@ export function careerBlockHtml(s: Settlement, rules: string): string {
   let stars = "";
   if (res.kind === "skirmish") {
     const where = `${mapName(res.mapId)} · ${diffName(res.difficulty)}`;
-    if (res.partial) stars = `<p class="cr-stars dim">A corner left empty: no map stars or medals</p>`;
+    if (res.partial) stars = `<p class="cr-stars dim">${res.teams ? "Team match" : "A corner left empty"}: no map stars or medals</p>`;
     else if (res.mutators.length > 0 || res.daily !== null) stars = `<p class="cr-stars dim">Mutated match: no map stars</p>`;
     else if (isRandomMapId(res.mapId)) stars = `<p class="cr-stars dim">${esc(where)} · generated map: no map stars</p>`;
     else {

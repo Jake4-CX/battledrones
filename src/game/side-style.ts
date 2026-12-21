@@ -13,3 +13,9 @@ export const SIDE_CSS: Readonly<Record<Faction, string>> = { blue: "#7ec1ff", re
 
 /** A side's portrait of a unit or building (ICONS.md): blue's in assets/icons, the others' in a folder each. */
 export const iconUrl = (kind: string, f: Faction): string => `assets/icons/${f === "blue" ? "" : `${f}/`}${kind}.webp`;
+
+/** "Blue and Green": a team by its sides' names (TEAMS.md). */
+export const teamName = (sides: readonly Faction[]): string => {
+  const n = sides.map((f) => SIDE_NAME[f]);
+  return n.length > 2 ? `${n.slice(0, -1).join(", ")} and ${n.at(-1)}` : n.join(" and ");
+};

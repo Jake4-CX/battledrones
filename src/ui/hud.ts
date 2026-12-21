@@ -16,7 +16,7 @@ import { mapThumbUrl } from "../game/assets";
 import type { BuildView, Controller } from "../game/controller";
 import { PLAYER, isArmyUnit, isProducer, isRooted, pickProducer, pickResearcher } from "../game/controller";
 import { keyLabel, menuSlot, nextFactory, nextPage } from "./hotkeys";
-import { StandingsTracker } from "../game/standings";
+import { StandingsTracker, teamTotals, type Standing } from "../game/standings";
 import { onAnnounce, type Announcement } from "../game/announce";
 import { radioCue } from "../game/announcer";
 import { mountAudioToggles } from "./audio-panel";
@@ -32,7 +32,7 @@ import { HINTS, HintQueue, type HintOffer } from "../game/hints";
 import { fullscreen } from "./fullscreen";
 import { mapById } from "../sim/maps";
 import { SIDE_NAME, iconUrl } from "../game/side-style";
-import { sidesOf } from "../sim/sides";
+import { sidesOf, allied, teamOf } from "../sim/sides";
 
 export interface HudApi {
   world: World;
@@ -553,8 +553,18 @@ export function createHud(api: HudApi): Hud {
     const names = api.duel?.names ?? null;
     // (watching: the AIs by personality, as the versus pill names them)
     const name = (f: Faction) => (f === PLAYER && !api.ctrl.spectator ? "You" : names?.[f] ?? api.strategies?.[f] ?? SIDE_NAME[f]);
+    // (with teams: a line with its total over each team's sides, TEAMS.md)
+    const totals = teamTotals(rows);
+    const mine = api.ctrl.spectator ? undefined : rows.find((r) => r.faction === PLAYER)?.team;
+    const teamLine = (r: Standing, i: number) => {
+      const t = r.team && r.team !== rows[i - 1]?.team ? totals.find((x) => x.team === r.team) : undefined;
+      if (!t) return "";
+      const label = t.team === mine ? "Your team" : api.ctrl.spectator ? `Team ${t.team.toUpperCase()}` : "Their team";
+      return `<div class="st-team"><span>${label}</span><span class="st-score">${Math.round(t.score).toLocaleString("en-GB")}</span></div>`;
+    };
+    const ally = (f: Faction) => !api.ctrl.spectator && f !== PLAYER && allied(w, f, PLAYER);
     const html = rows
-      .map((r, i) => `<div class="st-row st-${r.faction}${r.out ? " out" : ""}${r.faction === PLAYER && !api.ctrl.spectator ? " me" : ""}" ${r.out ? ' title="Knocked out"' : ""}><b class="st-place">${r.out ? "✕" : i + 1}</b><span class="st-name">${escHtml(name(r.faction))}${r.out ? '<span class="st-gone"> · out</span>' : ""}</span><span class="st-score">${Math.round(r.score).toLocaleString("en-GB")}</span></div>`)
+      .map((r, i) => `${teamLine(r, i)}<div class="st-row st-${r.faction}${r.out ? " out" : ""}${r.faction === PLAYER && !api.ctrl.spectator ? " me" : ""}" ${r.out ? ' title="Knocked out"' : ""}><b class="st-place">${r.out ? "✕" : r.place}</b><span class="st-name">${ally(r.faction) ? "🤝 " : ""}${escHtml(name(r.faction))}${r.out ? '<span class="st-gone"> · out</span>' : ""}</span><span class="st-score">${Math.round(r.score).toLocaleString("en-GB")}</span></div>`)
       .join("");
     if (html === standKey) return;
     standKey = html;
@@ -1434,12 +1444,13 @@ export function createHud(api: HudApi): Hud {
     const versus = $("#versus");
     versus.hidden = false;
     // (a four-player map's four commanders: two by two)
-    const sides = sidesOf(w);
+    // (and with teams, one after the other: a team to a row, two against two)
+    const sides = [...new Set(sidesOf(w).flatMap((f) => teamOf(w, f)))];
     const label = (f: Faction) => (roster ? (f === PLAYER ? "You" : roster[f] ?? SIDE_NAME[f]) : api.strategies?.[f] ?? SIDE_NAME[f]);
     versus.classList.toggle("multi", sides.length > 2);
     versus.innerHTML = sides.map((f) => `<span class="vs-${f}"></span>`).join("");
     for (const f of sides) versus.querySelector(`.vs-${f}`)!.textContent = label(f);
-    versus.title = sides.map(label).join(" vs ");
+    versus.title = sides.filter((f) => teamOf(w, f)[0] === f).map((f) => teamOf(w, f).map(label).join(" + ")).join(" vs ");
   }
   /** A free-for-all's knocked-out sides, struck through on the spectator's pill as they go. */
   let outShown = 0;
@@ -1844,7 +1855,8 @@ export function createHud(api: HudApi): Hud {
     mctx.fillStyle = "#ffd66e";
     for (const r of api.wrecks?.() ?? []) mctx.fillRect(r.x * k - 2, r.y * k - 2, 4, 4);
     const enemyBuildings = fogOn
-      ? [...w.fog[PLAYER].known.values()]
+      ? // (an ally's are in sight, never "known" enemy ones: TEAMS.md)
+        [...w.fog[PLAYER].known.values(), ...(w.teams ? [...w.buildings.values()].filter((b) => b.faction !== PLAYER && allied(w, b.faction, PLAYER)) : [])]
       : [...w.buildings.values()].filter((b) => b.faction !== PLAYER);
     for (const kb of enemyBuildings) {
       const size = BUILDINGS[kb.kind].size;

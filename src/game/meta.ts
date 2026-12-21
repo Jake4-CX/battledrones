@@ -74,9 +74,10 @@ export function settleCareer(w: World, pov: Faction): Settlement | null {
   const d = gameMode.daily;
   return settleMatch(w, {
     pov,
-    // (a skirmish counts at its easiest opponent, and with a corner left empty earns no stars: OPPONENTS.md)
+    // (a skirmish counts at its easiest opponent, and with a corner left empty, or teams, earns no stars: OPPONENTS.md, TEAMS.md)
     difficulty: w.survival?.difficulty ?? (w.ops || d ? gameMode.difficulty : careerDifficulty(mapById(w.mapId), gameMode.opponents, gameMode.difficulty)),
     daily: d ? { day: d.day, number: d.number } : null,
+    ...(w.teams ? { teams: true } : {}),
     ...(!w.ops && !w.survival && !isFullMatch(mapById(w.mapId), gameMode.opponents) ? { partial: true } : {})
   });
 }

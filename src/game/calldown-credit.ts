@@ -1,7 +1,7 @@
 import { POWER_NAMES } from "../sim/powers";
 import type { Faction, FxEvent, PowerKind, World } from "../sim/types";
 import { hqOf } from "../sim/world";
-import { otherSide, rivalsOf, sidesOf } from "../sim/sides";
+import { enemiesOf, otherSide, sidesOf } from "../sim/sides";
 
 /**
  * Which deaths a commander calldown caused. powers.ts credits calldown damage
@@ -105,7 +105,7 @@ export class CalldownCredit {
       return null;
     }
     if (ev.type !== "death" || this.impacts.length === 0) return null;
-    return calldownKillOf(ev, this.impacts, (f) => this.hqId(f), (f) => hqOf(this.w, f) !== null, rivalsOf(this.w, ev.faction));
+    return calldownKillOf(ev, this.impacts, (f) => this.hqId(f), (f) => hqOf(this.w, f) !== null, enemiesOf(this.w, ev.faction));
   }
 
   /** One tick's events at once: death id → credit (empty when no calldown landed). */
