@@ -37,7 +37,9 @@ import {
   onHomeLand,
   siteTicks,
   sitesOf,
-  type DropSite
+  type DropSite,
+  POCKET,
+  liveGround
 } from "./world";
 import { borderMask, openTo } from "./ceasefire";
 import { applySpawnRank, bannedBy, incomeOf, rulesOf } from "./rules";
@@ -407,6 +409,8 @@ function findSpawnSpot(w: World, b: Footprint, kind: UnitKind, homeOnly = true):
   // runs backwards — or red's units would roll out toward the enemy and
   // blue's away from it (part of the old Ashlands red-side bias).
   const flip = b.faction === "red";
+  const live = mc === "air" ? null : liveGround(w, mc);
+  let shut: { x: number; y: number } | null = null;
   // (a Goliath is too big to step out right at the cradle's edge)
   for (let r = UNITS[kind].radius > 0.6 ? 2 : 1; r <= 4; r++) {
     const ring: { x: number; y: number; pref: number }[] = [];
@@ -424,8 +428,12 @@ function findSpawnSpot(w: World, b: Footprint, kind: UnitKind, homeOnly = true):
         ring.push({ x: tx + 0.5, y: ty + 0.5, pref: back + Math.abs(dx - (size - 1) / 2) * 0.5 });
       }
     ring.sort((p, q) => p.pref - q.pref);
-    if (ring[0]) return { x: ring[0].x, y: ring[0].y };
+    // (where it can walk away from, not a yard closed in by buildings: ROUTES.md)
+    const out = mc === "air" ? ring[0] : ring.find((p) => live!.size(live!.labels[tileIndex(w, Math.floor(p.x), Math.floor(p.y))]!) >= POCKET);
+    if (out) return { x: out.x, y: out.y };
+    shut ??= ring[0] ?? null;
   }
+  if (shut) return { x: shut.x, y: shut.y };
   // (boxed in: by the bay doors, but never off the map)
   return { x: b.tx + size / 2, y: Math.min(w.height - 0.5, Math.max(0.5, flip ? b.ty + size + 1 : b.ty - 1)) };
 }

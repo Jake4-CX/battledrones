@@ -1,3 +1,4 @@
+import { AdaptiveView } from "./adapt";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { Biome } from "../../sim/types";
@@ -129,13 +130,11 @@ export class Stage {
   readonly hemi: THREE.HemisphereLight;
   private flashEl: HTMLDivElement;
   private shadowHalf = 0;
-  /** Adaptive resolution: the 3D view's current pixel ratio and the controller's state. */
+  /** Adaptive resolution: the 3D view's current pixel ratio, and what decides it. */
   private ratio: number;
-  private ema = 16;
-  private slowFor = 0;
-  private slowFrames = 0;
-  private fastFor = 0;
-  private settle = 0;
+  private view = new AdaptiveView();
+  /** How long the last render() took (ms). */
+  drawMs = 0;
   /** No GPU (Chrome's software fallback): start at the cheapest look. */
   readonly software: boolean;
 
@@ -236,54 +235,39 @@ export class Stage {
   }
 
   /**
-   * Adaptive resolution. Fed every frame's real interval: when the view runs
-   * slow for a while, the 3D canvas renders fewer pixels (fill cost scales
-   * with the pixel ratio squared, so one proportional step usually lands
-   * near 30 fps); as a last resort, shadows go. When there's headroom again
-   * the resolution creeps back up. The HUD and overlay stay crisp.
+   * Adaptive resolution (adapt.ts): fed every frame's real interval and how
+   * long the game itself worked on it (drawing left out: a graphics card
+   * that can't keep up may make the draw calls wait). When the graphics are
+   * what's behind, the 3D canvas renders fewer pixels, and as a last resort
+   * the shadows go; both come back. The HUD and overlay stay crisp.
    */
-  adapt(frameMs: number): void {
-    const ms = Math.min(1500, Math.max(1, frameMs));
-    this.ema += (ms - this.ema) * 0.2;
-    this.settle = Math.max(0, this.settle - ms);
-    if (this.settle > 0) return;
-    const slow = this.ema > 42;
-    this.slowFor = slow ? this.slowFor + ms : 0;
-    this.slowFrames = slow ? this.slowFrames + 1 : 0;
-    this.fastFor = this.ema < 22 ? this.fastFor + ms : 0;
-    // (a crawl acts within a few frames; a mild slump only once it has lasted)
-    if (this.slowFor > 1200 || (this.ema > 150 && this.slowFrames >= 3)) {
-      this.slowFor = 0;
-      this.slowFrames = 0;
-      this.degrade();
-      this.settle = Math.min(1500, this.ema * 2);
-    } else if (this.fastFor > 6000 && this.ratio < this.dpr) {
-      this.fastFor = 0;
-      this.setRatio(Math.min(this.dpr, this.ratio * 1.2));
-      this.settle = 3000;
-    }
-  }
-
-  /** One step cheaper, in order of what costs most for the least loss: pixels above 1×, the shadow map, shadows, then pixels again. */
-  private degrade(): void {
-    const k = Math.min(0.85, Math.sqrt(30 / this.ema));
+  adapt(frameMs: number, workMs: number): void {
+    const { shadowMap } = this.renderer;
+    const step = this.view.step(
+      {
+        ratio: this.ratio, dpr: this.dpr, software: this.software,
+        shadows: !shadowMap.enabled ? "off" : this.sun.shadow.mapSize.x > 1024 ? "full" : "small"
+      },
+      frameMs, workMs
+    );
+    if (!step) return;
+    if (step.ratio !== undefined) this.setRatio(step.ratio);
+    if (step.shadows === undefined) return;
     const shadow = this.sun.shadow;
-    if (this.ratio > 1.01) this.setRatio(Math.max(1, this.ratio * k));
-    else if (this.renderer.shadowMap.enabled && shadow.mapSize.x > 1024) {
+    if (step.shadows === "small" && shadow.mapSize.x > 1024) {
       shadow.mapSize.set(1024, 1024);
       shadow.radius = 2;
       shadow.map?.dispose();
       shadow.map = null;
       this.shadowHalf = 0;
-    } else if (this.renderer.shadowMap.enabled) this.setShadows(false);
-    else if (this.ratio > 0.5) this.setRatio(Math.max(0.5, this.ratio * k));
+    }
+    if (shadowMap.enabled !== (step.shadows !== "off")) this.setShadows(step.shadows !== "off");
   }
 
   private setRatio(r: number): void {
     this.ratio = r;
     this.renderer.setPixelRatio(r);
     this.resize();
-    this.ema = 30;
   }
 
   private setShadows(on: boolean): void {
@@ -325,8 +309,10 @@ export class Stage {
   }
 
   render(): void {
+    const t = performance.now();
     this.fitShadow();
     this.renderer.render(this.scene, this.rig.camera);
+    this.drawMs = performance.now() - t;
   }
 
   /** A full-screen flash that fades over `ms`. */

@@ -9,7 +9,7 @@ import { openTo } from "./ceasefire";
 import { canPlaceBuilding, inBaseRange } from "./economy";
 import { anchoredGoliaths, inGoliathRing, overlapsGoliath } from "./goliath";
 import { Terrain, type BuildingKind, type Faction, type World } from "./types";
-import { buildingAtTile, buildingCenter, domainOf, inBounds, terrainAt } from "./world";
+import { POCKET, buildingAtTile, buildingCenter, domainOf, inBounds, liveGround, terrainAt } from "./world";
 import { hypot } from "./fmath";
 
 /** Short names for unbuildable ground, per biome where it differs. */
@@ -106,6 +106,42 @@ function cramped(w: World, tx: number, ty: number, size: number): boolean {
       if (w.occupancy[y * w.width + x] === 0 && TERRAIN[terrainAt(w, x, y)].ground) free++;
     }
   return free < (size + 2) * 2;
+}
+
+/**
+ * Would a building on this footprint cut a pocket off from the ground next to
+ * it (ROUTES.md)? Whatever stands in one, or rolls out into it, is stuck. The
+ * ground being a pocket already isn't this building's doing.
+ */
+export function sealsGround(w: World, tx: number, ty: number, size: number): boolean {
+  const g = liveGround(w, "ground");
+  const W = w.width;
+  const own = (x: number, y: number) => x >= tx && x < tx + size && y >= ty && y < ty + size;
+  const seen = new Set<number>();
+  for (let i = 0; i < size; i++)
+    for (const [x0, y0] of [[tx + i, ty - 1], [tx + i, ty + size], [tx - 1, ty + i], [tx + size, ty + i]] as const) {
+      if (!inBounds(w, x0, y0)) continue;
+      const at = y0 * W + x0;
+      const label = g.labels[at]!;
+      if (label === 0 || seen.has(at) || g.size(label) < POCKET + size * size) continue;
+      // spread out from here, round the footprint: a pocket runs out of ground, the open doesn't
+      const stack = [at];
+      const found = new Set([at]);
+      while (stack.length > 0 && found.size < POCKET) {
+        const c = stack.pop()!;
+        const x = c % W;
+        const y = (c - x) / W;
+        for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]] as const) {
+          const n = ny * W + nx;
+          if (!inBounds(w, nx, ny) || own(nx, ny) || g.labels[n] !== label || found.has(n)) continue;
+          found.add(n);
+          stack.push(n);
+        }
+      }
+      if (found.size < POCKET) return true;
+      for (const c of found) seen.add(c);
+    }
+  return false;
 }
 
 /**

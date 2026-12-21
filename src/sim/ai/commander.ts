@@ -1,3 +1,4 @@
+import { sealsGround } from "../placement";
 import { BUILDINGS, ECONOMY, GOLIATH, HQ_LEVELS, OBJECTIVES, UNITS } from "../balance";
 import { TICK_RATE } from "../balance";
 import { buildingBlocker, canPlaceBuilding, nearestReachableResource, nearestScrapTile, unitBlocker } from "../economy";
@@ -1401,7 +1402,9 @@ function depotSite(
   if (!spot || dist(spot.tx + 1, spot.ty + 1, best.x, best.y) > 5) return null;
   // reachable by ground from just behind the HQ (in the side's own frame)
   const [bx, by] = fr.vec(0, 2.5);
-  if (!findPath(w, hqC.x + bx, hqC.y + by, best.x, best.y, "ground", faction)) return null;
+  // (a field buildings shut in: the way there ends short of it)
+  const end = findPath(w, hqC.x + bx, hqC.y + by, best.x, best.y, "ground", faction)?.at(-1);
+  if (!end || dist(end.x, end.y, best.x, best.y) > 1.5) return null;
   return { spot };
 }
 
@@ -1419,6 +1422,9 @@ function findPlacementSpot(
   const a = fr.toFrame(anchor);
   let best: { tx: number; ty: number } | null = null;
   let bestD = Infinity;
+  /** The best spot that would shut a pocket of ground in: only when nothing else fits (ROUTES.md). */
+  let shut: { tx: number; ty: number } | null = null;
+  let shutD = Infinity;
   // round every building of the base (outposts never give build range) and every dug-in Goliath's ring
   const centres: { c: { x: number; y: number }; r: number }[] = [];
   for (const b of w.buildings.values())
@@ -1440,11 +1446,18 @@ function findPlacementSpot(
         // keep a lane open: don't wall the HQ in with production buildings
         if (size > 1 && tooCramped(w, tx, ty, size)) continue;
         if (dugIn.length > 0 && atFeet(tx, ty)) continue;
+        if (sealsGround(w, tx, ty, size)) {
+          if (d < shutD) {
+            shut = { tx, ty };
+            shutD = d;
+          }
+          continue;
+        }
         best = { tx, ty };
         bestD = d;
       }
   }
-  return best;
+  return best ?? shut;
 }
 
 /** Would a building here leave no free tile along any side (walling in)? */

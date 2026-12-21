@@ -132,6 +132,16 @@ expanding ring search. On the 108² Archipelago an AI-vs-AI match costs
 about what one on the 64² Ashlands does (a prototype before these fixes ran
 ~20× slower, 85% of it in A*).
 
+Beside the regions the sim keeps the **ground joined right now**, buildings
+and dug-in Goliaths included (`world.ts liveGround`), worked out again only
+after one comes or goes. A* searches the unit's own stretch of it and nothing
+else, so a target sealed in by buildings never floods the map: the unit goes
+to the nearest spot it can reach and fights what it finds there. A far target
+on the move may drift a little before its hunter plans again, and a unit bound
+for where a teammate close by is already going follows its route
+(`movement.ts followRoute`). The AI builds nothing that would seal a pocket of
+ground (`placement.ts sealsGround`). Why, and what it measured: ROUTES.md.
+
 ### The Archipelago
 
 The map built to make robot infantry, the Condor and aircraft the heart of
@@ -2763,10 +2773,11 @@ y up.
   mid-battle (a skinned squad, tracer and beam glows, light pools, each kind
   of ground mark), and every program is linked before the match starts, so
   the first enemy squad in sight doesn't stall a frame.
-  An adaptive controller watches the frame time and, when a device can't
-  keep up, steps down in cost order — resolution to 1×, a smaller shadow
-  map, no shadows, then resolution below 1× — and creeps back up when
-  there's headroom. Software GL (a blocklisted GPU) starts at the cheap end.
+  An adaptive controller (`three/adapt.ts`) watches the frame time and, when
+  the graphics can't keep up, steps down in cost order — resolution to 1×, a
+  smaller shadow map, no shadows, then resolution below 1× — and creeps back
+  up when there's headroom. When the game's own work is what's slow, fewer
+  pixels wouldn't help, so the picture stays sharp (ROUTES.md). Software GL (a blocklisted GPU) starts at the cheap end.
 
 ## Architecture
 

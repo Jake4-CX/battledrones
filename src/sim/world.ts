@@ -63,7 +63,10 @@ export function terrainAt(w: World, tx: number, ty: number): Terrain {
 
 export function setTerrain(w: World, tx: number, ty: number, t: Terrain): void {
   const i = tileIndex(w, tx, ty);
-  if (w.terrain[i] !== t) regionCache.delete(w);
+  if (w.terrain[i] !== t) {
+    regionCache.delete(w);
+    groundChanged(w);
+  }
   w.terrain[i] = t;
   w.scrap[i] =
     t === Terrain.Scrap ? ECONOMY.scrapPerTile : t === Terrain.Crystal ? ECONOMY.crystalPerTile : 0;
@@ -149,6 +152,76 @@ export function regionLabels(w: World, mc: LandClass): Int32Array {
   }
   byClass[mc] = labels;
   return labels;
+}
+
+// ------------------------------------------------------- connected ground ---
+
+/** The ground joined up right now, buildings and all, for one movement class. */
+export interface LiveGround {
+  /** Per tile: which stretch of ground it belongs to; 0 where the class can't stand. */
+  labels: Int32Array;
+  /** How many tiles that stretch has. */
+  size(label: number): number;
+}
+
+/** Ground cut off with fewer tiles than this is a pocket: whoever is in it can't get anywhere. */
+export const POCKET = 60;
+
+interface LiveCache {
+  /** The grids it was worked out from: a world put back to a saved copy has new ones. */
+  occupancy: Int32Array;
+  terrain: Uint8Array;
+  by: Partial<Record<LandClass, LiveGround>>;
+}
+const liveCache = new WeakMap<World, LiveCache>();
+/** The flood's own stack, grown to the largest map seen. */
+let liveStack = new Int32Array(0);
+
+/** Something was put on the ground or taken off it (`occupancy`, `terrain`): whoever writes to them says so. */
+export function groundChanged(w: World): void {
+  liveCache.delete(w);
+}
+
+/**
+ * Which ground is joined up at this moment for a movement class (ROUTES.md):
+ * regionLabels with every building and dug-in Goliath in the way. Two tiles
+ * share a label when there is a route between them, so a search that couldn't
+ * succeed need never start. Worked out from the world as it is, on the first
+ * question after something came or went.
+ */
+export function liveGround(w: World, mc: LandClass): LiveGround {
+  let c = liveCache.get(w);
+  if (!c || c.occupancy !== w.occupancy || c.terrain !== w.terrain) liveCache.set(w, (c = { occupancy: w.occupancy, terrain: w.terrain, by: {} }));
+  const have = c.by[mc];
+  if (have) return have;
+  const W = w.width;
+  const n = W * w.height;
+  const labels = new Int32Array(n);
+  const sizes: number[] = [0];
+  if (liveStack.length < n) liveStack = new Int32Array(n);
+  const stack = liveStack;
+  const { terrain, occupancy } = w;
+  const free = (i: number) => labels[i] === 0 && occupancy[i] === 0 && standsOn(TERRAIN[terrain[i] as Terrain], mc);
+  for (let start = 0; start < n; start++) {
+    if (!free(start)) continue;
+    const id = sizes.length;
+    let count = 1;
+    let top = 0;
+    labels[start] = id;
+    stack[top++] = start;
+    while (top > 0) {
+      const i = stack[--top]!;
+      const x = i % W;
+      if (i >= W && free(i - W)) (labels[i - W] = id), (stack[top++] = i - W), count++;
+      if (i + W < n && free(i + W)) (labels[i + W] = id), (stack[top++] = i + W), count++;
+      if (x > 0 && free(i - 1)) (labels[i - 1] = id), (stack[top++] = i - 1), count++;
+      if (x < W - 1 && free(i + 1)) (labels[i + 1] = id), (stack[top++] = i + 1), count++;
+    }
+    sizes.push(count);
+  }
+  const live: LiveGround = { labels, size: (l) => sizes[l] ?? 0 };
+  c.by[mc] = live;
+  return live;
 }
 
 /** Region label of a tile for a movement class (air: 1 anywhere on the map; 0 off it or on impassable terrain). */
@@ -348,6 +421,7 @@ export function invalidatePathsThrough(w: World, b: Building): void {
 }
 
 function stampOccupancy(w: World, b: Building, id: number): void {
+  groundChanged(w);
   const size = BUILDINGS[b.kind].size;
   for (let dy = 0; dy < size; dy++)
     for (let dx = 0; dx < size; dx++)

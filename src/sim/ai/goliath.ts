@@ -1,3 +1,4 @@
+import { sealsGround } from "../placement";
 import { ceasefireLeft, openTo } from "../ceasefire";
 import { BUILDINGS, ECONOMY, GOLIATH, TERRAIN, TICK_RATE, UNITS } from "../balance";
 import { engageable } from "../combat";
@@ -1042,6 +1043,9 @@ function outpostSpotFor(w: World, faction: Faction, g: Unit, site: Site, kind: B
   const R = Math.ceil(GOLIATH.buildRing + size);
   let best: { tx: number; ty: number } | null = null;
   let bestD = Infinity;
+  /** One that would shut a pocket of ground in: only when nothing else fits (ROUTES.md). */
+  let shut: { tx: number; ty: number } | null = null;
+  let shutD = Infinity;
   for (let dy = -R; dy <= R; dy++)
     for (let dx = -R; dx <= R; dx++) {
       const fx = Math.round(G.x + dx - size / 2);
@@ -1053,10 +1057,17 @@ function outpostSpotFor(w: World, faction: Faction, g: Unit, site: Site, kind: B
       if (gap > GOLIATH.buildRing || gap < GOLIATH.footprint / 2 + 1) continue; // (a lane round its feet)
       if (!canPlaceBuilding(w, faction, kind, tx, ty)) continue;
       if (size > 1 && cramped(w, tx, ty, size)) continue;
+      if (sealsGround(w, tx, ty, size)) {
+        if (d < shutD - 1e-9) {
+          shut = { tx, ty };
+          shutD = d;
+        }
+        continue;
+      }
       best = { tx, ty };
       bestD = d;
     }
-  return best;
+  return best ?? shut;
 }
 
 /** Would a building here leave no free tile along any side (walling in)? (ai/commander's tooCramped.) */

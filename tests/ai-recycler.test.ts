@@ -71,8 +71,9 @@ describe("when the AI wants a Recycler", () => {
 
 describe("AI against AI", () => {
   it("has Recyclers running by the late game", () => {
+    // (a match that gets there: this pair fights for about 14 minutes)
     const w = createMapWorld("frostbite", { seed: 5 });
-    const ai = { blue: createAiState("ironclad", "normal", 1), red: createAiState("boom", "normal", 2) };
+    const ai = { blue: createAiState("balanced", "normal", 1), red: createAiState("ironclad", "normal", 2) };
     let seen = 0;
     for (let i = 0; i < 14 * 60 * TICK_RATE && !w.winner; i++) {
       step(w, [...tickAi(w, "blue", ai.blue), ...tickAi(w, "red", ai.red)]);

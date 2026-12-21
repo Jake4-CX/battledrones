@@ -1,14 +1,16 @@
 import { BUILDINGS, TERRAIN, TICK_RATE, UNITS } from "./balance";
 import { borderMask, mayBeAt, openTo } from "./ceasefire";
-import { canWalk, goliathReachAt, isLifted } from "./goliath";
+import { canWalk, distToFootprint, goliathReachAt, isLifted } from "./goliath";
 import { crushes, isInfantry, tickCrush } from "./infantry";
 import { Terrain, type Faction, type Unit, type World } from "./types";
-import { domainOf, frameTileOf, inBounds, moveClassOf, passable, regionAt, regionLabels, terrainAt, terrainSpeed, type LandClass, type MoveClass } from "./world";
+import { domainOf, frameTileOf, inBounds, liveGround, moveClassOf, passable, regionAt, regionLabels, terrainAt, terrainSpeed, type LandClass, type MoveClass } from "./world";
 import { NEIGHBOURS, QUARTER, allied, turnVec } from "./sides";
 import { atan2, cos, hypot, sin } from "./fmath";
 import { speedMult } from "./upgrades";
 
 const ARRIVE_DIST = 0.25;
+/** How far short of a tile's centre a unit may stop and still be in range from it. */
+const FIRING_SLACK = 0.35;
 /** How long (ticks) a unit leaves alone a target it found it can't get in range of. */
 export const IGNORE_TICKS = 30;
 /** Consume en-route waypoints loosely — tight radii livelock grouped units. */
@@ -50,9 +52,15 @@ let scratch: { g: Float32Array; from: Int32Array; seen: Uint32Array; shut: Uint3
 let heapF = new Float64Array(4096);
 let heapI = new Int32Array(4096);
 
+/** How many searches ran, tiles they closed, and spots tried for a goal out of reach, ever: for tests and measuring (nothing in the sim reads it). */
+export const SEARCH = { runs: 0, tiles: 0, probes: 0 };
+
 /**
  * 8-directional A* over the tile grid, weighted by terrain speed (roads are
  * preferred, mud avoided; vehicles can't enter woods). Returns tile-centre waypoints.
+ * It only looks at ground joined to where it starts, buildings and all
+ * (liveGround): a goal that isn't is swapped for the nearest spot that is, so
+ * no search floods the map to find there is no way (ROUTES.md).
  */
 export function findPath(
   w: World,
@@ -82,24 +90,31 @@ export function findPath(
   // Only tiles in our own connected region can be reached (an island, or the
   // far shore of a sea, can't): world.ts regionLabels, from terrain alone.
   const region = mc === "air" ? 0 : regionAt(w, sx, sy, mc);
-  const labels = region ? regionLabels(w, mc as LandClass) : null;
-  const ok = (x: number, y: number) => pass(x, y) && (!labels || labels[y * w.width + x] === region);
+  // (the part of it joined up right now; 0 standing somewhere odd, on a building's edge: then terrain has to do)
+  const live = mc === "air" || !inBounds(w, sx, sy) ? null : liveGround(w, mc).labels;
+  const here = live ? live[sy * w.width + sx]! : 0;
+  const land = region ? regionLabels(w, mc as LandClass) : null;
+  const labels = here ? live : land;
+  const part = here || region;
+  const ok = (x: number, y: number) => pass(x, y) && (!labels || labels[y * w.width + x] === part);
   // If the goal tile itself is blocked or cut off, walk to the nearest tile
   // we can reach around it (spiral search, small radius), preferring ones
   // nearer to us; nothing in reach gives up at once instead of flooding.
   // (a vehicle sent into the middle of a wood looks farther: it drives to the trees' edge; so does
-  // anyone sent over the ceasefire line)
+  // anyone sent over the ceasefire line, or at a spot on their own land that buildings close off)
   if (!ok(gx, gy)) {
     const over = border && !(border.mask[gy * w.width + gx]! & bit);
-    const reach = over || (mc !== "foot" && terrainAt(w, gx, gy) === Terrain.Forest) ? Math.max(w.width, w.height) : 6;
+    const shut = here !== 0 && land![gy * w.width + gx] === region;
+    const reach = over || shut || (mc !== "foot" && terrainAt(w, gx, gy) === Terrain.Forest) ? Math.max(w.width, w.height) : 6;
     let found: { x: number; y: number } | null = null;
     for (let r = 1; r <= reach && !found; r++) {
       let bestD = Infinity;
       for (let i = -r; i <= r; i++)
-        for (let j = -r; j <= r; j++) {
+        // (the ring's edge alone: its first and last rows, and both ends of the rest)
+        for (let j = -r; j <= r; j += i === -r || i === r ? 1 : 2 * r) {
           const [dx, dy] = turnVec(q, j, i);
-          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-          if (!ok(gx + dx, gy + dy)) continue;
+          SEARCH.probes++;
+          if (!inBounds(w, gx + dx, gy + dy) || !ok(gx + dx, gy + dy)) continue;
           const d = hypot(gx + dx - sx, gy + dy - sy);
           if (d < bestD) {
             bestD = d;
@@ -192,6 +207,8 @@ export function findPath(
   const steps = NEIGHBOURS[q]!;
   const costs = STEP_COST[mc];
   const { g: gs, seen, shut, from } = sc;
+  const free = here ? live : null;
+  SEARCH.runs++;
   while (size > 0) {
     const cur = pop();
     if (cur === goalIdx) {
@@ -203,6 +220,7 @@ export function findPath(
     }
     if (shut[cur] === gen) continue;
     shut[cur] = gen;
+    SEARCH.tiles++;
     const cx = cur % W;
     const cy = (cur - cx) / W;
     const g0 = gs[cur]!;
@@ -218,9 +236,14 @@ export function findPath(
       const diagonal = dx !== 0 && dy !== 0;
       const g = g0 + (diagonal ? 1.4142 : 1) * costs[w.terrain[nIdx]!]!;
       if (seen[nIdx] === gen && g >= gs[nIdx]!) continue;
-      if (!pass(nx, ny)) continue;
-      // no diagonal corner-cutting past blocked orthogonals
-      if (diagonal && (!passable(w, cx + dx, cy, mc) || !passable(w, cx, cy + dy, mc))) continue;
+      // (no diagonal corner-cutting past blocked orthogonals)
+      if (free) {
+        if (free[nIdx] !== here || (border && (border.mask[nIdx]! & bit) === 0)) continue;
+        if (diagonal && (free[cy * W + nx] === 0 || free[ny * W + cx] === 0)) continue;
+      } else {
+        if (!pass(nx, ny)) continue;
+        if (diagonal && (!passable(w, cx + dx, cy, mc) || !passable(w, cx, cy + dy, mc))) continue;
+      }
       seen[nIdx] = gen;
       gs[nIdx] = g;
       from[nIdx] = cur;
@@ -233,6 +256,44 @@ export function findPath(
 /** Tiles per tick this unit moves at its current position. */
 export function unitStepSpeed(w: World, u: Unit): number {
   return (UNITS[u.kind].speed / TICK_RATE) * speedMult(w, u.faction, u.kind) * terrainSpeed(w, u.x, u.y, moveClassOf(u.kind));
+}
+
+/** A goal at least this far off (tiles) may be reached along a teammate's route. */
+const FOLLOW_FROM = 12;
+/** …when that teammate is this close, joining its route this many tiles ahead of it. */
+const FOLLOW_NEAR = 5;
+const FOLLOW_AHEAD = 5;
+
+/**
+ * The way to (x, y) along the route of a teammate close by that is going
+ * there already (ROUTES.md): a short search onto it, then the rest of it. A
+ * wave sent across the map searches it once, not once per unit. Null: nobody
+ * near is, or getting onto their route is a way round.
+ */
+function followRoute(w: World, u: Unit, x: number, y: number, mc: LandClass, slack: number): { path: { x: number; y: number }[]; goal: { x: number; y: number } } | null {
+  let lead: Unit | null = null;
+  let leadD = FOLLOW_NEAR;
+  for (const o of w.units.values()) {
+    if (o === u || o.faction !== u.faction || !o.path || !o.pathGoal || o.path.length < 2 * FOLLOW_AHEAD) continue;
+    if (moveClassOf(o.kind) !== mc || hypot(o.pathGoal.x - x, o.pathGoal.y - y) > slack) continue;
+    const d = hypot(o.x - u.x, o.y - u.y);
+    if (d < leadD) {
+      lead = o;
+      leadD = d;
+    }
+  }
+  if (!lead) return null;
+  const on = lead.path![FOLLOW_AHEAD - 1]!;
+  const { labels } = liveGround(w, mc);
+  const label = (px: number, py: number) => (inBounds(w, Math.floor(px), Math.floor(py)) ? labels[Math.floor(py) * w.width + Math.floor(px)]! : 0);
+  if (label(on.x, on.y) === 0 || label(on.x, on.y) !== label(u.x, u.y)) return null;
+  const onto = findPath(w, u.x, u.y, on.x, on.y, mc, u.faction);
+  // (a wall between them: the way onto its route would be a way round, or back past here)
+  if (!onto || onto.length > 1.3 * hypot(on.x - u.x, on.y - u.y) + 2) return null;
+  const rest = lead.path!.slice(FOLLOW_AHEAD);
+  const beside = (p: { x: number; y: number }) => Math.abs(p.x - u.x) < 1.5 && Math.abs(p.y - u.y) < 1.5;
+  if (rest.some((p) => beside(p) || onto.some((o, i) => i < onto.length - 1 && o.x === p.x && o.y === p.y))) return null;
+  return { path: [...onto, ...rest], goal: { ...lead.pathGoal! } };
 }
 
 /**
@@ -257,13 +318,13 @@ export function moveUnitToward(w: World, u: Unit, x: number, y: number): boolean
   }
 
   // ground: (re)plan when the goal changed or the path is exhausted/blocked
-  if (
-    !u.path ||
-    !u.pathGoal ||
-    hypot(u.pathGoal.x - x, u.pathGoal.y - y) > 0.6
-  ) {
-    u.path = findPath(w, u.x, u.y, x, y, mc, u.faction);
-    u.pathGoal = { x, y };
+  // (the farther off a target on the move, the more it may drift first: the way there is the same)
+  const far = hypot(x - u.x, y - u.y);
+  const slack = Math.max(0.6, Math.min(4, far / 6));
+  if (!u.path || !u.pathGoal || hypot(u.pathGoal.x - x, u.pathGoal.y - y) > slack) {
+    const along = far > FOLLOW_FROM ? followRoute(w, u, x, y, mc, slack) : null;
+    u.path = along ? along.path : findPath(w, u.x, u.y, x, y, mc, u.faction);
+    u.pathGoal = along ? along.goal : { x, y };
     if (!u.path) return true; // unreachable: give up (caller goes idle)
   }
   let wp = u.path[0];
@@ -274,9 +335,11 @@ export function moveUnitToward(w: World, u: Unit, x: number, y: number): boolean
     wp = u.path[0];
   }
   if (!wp) {
+    // (at the end of a route to where it was: the rest of the way next)
+    const there = hypot(u.pathGoal.x - x, u.pathGoal.y - y) <= 0.6;
     u.path = null;
     u.pathGoal = null;
-    return true;
+    return there;
   }
   if (!passable(w, Math.floor(wp.x), Math.floor(wp.y), mc)) {
     // world changed under the path (new building etc.) — replan next tick
@@ -296,6 +359,69 @@ function reachFor(w: World, u: Unit, id: number): number {
   if (!u.goliath) return UNITS[u.kind].range;
   const t = w.units.get(id);
   return goliathReachAt(u, t ? domainOf(t) : "ground");
+}
+
+/** The live label of the tile under a point (0: off the map, or nobody of this class can stand there). */
+function stretchAt(w: World, labels: Int32Array, x: number, y: number): number {
+  const tx = Math.floor(x);
+  const ty = Math.floor(y);
+  return inBounds(w, tx, ty) ? labels[ty * w.width + tx]! : 0;
+}
+
+/**
+ * Is target `id` cut off from the ground `u` stands on right now (a walled
+ * yard, the far shore)? A building is reached at the edge of its footprint.
+ */
+function cutOff(w: World, u: Unit, id: number, mc: LandClass): boolean {
+  const { labels } = liveGround(w, mc);
+  const here = stretchAt(w, labels, u.x, u.y);
+  if (here === 0) return false; // (standing somewhere odd: don't second-guess)
+  const b = w.buildings.get(id);
+  if (!b) {
+    const t = w.units.get(id);
+    return !!t && domainOf(t) === "ground" && stretchAt(w, labels, t.x, t.y) !== here && !t.goliath;
+  }
+  const size = BUILDINGS[b.kind].size;
+  for (let k = -1; k <= size; k++)
+    for (const [x, y] of [[b.tx + k, b.ty - 1], [b.tx + k, b.ty + size], [b.tx - 1, b.ty + k], [b.tx + size, b.ty + k]] as const)
+      if (stretchAt(w, labels, x, y) === here) return false;
+  return true;
+}
+
+/**
+ * Where to hit a target that is cut off (cutOff): the nearest tile of `u`'s
+ * own ground in range of it, or null when there is none. The spot it is on
+ * its way to already is kept while it will do.
+ */
+function firingSpot(w: World, u: Unit, id: number, p: { x: number; y: number }, mc: LandClass): { x: number; y: number } | null {
+  const { labels } = liveGround(w, mc);
+  const here = stretchAt(w, labels, u.x, u.y);
+  const b = w.buildings.get(id);
+  const size = b ? BUILDINGS[b.kind].size : 0;
+  const range = reachFor(w, u, id) - FIRING_SLACK;
+  const minRange = UNITS[u.kind].minRange ?? 0;
+  const good = (x: number, y: number) => {
+    const d = b ? distToFootprint(b.tx, b.ty, size, x, y) : hypot(x - p.x, y - p.y);
+    return d <= range && d >= minRange && stretchAt(w, labels, x, y) === here && openTo(w, u.faction, x, y);
+  };
+  if (u.path && u.pathGoal && good(u.pathGoal.x, u.pathGoal.y)) return u.pathGoal;
+  const q = QUARTER[u.faction];
+  const [cx, cy] = frameTileOf(w, u.faction, p.x, p.y);
+  const r = Math.ceil(range + size);
+  let best: { x: number; y: number } | null = null;
+  let bestD = Infinity;
+  for (let i = -r; i <= r; i++)
+    for (let j = -r; j <= r; j++) {
+      const [dx, dy] = turnVec(q, j, i);
+      const x = cx + dx + 0.5;
+      const y = cy + dy + 0.5;
+      const d = hypot(x - u.x, y - u.y);
+      if (d < bestD && good(x, y)) {
+        best = { x, y };
+        bestD = d;
+      }
+    }
+  return best;
 }
 
 /** Where to drive to reach a building: the nearest point of its footprint. */
@@ -351,11 +477,16 @@ export function tickMovement(w: World, pausedIds: Set<number>, spots: Map<number
       }
       const minRange = UNITS[u.kind].minRange ?? 0;
       const d = hypot(p.x - u.x, p.y - u.y);
+      // (it waited at the ceasefire line, with nowhere to go: the line is open now)
+      if (u.path?.length === 0 && openTo(w, u.faction, p.x, p.y)) u.path = null;
+      const mc = moveClassOf(u.kind);
+      const cut = mc !== "air" && cutOff(w, u, o.targetId, mc);
+      const at = (cut && firingSpot(w, u, o.targetId, p, mc)) || p;
       if (minRange > 0 && d < minRange) {
         // artillery: back off out of minimum range instead of closing in
         const k = (minRange + 0.8) / Math.max(d, 0.01);
         moveUnitToward(w, u, p.x + (u.x - p.x) * k, p.y + (u.y - p.y) * k);
-      } else if (!moveUnitToward(w, u, p.x, p.y)) {
+      } else if (!moveUnitToward(w, u, at.x, at.y)) {
         continue; // (on its way)
       } else if (!openTo(w, u.faction, p.x, p.y)) {
         // waiting at the ceasefire line, whatever its target stands on: it has arrived (no new search
@@ -364,10 +495,10 @@ export function tickMovement(w: World, pausedIds: Set<number>, spots: Map<number
         u.pathGoal = { x: p.x, y: p.y };
       } else if (d > reachFor(w, u, o.targetId)) {
         // (combat pauses it once in range.) Got as close as the ground allows and still out of
-        // range of a target across the water: give it up, so the unit fights what it can reach
-        const mc = moveClassOf(u.kind);
+        // range of a target across the water, or shut in by buildings: give it up, so the unit
+        // fights what it can reach (the walls round it, say)
         const here = regionAt(w, Math.floor(u.x), Math.floor(u.y), mc);
-        if (here && regionAt(w, Math.floor(p.x), Math.floor(p.y), mc) !== here) {
+        if (cut || (here && regionAt(w, Math.floor(p.x), Math.floor(p.y), mc) !== here)) {
           u.ignore = { id: o.targetId, until: w.tick + IGNORE_TICKS };
           u.order = { type: "idle" };
         }

@@ -4,7 +4,7 @@ import { isStunned } from "./powers";
 import { ceasefireLeft } from "./ceasefire";
 import { applySpawnRank, goliathBase, rulesOf } from "./rules";
 import type { Command, Faction, GoliathMode, GoliathWeapon, Unit, UnitKind, World } from "./types";
-import { buildingCenter, hqOf, inBounds, removeBuilding, sideFrame, spawnUnit, terrainAt } from "./world";
+import { buildingCenter, groundChanged, hqOf, inBounds, removeBuilding, sideFrame, spawnUnit, terrainAt } from "./world";
 import { hypot } from "./fmath";
 import { FACTIONS, sidesOf } from "./sides";
 
@@ -237,6 +237,7 @@ function plant(w: World, u: Unit): void {
   u.x = tx + size / 2;
   u.y = ty + size / 2;
   u.goliath!.foot = { tx, ty };
+  groundChanged(w);
   for (let dy = 0; dy < size; dy++)
     for (let dx = 0; dx < size; dx++)
       if (inBounds(w, tx + dx, ty + dy) && w.occupancy[(ty + dy) * w.width + tx + dx] === 0) w.occupancy[(ty + dy) * w.width + tx + dx] = u.id;
@@ -249,6 +250,7 @@ export function unplant(w: World, u: Unit): void {
   const foot = u.goliath?.foot;
   if (!foot) return;
   const size = GOLIATH.footprint;
+  groundChanged(w);
   for (let dy = 0; dy < size; dy++)
     for (let dx = 0; dx < size; dx++) {
       const i = (foot.ty + dy) * w.width + foot.tx + dx;
