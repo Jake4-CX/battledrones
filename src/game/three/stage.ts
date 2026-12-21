@@ -1,3 +1,4 @@
+import { SHARP, type Drawing } from "../graphics";
 import { AdaptiveView } from "./adapt";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -133,6 +134,11 @@ export class Stage {
   /** Adaptive resolution: the 3D view's current pixel ratio, and what decides it. */
   private ratio: number;
   private view = new AdaptiveView();
+  /** What the player set (GRAPHICS.md), and the shortest time between frames under their limit (ms). */
+  private drawing: Drawing = { fps: "screen", sharpness: "auto", shadows: "auto" };
+  private limitMs = 0;
+  /** The shadow map's full size: a lighter one on phones. */
+  private readonly shadowSize: number;
   /** How long the last render() took (ms). */
   drawMs = 0;
   /** No GPU (Chrome's software fallback): start at the cheapest look. */
@@ -159,6 +165,7 @@ export class Stage {
     // phones get a lighter shadow map; desktops a crisper one
     const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
     const size = coarse ? 1024 : 2048;
+    this.shadowSize = size;
     sun.shadow.mapSize.set(size, size);
     // soft edges for free: the same 5 PCF taps, spread over ~2 texels of the 1024 map (2.5 of the
     // 2048: spread wider, five taps show as a crawling dither at 1x DPR)
@@ -242,26 +249,44 @@ export class Stage {
    * the shadows go; both come back. The HUD and overlay stay crisp.
    */
   adapt(frameMs: number, workMs: number): void {
+    const { sharpness, shadows } = this.drawing;
     const { shadowMap } = this.renderer;
     const step = this.view.step(
       {
-        ratio: this.ratio, dpr: this.dpr, software: this.software,
+        ratio: this.ratio, dpr: this.dpr, software: this.software, fixed: { ratio: sharpness !== "auto", shadows: shadows !== "auto" },
         shadows: !shadowMap.enabled ? "off" : this.sun.shadow.mapSize.x > 1024 ? "full" : "small"
       },
-      frameMs, workMs
+      frameMs, workMs, this.limitMs
     );
     if (!step) return;
-    if (step.ratio !== undefined) this.setRatio(step.ratio);
+    if (step.ratio !== undefined && step.ratio !== this.ratio) this.setRatio(step.ratio);
     if (step.shadows === undefined) return;
-    const shadow = this.sun.shadow;
-    if (step.shadows === "small" && shadow.mapSize.x > 1024) {
-      shadow.mapSize.set(1024, 1024);
-      shadow.radius = 2;
-      shadow.map?.dispose();
-      shadow.map = null;
-      this.shadowHalf = 0;
-    }
+    if (step.shadows !== "off") this.setShadowSize(step.shadows === "small" ? Math.min(1024, this.shadowSize) : this.shadowSize);
     if (shadowMap.enabled !== (step.shadows !== "off")) this.setShadows(step.shadows !== "off");
+  }
+
+  /** Draw by the player's choices from here on (GRAPHICS.md). A new sharpness or shadows starts Auto afresh: it may have been in the middle of trying something. */
+  setDrawing(d: Drawing): void {
+    const was = this.drawing;
+    this.drawing = d;
+    this.limitMs = d.fps === "screen" ? 0 : 1000 / d.fps;
+    if (d.sharpness === was.sharpness && d.shadows === was.shadows) return;
+    this.view = new AdaptiveView();
+    const ratio = d.sharpness !== "auto" ? this.dpr * SHARP[d.sharpness] : this.software ? Math.min(1, this.dpr) : this.dpr;
+    if (ratio !== this.ratio) this.setRatio(ratio);
+    const on = d.shadows === "on" || (d.shadows === "auto" && !this.software);
+    if (on) this.setShadowSize(this.shadowSize);
+    if (this.renderer.shadowMap.enabled !== on) this.setShadows(on);
+  }
+
+  private setShadowSize(size: number): void {
+    const shadow = this.sun.shadow;
+    if (shadow.mapSize.x === size) return;
+    shadow.mapSize.set(size, size);
+    shadow.radius = size > 1024 ? 2.5 : 2;
+    shadow.map?.dispose();
+    shadow.map = null;
+    this.shadowHalf = 0;
   }
 
   private setRatio(r: number): void {

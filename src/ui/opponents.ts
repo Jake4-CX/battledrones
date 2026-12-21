@@ -10,7 +10,7 @@ import { sfx } from "../game/audio";
 import { gameMode } from "../game/mode";
 import { DEFAULT_OPPONENTS, RIVALS, opponentsLine, teamsLine, type Rival, type Seat } from "../game/opponents";
 import type { TeamId } from "../sim/types";
-import { openSheet } from "./career";
+import { openDialog } from "./dialog";
 
 const NAMES: Record<Rival, string> = { red: "Red", green: "Green", purple: "Purple" };
 const CORNER: Record<Rival | "blue", string> = { blue: "bottom left", red: "top right", green: "top left", purple: "bottom right" };
@@ -65,17 +65,13 @@ export function mountOpponents(menu: HTMLElement, changed: () => void): MenuOppo
     const def = mapById(gameMode.mapId);
     const four = def.players === 4;
     const rows = () => (four ? RIVALS : (["red"] as const)).map((r) => seatHtml(r, gameMode.opponents[r], four)).join("");
-    const wrap = openSheet(
-      menu,
-      "oppsheet",
-      `<h2>🤖 Opponents</h2>
+    const wrap = openDialog({ host: menu, cls: "oppsheet", html: `<h2>🤖 Opponents</h2>
        <p class="sh-sub">${four ? "Who sits in each corner of " : "Who you play on "}${def.name}, and how they play.</p>
        <div class="opp-row you${four ? " four" : ""}"><span class="opp-who"><i class="opp-dot blue"></i><b>You</b>${four ? `<small>${CORNER.blue}</small>` : ""}</span>${four ? teamHtml("Your", gameMode.opponents.you) : ""}</div>
        <div class="opp-rows">${rows()}</div>
        ${four ? `<p class="opp-teams" aria-live="polite">🤝 <span>${teamsLine(def, gameMode.opponents)}</span></p>` : ""}
        <p class="sh-note">${four ? "Red always plays: alone, it takes the corner opposite you. Sides on one team are allies: they share sight and win together. A match with teams or a corner empty earns XP but no map stars or medals. " : ""}A match counts at its easiest enemy's difficulty.</p>
-       <div class="sh-actions"><button class="cta alt" id="opp-reset">Reset</button><button class="cta sheet-close">Done</button></div>`
-    );
+       <div class="sh-actions"><button class="cta alt" id="opp-reset">Reset</button><button class="cta sheet-close">Done</button></div>` }).el;
     const host = wrap.querySelector<HTMLElement>(".opp-rows")!;
     const redraw = () => (host.innerHTML = rows());
     /** One row brought up to date where it is (a whole redraw would take the keyboard's focus away mid-choice). */

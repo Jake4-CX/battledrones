@@ -1,3 +1,6 @@
+import { effective, graphics, onGraphics } from "./graphics";
+import { Glide } from "./glide";
+import { FramePacer } from "./three/pace";
 import { isOut } from "../sim/combat";
 import * as THREE from "three";
 import { DIFFICULTY, createAiState, tickAi, type AiState, type Difficulty } from "../sim/ai/commander";
@@ -230,8 +233,7 @@ export class GameScene {
   private cineOn = true;
   private cineUi: CineToggle | null = null;
   /** Pan momentum: CSS-px/frame velocity that decays after release. */
-  private glide: { x: number; y: number } | null = null;
-  private lastPan = { x: 0, y: 0 };
+  private readonly glide = new Glide();
   private keys = new Set<string>();
   private teardown: (() => void)[] = [];
   private raf = 0;
@@ -252,6 +254,8 @@ export class GameScene {
 
     // ---- the 3D view
     this.stage = new Stage(parent, dpr);
+    this.applyGraphics();
+    this.teardown.push(onGraphics(() => this.applyGraphics()));
     this.stage.setBiome(this.world.biome);
     this.terrain = new Terrain3D(this.world, PLAYER, art, { uncharted });
     this.stage.scene.add(this.terrain.group);
@@ -472,7 +476,7 @@ export class GameScene {
       centerCamera: (wx, wy) => {
         if (this.finale) return;
         this.cine?.hold();
-        this.glide = null;
+        this.glide.stop();
         rig.centerOn(wx, wy);
       },
       zoomBy: (f) => {
@@ -512,6 +516,7 @@ export class GameScene {
       advice: () => this.command?.advice ?? { idle: new Set(), counter: new Set() },
       busy: () => this.holdStart || !!this.finale,
       battleRecord: () => this.battleRecord(),
+      drawing: () => ({ fps: 1000 / this.drawnMs, ratio: this.stage.pixelRatio, dpr: this.dpr, shadows: this.stage.renderer.shadowMap.enabled }),
       uncharted,
       ...(interactive && feed?.duel ? { duel: feed.duel } : {})
     });
@@ -708,6 +713,7 @@ export class GameScene {
   /** The window changed size or orientation. */
   resize(): void {
     this.stage.resize();
+    this.pacer.force(); // (and clears the canvas)
     this.clampZoom();
   }
 
@@ -806,7 +812,7 @@ export class GameScene {
     rig.zoom = this.clampedZoom(shot.zoom);
     this.targetZoom = rig.zoom;
     this.zoomAnchor = null;
-    this.glide = null;
+    this.glide.stop();
     const c = this.aware.playCentre();
     rig.placeAt(shot.x, shot.y, c.x, c.y);
     return true;
@@ -834,26 +840,34 @@ export class GameScene {
     if (kx !== 0 || ky !== 0) {
       this.cine?.hold();
       rig.pan(-kx * pan, -ky * pan);
-      this.glide = null;
+      this.glide.stop();
     }
-    if (this.glide) {
-      rig.pan(this.glide.x, this.glide.y);
-      const friction = Math.pow(0.9, delta / (1000 / 60));
-      this.glide.x *= friction;
-      this.glide.y *= friction;
-      if (Math.hypot(this.glide.x, this.glide.y) < 0.4) this.glide = null;
-    }
+    const on = this.glide.move(delta);
+    if (on) rig.pan(on.x, on.y);
   }
 
   /** How long the last frame kept the processor busy, its draw calls left out (ms): stage.adapt. */
   private workMs = 0;
+  /** Which of the screen's refreshes are drawn on, and the time between frames drawn, averaged (ms). */
+  private pacer = new FramePacer();
+  private drawnMs = 16;
+
+  private applyGraphics(): void {
+    const g = effective(graphics());
+    if (g.fps !== this.pacer.fps) this.drawnMs = Math.max(this.pacer.refresh, g.fps === "screen" ? 0 : 1000 / g.fps);
+    this.pacer.fps = g.fps;
+    this.stage.setDrawing(g);
+    this.pacer.force(); // (a new sharpness clears the canvas)
+  }
 
   private frame = (now: number): void => {
     this.raf = requestAnimationFrame(this.frame);
+    if (!this.pacer.due(now)) return; // (the player's frame limit: this refresh shows the last frame again)
     const raw = now - this.lastFrame;
     this.lastFrame = now;
     // a backgrounded tab resumes without a burst of catch-up ticks
     if (raw < 1000) this.stage.adapt(raw, this.workMs);
+    if (raw > 0 && raw < 1000) this.drawnMs += (raw - this.drawnMs) * 0.05;
     const t = performance.now();
     this.stage.drawMs = 0;
     this.update(Math.min(250, raw > 0 ? raw : 16));
@@ -982,7 +996,7 @@ export class GameScene {
     this.finale = null;
     // (a finale past its flash has resolved the score already: this keeps that)
     music.finale("draw", { love: false });
-    this.glide = null;
+    this.glide.stop();
     this.gest.reset();
     this.boxRect = null;
     this.ctrl.clearSelection();
@@ -1041,7 +1055,7 @@ export class GameScene {
       (opEnd?.byGoal ? { x: opEnd.x, y: opEnd.y, size: 3, cause: "hq" as const } : null) ??
       this.finaleAt ?? { x: this.world.width / 2, y: this.world.height / 2, size: 3, cause: "hq" as const };
     const spec = gameMode.spectator;
-    this.glide = null;
+    this.glide.stop();
     this.gest.reset(); // a drag or pinch in progress lets go of the camera
     this.boxRect = null;
     this.ctrl.clearSelection();
@@ -1742,12 +1756,10 @@ export class GameScene {
       onPan: (dx, dy) => {
         this.cine?.hold();
         rig.pan(dx, dy);
-        this.lastPan = { x: dx, y: dy };
-        this.glide = null;
+        this.glide.drag(dx, dy, performance.now());
       },
       onPanEnd: () => {
-        if (Math.hypot(this.lastPan.x, this.lastPan.y) > 3) this.glide = { ...this.lastPan };
-        this.lastPan = { x: 0, y: 0 };
+        this.glide.release();
       },
       onPinch: (scale, cx, cy) => {
         this.cine?.hold();
@@ -1799,7 +1811,7 @@ export class GameScene {
       } catch {
         /* synthetic events can't be captured */
       }
-      this.glide = null; // touching the map stops any glide
+      this.glide.stop(); // touching the map stops any glide
       if (e.pointerType === "touch") fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       const p = toPointer(e);
       aim(p);
@@ -1890,6 +1902,7 @@ export class GameScene {
       }
       if (e.key === "+" || e.key === "=") this.zoomBy(1.3);
       else if (e.key === "-" || e.key === "_") this.zoomBy(1 / 1.3);
+      else if (e.key === " " && (e.target as HTMLElement | null)?.closest?.("#pause button")) return; // (it presses that button)
       else if ((e.key === "p" || e.key === " ") && !this.holdStart) {
         if (e.key === " ") e.preventDefault();
         this.hud.togglePause();

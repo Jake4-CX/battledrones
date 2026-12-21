@@ -4,19 +4,16 @@
  * its file, and watch it in the battle viewer. The viewer itself loads only
  * once a record is chosen (main.ts).
  */
-import { openSheet } from "./career";
+import { openDialog } from "./dialog";
 
 export function showReplayPicker(host: HTMLElement, watch: (json: string) => Promise<void>): void {
-  const wrap = openSheet(
-    host,
-    "replaysheet",
-    `<h2>🎬 Watch a replay</h2>
+  const dialog = openDialog({ host, cls: "replaysheet", html: `<h2>🎬 Watch a replay</h2>
      <p class="sh-sub">Paste a battle record: the <b>.json</b> file an agent battle writes to <code>battles/</code> (<code>llm battledrones run</code>, <code>tools/arena.ts</code>). Or pick the file.</p>
      <textarea id="replay-json" spellcheck="false" autocomplete="off" placeholder='{"v":1,"map":"riverlands",…}'></textarea>
      <label class="cta alt replay-file">📂 Choose a file…<input type="file" accept=".json,application/json" hidden></label>
      <p class="sh-note replay-error" role="alert" hidden></p>
-     <div class="sh-actions"><button class="cta alt sheet-close">Cancel</button><button class="cta" id="replay-go">▶ Watch</button></div>`
-  );
+     <div class="sh-actions"><button class="cta alt sheet-close">Cancel</button><button class="cta" id="replay-go">▶ Watch</button></div>` });
+  const wrap = dialog.el;
   const text = wrap.querySelector<HTMLTextAreaElement>("#replay-json")!;
   const error = wrap.querySelector<HTMLElement>(".replay-error")!;
   const go = wrap.querySelector<HTMLButtonElement>("#replay-go")!;
@@ -25,7 +22,7 @@ export function showReplayPicker(host: HTMLElement, watch: (json: string) => Pro
     go.disabled = true;
     try {
       await watch(json);
-      wrap.remove();
+      dialog.close();
     } catch (e) {
       error.textContent = e instanceof Error ? e.message : String(e);
       error.hidden = false;
