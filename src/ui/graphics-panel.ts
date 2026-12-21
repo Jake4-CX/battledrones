@@ -18,7 +18,7 @@ export function mountGraphicsPanel(host: HTMLElement, now: () => DrawingNow): ()
     ROWS.map(
       (r, i) => `<div class="gfx-row" data-i="${i}"><span class="gfx-k" id="gfx-${r.k}">${r.label}</span>
         <div class="gfx-seg" role="group" aria-labelledby="gfx-${r.k}">${r.options.map(([, label], j) => `<button data-j="${j}">${label}</button>`).join("")}</div></div>`
-    ).join("") + `<p class="gfx-now" role="status"></p><p class="gfx-note">Battery saver draws less often, softer and without shadows, so a phone stays cooler. These are kept on this device.</p>`;
+    ).join("") + `<p class="gfx-now"></p><p class="gfx-note">Battery saver draws less often, softer and without shadows, so a phone stays cooler. These are kept on this device.</p>`;
   const sync = () => {
     const g = graphics();
     const shown = effective(g);
@@ -35,13 +35,17 @@ export function mountGraphicsPanel(host: HTMLElement, now: () => DrawingNow): ()
       });
     });
   };
-  host.addEventListener("click", (e) => {
+  // (one handler however often the panel is opened)
+  host.onclick = (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>(".gfx-seg button");
     const r = b && ROWS[Number(b.closest<HTMLElement>(".gfx-row")!.dataset.i)];
     if (b && r) setGraphics({ [r.k]: r.options[Number(b.dataset.j)]![0] });
-  });
+  };
   const line = host.querySelector<HTMLElement>(".gfx-now")!;
-  const tell = () => (line.textContent = describeNow(now()));
+  const tell = () => {
+    const text = describeNow(now());
+    if (line.textContent !== text) line.textContent = text;
+  };
   const off = onGraphics(() => (sync(), tell()));
   const timer = window.setInterval(tell, 1000);
   sync();

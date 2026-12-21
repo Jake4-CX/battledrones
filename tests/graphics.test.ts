@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { SAVER, defaults, describeNow, effective, parseGraphics, type Graphics } from "../src/game/graphics";
 import { AdaptiveView, type Look } from "../src/game/three/adapt";
 import { FramePacer } from "../src/game/three/pace";
+import { Glide } from "../src/game/glide";
 
 // Graphics settings (GRAPHICS.md).
 describe("the choices", () => {
@@ -68,6 +69,17 @@ describe("the frame limit", () => {
     expect(run(p, 120, 1, 60000).length).toBeLessThanOrEqual(31);
   });
 
+  it("told to, draws on the next refresh whatever the limit (the canvas was just cleared)", () => {
+    const p = new FramePacer();
+    p.fps = 30;
+    run(p, 120, 2, 0);
+    p.due(2000);
+    const at = [2008, 2016, 2025].map((t) => p.due(t));
+    expect(at.filter(Boolean).length).toBeLessThanOrEqual(1);
+    p.force();
+    expect(p.due(2033)).toBe(true);
+  });
+
   it("on a screen that slows down for a while still draws on every refresh it gets", () => {
     const p = new FramePacer();
     p.fps = 60;
@@ -122,5 +134,69 @@ describe("automatic sharpness with the settings", () => {
     const off = look({ shadows: "off", ratio: 2, fixed: { ratio: false, shadows: true } });
     play(off, 60, 0, () => ({ frame: 12, work: 4 }));
     expect(off.shadows).toBe("off");
+  });
+});
+
+describe("automatic shadows under a sharpness the player set", () => {
+  const play = (l: Look, secs: number, cost: (l: Look) => { frame: number; work: number }) => {
+    const v = new AdaptiveView();
+    let off = 0;
+    for (let t = 0; t < secs * 1000; ) {
+      const c = cost(l);
+      const s = v.step(l, c.frame, c.work);
+      t += c.frame;
+      if (l.shadows === "off") off += c.frame;
+      if (s?.ratio !== undefined) l.ratio = s.ratio;
+      if (s?.shadows !== undefined) l.shadows = s.shadows;
+    }
+    return off / (secs * 1000);
+  };
+
+  it("come back when dropping them didn't help", () => {
+    for (const shadows of ["full", "small"] as const) {
+      const l: Look = { ratio: 2, dpr: 2, shadows, software: false, fixed: { ratio: true, shadows: false } };
+      const share = play(l, 240, () => ({ frame: 90, work: 46 }));
+      expect(l.shadows).toBe(shadows);
+      expect(share).toBeLessThan(0.05);
+    }
+  });
+
+  it("stay off when it did", () => {
+    const l: Look = { ratio: 2, dpr: 2, shadows: "full", software: false, fixed: { ratio: true, shadows: false } };
+    play(l, 60, (k) => ({ frame: k.shadows === "full" ? 80 : k.shadows === "small" ? 78 : 50, work: 10 }));
+    expect(l.shadows).toBe("off");
+  });
+});
+
+describe("a flick of the map", () => {
+  /** A flick of `v` px/ms seen on every refresh of a `hz` screen, then drawn `fps` times a second. */
+  const flick = (hz: number, fps: number, v = 1.8) => {
+    const g = new Glide();
+    for (let i = 0; i < 12; i++) g.drag((v * 1000) / hz, 0, 100 + (i * 1000) / hz);
+    g.release();
+    let x = 0;
+    for (let i = 0; i < fps * 3; i++) x += g.move(1000 / fps)?.x ?? 0;
+    expect(g.move(16)).toBeNull();
+    return x;
+  };
+  it("carries as far at any frame rate, on any screen", () => {
+    const far = flick(60, 60);
+    expect(far).toBeGreaterThan(250);
+    expect(far).toBeLessThan(300);
+    for (const [hz, fps] of [[60, 30], [120, 120], [120, 60], [120, 30], [144, 60], [90, 60]] as const) expect(flick(hz, fps) / far, `${hz} Hz, ${fps} drawn`).toBeCloseTo(1, 1);
+  });
+
+  it("a slow drag, a single move or a touch in between doesn't glide", () => {
+    const g = new Glide();
+    for (let i = 0; i < 10; i++) g.drag(1, 0, i * 16);
+    g.release();
+    expect(g.move(16)).toBeNull();
+    g.drag(30, 0, 500);
+    g.release();
+    expect(g.move(16)).toBeNull();
+    for (let i = 0; i < 10; i++) g.drag(20, 0, 1000 + i * 16);
+    g.release();
+    g.stop();
+    expect(g.move(16)).toBeNull();
   });
 });

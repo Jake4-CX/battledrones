@@ -259,25 +259,24 @@ export class Stage {
       frameMs, workMs, this.limitMs
     );
     if (!step) return;
-    if (step.ratio !== undefined) this.setRatio(step.ratio);
+    if (step.ratio !== undefined && step.ratio !== this.ratio) this.setRatio(step.ratio);
     if (step.shadows === undefined) return;
     if (step.shadows !== "off") this.setShadowSize(step.shadows === "small" ? Math.min(1024, this.shadowSize) : this.shadowSize);
     if (shadowMap.enabled !== (step.shadows !== "off")) this.setShadows(step.shadows !== "off");
   }
 
-  /** Draw by the player's choices from here on (GRAPHICS.md). What didn't change is left as it is: Auto keeps what it has learnt. */
+  /** Draw by the player's choices from here on (GRAPHICS.md). A new sharpness or shadows starts Auto afresh: it may have been in the middle of trying something. */
   setDrawing(d: Drawing): void {
     const was = this.drawing;
     this.drawing = d;
     this.limitMs = d.fps === "screen" ? 0 : 1000 / d.fps;
     if (d.sharpness === was.sharpness && d.shadows === was.shadows) return;
     this.view = new AdaptiveView();
-    if (d.sharpness !== was.sharpness) this.setRatio(d.sharpness !== "auto" ? this.dpr * SHARP[d.sharpness] : this.software ? Math.min(1, this.dpr) : this.dpr);
-    if (d.shadows !== was.shadows) {
-      const on = d.shadows === "on" || (d.shadows === "auto" && !this.software);
-      if (on) this.setShadowSize(this.shadowSize);
-      if (this.renderer.shadowMap.enabled !== on) this.setShadows(on);
-    }
+    const ratio = d.sharpness !== "auto" ? this.dpr * SHARP[d.sharpness] : this.software ? Math.min(1, this.dpr) : this.dpr;
+    if (ratio !== this.ratio) this.setRatio(ratio);
+    const on = d.shadows === "on" || (d.shadows === "auto" && !this.software);
+    if (on) this.setShadowSize(this.shadowSize);
+    if (this.renderer.shadowMap.enabled !== on) this.setShadows(on);
   }
 
   private setShadowSize(size: number): void {

@@ -68,8 +68,8 @@ export class AdaptiveView {
   private busyFor = 0;
   private readonly down = new Rest();
   private readonly up = new Rest();
-  /** The change being judged: the look before it, whether it was up, down or the deep one, and the frames since. */
-  private trial: { from: Look; kind: "up" | "down" | "deep"; before: number; age: number; sum: number; n: number } | null = null;
+  /** The change being judged: the look before it, what kind it was (`shade`: the shadows alone), and the frames since. */
+  private trial: { from: Look; kind: "up" | "down" | "shade" | "deep"; to: NonNullable<Step>; before: number; age: number; sum: number; n: number } | null = null;
   private shadowsTried = false;
   /** Slow and quick, with the frame limit counted in: frames held back to 33 ms are neither slow nor a sign of trouble. */
   private slowAt: number = ADAPT.slow;
@@ -105,8 +105,8 @@ export class AdaptiveView {
     return null;
   }
 
-  private change(from: Look, kind: "up" | "down" | "deep", to: NonNullable<Step>, before = this.frame): Step {
-    this.trial = { from: { ...from }, kind, before, age: 0, sum: 0, n: 0 };
+  private change(from: Look, kind: "up" | "down" | "shade" | "deep", to: NonNullable<Step>, before = this.frame): Step {
+    this.trial = { from: { ...from }, kind, to, before, age: 0, sum: 0, n: 0 };
     this.slowFor = this.slowFrames = this.busyFor = 0;
     return to;
   }
@@ -124,10 +124,14 @@ export class AdaptiveView {
     const { from } = t;
     if (t.kind === "up" ? now < t.before * (1 + ADAPT.gain) || now < this.fastAt : now < t.before * (1 - ADAPT.gain)) return null;
     // (one deep step settles whether it's the graphics at all)
-    if (t.kind === "down" && !from.software && (from.ratio > 1.01 || (from.shadows !== "off" && !from.fixed?.shadows)))
-      return this.change(from, "deep", { ratio: Math.min(1, from.ratio), shadows: from.fixed?.shadows ? from.shadows : "off" }, t.before);
+    if (t.kind === "down" && !from.software && from.ratio > 1.01)
+      return this.change(from, "deep", { ratio: 1, shadows: from.fixed?.shadows ? from.shadows : "off" }, t.before);
+    // (a lighter shadow map didn't do it: none at all; nor that: pixels, if they're ours to take)
+    if (t.kind === "shade" && t.to.shadows === "small") return this.change(from, "shade", { shadows: "off" }, t.before);
+    if (t.kind === "shade" && !from.fixed?.ratio && from.ratio > ADAPT.min)
+      return this.change(from, "down", { ratio: Math.max(ADAPT.min, from.ratio * 0.7), shadows: from.shadows }, t.before);
     (t.kind === "up" ? this.up : this.down).failed();
-    return t.kind === "deep" ? { ratio: from.ratio, shadows: from.shadows } : { ratio: from.ratio };
+    return { ratio: from.ratio, shadows: from.shadows };
   }
 
   /** One step cheaper, in order of what costs most for the least loss: pixels above 1×, the shadow map, shadows, then pixels again. */
@@ -136,8 +140,7 @@ export class AdaptiveView {
     const { ratio = false, shadows = false } = look.fixed ?? {};
     if (!ratio && look.ratio > 1.01) return this.change(look, "down", { ratio: Math.max(1, look.ratio * k) });
     this.slowFor = this.slowFrames = 0;
-    if (!shadows && look.shadows === "full") return { shadows: "small" };
-    if (!shadows && look.shadows === "small") return { shadows: "off" };
+    if (!shadows && look.shadows !== "off") return this.change(look, "shade", { shadows: look.shadows === "full" ? "small" : "off" });
     return !ratio && look.ratio > ADAPT.min ? this.change(look, "down", { ratio: Math.max(ADAPT.min, look.ratio * k) }) : null;
   }
 

@@ -15,6 +15,17 @@ export class FramePacer {
   /** The screen's own beat (ms), from the refreshes seen; 0 until known. */
   private beat = 0;
   private readonly gaps: number[] = [];
+  private forced = false;
+
+  /** Draw on the next refresh, whatever the limit: the canvas was just cleared (a new size does that). */
+  force(): void {
+    this.forced = true;
+  }
+
+  /** The screen's own beat (ms), once it's known. */
+  get refresh(): number {
+    return this.beat || 1000 / 60;
+  }
 
   /** A refresh at `now` (ms): draw on it? */
   due(now: number): boolean {
@@ -30,8 +41,12 @@ export class FramePacer {
     }
     if (this.fps === "screen") return true;
     const every = 1000 / this.fps;
-    if (this.beat === 0 || this.beat > 0.88 * every) return true;
-    if (now < this.next - this.beat / 2) return false;
+    if (this.beat === 0 || this.beat > 0.88 * every) {
+      this.forced = false;
+      return true;
+    }
+    if (!this.forced && now < this.next - this.beat / 2) return false;
+    this.forced = false;
     // (long past due, after a break or a slow stretch: from here on, not to catch up)
     this.next = now - this.next > every ? now + every : this.next + every;
     return true;
