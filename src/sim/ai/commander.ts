@@ -202,22 +202,29 @@ export const DIFFICULTY: Record<
   Difficulty,
   {
     label: string; interval: number; incomeMult: number; extraHarvesters: number; assaultMult: number; harass: boolean;
+    /** Share of the whole army that must gather before a wave goes (0: the assault threshold alone decides, AI-ATTACKS.md). */
+    waveShare: number;
+    /** How far (tiles) its units go to answer an intruder, or come back to a base under attack. */
+    reach: number;
     /** Personalities this difficulty picks from at random. */
     pool: StrategyName[];
   }
 > = {
   easy: {
     label: "Easy", interval: 3.5, incomeMult: 0.75, extraHarvesters: -1, assaultMult: 1.35, harass: false,
+    waveShare: 0, reach: Infinity,
     // no Skyforce: its all-air wave at ~3:00 beat a scripted first-week player
     // 11 games in 15 on Easy (tools/beginner.ts); the other three lost 6 in 45
     pool: ["balanced", "rush", "airswarm"]
   },
   normal: {
     label: "Normal", interval: 2, incomeMult: 1, extraHarvesters: 0, assaultMult: 1, harass: true,
+    waveShare: 0.4, reach: 40,
     pool: ["balanced", "rush", "airswarm", "boom", "skyforce", "ironclad"]
   },
   hard: {
     label: "Hard", interval: 1.2, incomeMult: 1.3, extraHarvesters: 1, assaultMult: 0.9, harass: true,
+    waveShare: 0.5, reach: 40,
     pool: ["balanced", "airswarm", "boom", "ironclad"]
   }
 };
@@ -251,6 +258,8 @@ export interface AiState {
   skippedDepots: number;
   /** Army value when the current wave launched (for retreat decisions). */
   waveValue: number;
+  /** The tick enough for a small wave had gathered, while it waits for its share of the army (`waveBar`). */
+  gatheredAt?: number;
   /**
    * A free-for-all: the rival this commander is out to beat (pickFocus), and
    * the tick it looks again. Absent in a duel: there is only one.
@@ -298,6 +307,17 @@ const RETREAT_ARMY_VALUE = 350;
 const WAVE_LAUNCH = 0.75;
 /** …or of its whole army, when that is full (some of it stays on guard). */
 const FULL_LAUNCH = 0.6;
+/** A wave that has waited this long (s) for its share of the army goes with half of it. */
+const WAVE_PATIENCE = 60;
+
+/**
+ * What must have gathered for a wave to go: `bar` (the assault threshold's
+ * share), and `share` of the whole army, so a big army doesn't trickle out in
+ * small groups (AI-ATTACKS.md); half of that share after WAVE_PATIENCE.
+ */
+export const waveBar = (bar: number, armyValue: number, share: number, waited: number): number =>
+  Math.max(bar, armyValue * share * (waited >= WAVE_PATIENCE ? 0.5 : 1));
+
 /** No raids before this: an opener's starting units guard home while both sides settle in. */
 const OPENING_GRACE = 45 * TICK_RATE;
 /** Enemy army value at the HQ that, if it outguns the home guard, recalls everyone. */
@@ -934,6 +954,7 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
     const capable = idleArmy()
       .filter(
         (u) =>
+          dist(u.x, u.y, t.x, t.y) <= diff.reach && // (far-off trouble is for whoever is near, AI-ATTACKS.md)
           canHitDomain(UNITS[u.kind].targets, t.domain) && effectivenessVs(u.kind, UNITS[t.kind].armor, t.domain) >= USELESS &&
           canGetWithin(w, moveClassOf(u.kind), u.x, u.y, t.x, t.y, UNITS[u.kind].range)
       )
@@ -959,6 +980,7 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
       (u) =>
         !used.has(u.id) &&
         dist(u.x, u.y, hqC.x, hqC.y) > DEFENSE_RADIUS &&
+        dist(u.x, u.y, hqC.x, hqC.y) <= diff.reach && // near enough to be back in time
         dist(u.x, u.y, enemyHome.x, enemyHome.y) > 8 && // about to finish the job there
         atHome.some((t) => canHitDomain(UNITS[u.kind].targets, t.domain))
     );
@@ -1022,6 +1044,8 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
     })
   );
 
+  if (s.mode !== "assault") s.gatheredAt = undefined; // (called off: the next wave waits afresh)
+
   // --- 3/4. offence by mode -----------------------------------------------
 
   if (s.mode === "harass") {
@@ -1055,7 +1079,12 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
     // Air War: fragile aircraft trickling in just feed the defences, so launch one big wave
     const airWar = bannedBy(w, "fab-plant", faction) !== null && !infantryWar;
     // (a full army goes with most of what it has, however cheap: no more is coming, TROOP-LIMIT.md)
-    const launchAt = Math.min(airWar ? assaultAt : Math.max(450, assaultAt * WAVE_LAUNCH), armyFull(spare) ? armyValue * FULL_LAUNCH : Infinity);
+    const full = armyFull(spare) ? armyValue * FULL_LAUNCH : Infinity;
+    const small = Math.min(airWar ? assaultAt : Math.max(450, assaultAt * WAVE_LAUNCH), full);
+    if (stagedValue < small) s.gatheredAt = undefined;
+    else s.gatheredAt ??= w.tick;
+    const waited = (w.tick - (s.gatheredAt ?? w.tick)) / TICK_RATE;
+    const launchAt = Math.min(waveBar(small, armyValue, diff.waveShare, waited), full);
 
     if (stagedValue >= launchAt) {
       const target = pickPriorityTarget(w, faction, seen, enemyHqPos, focus);
@@ -1067,6 +1096,7 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
           !staged.includes(u)
       );
       launchWave(w, cmds, faction, [...staged, ...marching], target, used);
+      s.gatheredAt = undefined;
     } else {
       for (const u of idleArmy()) {
         if (dist(u.x, u.y, enemyHqPos.x, enemyHqPos.y) < 14) {
