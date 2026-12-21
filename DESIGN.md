@@ -2780,7 +2780,9 @@ y up.
   the graphics can't keep up, steps down in cost order — resolution to 1×, a
   smaller shadow map, no shadows, then resolution below 1× — and creeps back
   up when there's headroom. When the game's own work is what's slow, fewer
-  pixels wouldn't help, so the picture stays sharp (ROUTES.md). Software GL (a blocklisted GPU) starts at the cheap end.
+  pixels wouldn't help, so the picture stays sharp (ROUTES.md). The pause menu's
+  Graphics section sets a frame limit (`three/pace.ts`; 60 on touch devices), a battery
+  saver, and sharpness and shadows by hand (`game/graphics.ts`, GRAPHICS.md). Software GL (a blocklisted GPU) starts at the cheap end.
 
 ## Architecture
 

@@ -1737,6 +1737,36 @@ button {
 .snd.held {
   opacity: 0.5;
 }
+/* the pause menu's graphics choices (src/ui/graphics-panel.ts) */
+.gfx {
+  width: min(320px, 100%);
+  margin: 8px auto 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  text-align: left;
+}
+.gfx-row + .gfx-row { margin-top: 8px; }
+.gfx-k { display: block; margin-bottom: 4px; font-size: 13px; font-weight: 700; }
+.gfx-seg { display: flex; gap: 4px; }
+.gfx-seg button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 4px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #141c2b;
+  color: var(--dim);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+}
+.gfx-seg button.on { background: #1d3b66; border-color: var(--line-hi); color: #fff; }
+.gfx-row.held { opacity: 0.55; }
+.gfx-now { margin: 10px 0 0; font-size: 13px; font-weight: 700; }
+.gfx-note { margin: 4px 0 0; font-size: 12px; color: var(--dim); }
 /* a sound duel's ways out (Resign, Resign and leave, Leave), each asked first */
 .p-duel {
   display: flex;

@@ -82,6 +82,8 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
   scoreboard under the minimap (SCOREBOARD.md), four AIs to watch, or up to four people online with AI
   commanders in the empty seats. Each AI picks a rival to go after, and
   turns on whoever raids its base.
+- **Set it up for your device** (🖥 Graphics in the pause menu): a battery saver, a frame limit,
+  sharpness and shadows (GRAPHICS.md).
 - **Pick an opener, play from second one**: every match starts on three
   cards — Blitz (Fab Plant + 3 Stingers), Industry (a third harvester +
   scrap) or Air Wing (Airpad + 3 Wasps) — and the AI picks its own.

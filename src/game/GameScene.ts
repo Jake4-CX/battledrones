@@ -1,3 +1,5 @@
+import { effective, graphics, onGraphics } from "./graphics";
+import { FramePacer } from "./three/pace";
 import { isOut } from "../sim/combat";
 import * as THREE from "three";
 import { DIFFICULTY, createAiState, tickAi, type AiState, type Difficulty } from "../sim/ai/commander";
@@ -252,6 +254,8 @@ export class GameScene {
 
     // ---- the 3D view
     this.stage = new Stage(parent, dpr);
+    this.applyGraphics();
+    this.teardown.push(onGraphics(() => this.applyGraphics()));
     this.stage.setBiome(this.world.biome);
     this.terrain = new Terrain3D(this.world, PLAYER, art, { uncharted });
     this.stage.scene.add(this.terrain.group);
@@ -512,6 +516,7 @@ export class GameScene {
       advice: () => this.command?.advice ?? { idle: new Set(), counter: new Set() },
       busy: () => this.holdStart || !!this.finale,
       battleRecord: () => this.battleRecord(),
+      drawing: () => ({ fps: 1000 / this.drawnMs, ratio: this.stage.pixelRatio, dpr: this.dpr, shadows: this.stage.renderer.shadowMap.enabled }),
       uncharted,
       ...(interactive && feed?.duel ? { duel: feed.duel } : {})
     });
@@ -847,13 +852,24 @@ export class GameScene {
 
   /** How long the last frame kept the processor busy, its draw calls left out (ms): stage.adapt. */
   private workMs = 0;
+  /** Which of the screen's refreshes are drawn on, and the time between frames drawn, averaged (ms). */
+  private pacer = new FramePacer();
+  private drawnMs = 16;
+
+  private applyGraphics(): void {
+    const g = effective(graphics());
+    this.pacer.fps = g.fps;
+    this.stage.setDrawing(g);
+  }
 
   private frame = (now: number): void => {
     this.raf = requestAnimationFrame(this.frame);
+    if (!this.pacer.due(now)) return; // (the player's frame limit: this refresh shows the last frame again)
     const raw = now - this.lastFrame;
     this.lastFrame = now;
     // a backgrounded tab resumes without a burst of catch-up ticks
     if (raw < 1000) this.stage.adapt(raw, this.workMs);
+    if (raw > 0 && raw < 1000) this.drawnMs += (raw - this.drawnMs) * 0.05;
     const t = performance.now();
     this.stage.drawMs = 0;
     this.update(Math.min(250, raw > 0 ? raw : 16));
