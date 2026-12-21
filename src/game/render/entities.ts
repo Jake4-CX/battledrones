@@ -6,6 +6,7 @@ import type { Building, BuildingKind, Faction, FxEvent, Unit, UnitKind, WeaponFx
 import { baySeats, RIDER_SCALE, SquadRig, type BotKind, type Footprint } from "../three/infantry";
 import { discMat, eliteUniform, setVariant, type Variant } from "../three/materials";
 import { CRAWLER_LEGS, buildingDef, instance, modelLevel, reskin, unitDef, unitScale, type ModelDef, type ModelInstance } from "../three/models";
+import { SceneGroup, setStill } from "../three/scene-group";
 import { AIR_H, HOVER_H, type P3, type View } from "../three/view";
 import { Ease } from "../three/tween";
 import type { Fx } from "./fx";
@@ -38,7 +39,10 @@ interface UnitView {
   pitch: number;
   roll: number;
   bank: number;
+  /** May the local player see it (fog, woods)? Selecting, bars and alerts go by this. */
   visible: boolean;
+  /** Is it drawn: seen, and on screen or nearly (DRAWING.md)? */
+  near: boolean;
   variant: Variant;
   rank: number;
   /** Chevron pop-in (1 = settled). */
@@ -105,6 +109,10 @@ interface BuildingView {
   cy: number;
   base: number;
   visible: boolean;
+  /** On screen, or nearly: else it isn't drawn (DRAWING.md). */
+  near: boolean;
+  /** How its moving parts stood last frame: the same again, and it stands still. */
+  pose: Float64Array;
   /** Can the local player see (part of) its footprint right now? Else it is drawn as last seen. */
   seen: boolean;
   /** Health ratio as last seen (live while seen): the fog of war hides the rest. */
@@ -121,6 +129,17 @@ interface BuildingView {
 }
 
 type View3 = UnitView | BuildingView;
+
+/**
+ * How far from a unit's middle something of it may show, its shadow included
+ * (tiles): within this of the camera's view it is posed and drawn. Aircraft
+ * throw theirs farther, and a Condor may be carried high over a Goliath.
+ */
+const NEAR_UNIT = 3;
+const NEAR_AIR = 5;
+const NEAR_CONDOR = 8;
+/** …and beyond a building's footprint and height. */
+const NEAR_BUILDING = 3;
 
 /** Shortest signed angle from a to b. */
 function angleDelta(a: number, b: number): number {
@@ -282,7 +301,7 @@ export class EntityRenderer {
   /** Squads on show this frame, x, y pairs: the trees thin over them (reused). */
   private inWoods: number[] = [];
   private groundFn = (x: number, z: number) => this.v.terrain.groundAt(x, z);
-  readonly group = new THREE.Group();
+  readonly group = new SceneGroup();
 
   constructor(
     private v: View,
@@ -566,6 +585,7 @@ export class EntityRenderer {
       )
         continue;
       if (v.kind === "building") {
+        setStill(root, false); // (sold, it sinks)
         v.site?.dispose();
         v.site = null;
         if (!this.sold.has(id) && v.visible) this.fx.rubble(v.cx, v.cy, v.size);
@@ -629,6 +649,7 @@ export class EntityRenderer {
   /** A squad left the field: aboard a Condor (its robots hop up into the bay), or wiped out (the last fall). */
   private leave(id: number, v: UnitView): void {
     const rig = v.squad!;
+    rig.root.visible = true; // (it may have been off screen: the camera can get there before it's gone)
     const carrierId = this.boarded.get(id) ?? this.carrierOf(id);
     const c = carrierId !== undefined ? this.views.get(carrierId) : undefined;
     if (c?.kind === "unit") {
@@ -687,7 +708,7 @@ export class EntityRenderer {
     const v: UnitView = {
       kind: "unit", m, level, air: stats.domain === "air", hover: !!stats.hover,
       face: u.facing, aim: u.aim, recoil: 0, lastFired: u.firedTick, phase: (u.id * 1.37) % (Math.PI * 2), dustT: 0,
-      gx: u.x, gy: u.y, bh: 0, pitch: 0, roll: 0, bank: 0, visible: true, variant: "normal",
+      gx: u.x, gy: u.y, bh: 0, pitch: 0, roll: 0, bank: 0, visible: true, near: true, variant: "normal",
       // units that arrive ranked (Last Stand waves) don't pop their chevrons
       rank: u.rank, chevronPop: 1, top: m.def.height * scale, scale,
       squad: null, condor: null, goliath: null, sx: u.x, sy: u.y
@@ -728,7 +749,7 @@ export class EntityRenderer {
     const v: UnitView = {
       kind: "unit", m, level, air: false, hover: false,
       face: u.facing, aim: u.facing, recoil: 0, lastFired: u.firedTick, phase: 0, dustT: 0,
-      gx: u.x, gy: u.y, bh: this.v.terrain.groundAt(u.x, u.y), pitch: 0, roll: 0, bank: 0, visible: true, variant: "normal",
+      gx: u.x, gy: u.y, bh: this.v.terrain.groundAt(u.x, u.y), pitch: 0, roll: 0, bank: 0, visible: true, near: true, variant: "normal",
       rank: u.rank, chevronPop: 1, top: def.height, scale: 1, squad: rig, condor: null, goliath: null, sx: u.x, sy: u.y
     };
     rig.root.position.set(u.x, v.bh, u.y);
@@ -762,7 +783,7 @@ export class EntityRenderer {
     const v: UnitView = {
       kind: "unit", m, level: 0, air: false, hover: false,
       face: gv.face, aim: u.aim, recoil: 0, lastFired: u.firedTick, phase: 0, dustT: 0,
-      gx: gv.gx, gy: gv.gy, bh: gv.bh, pitch: 0, roll: 0, bank: 0, visible: true, variant: "normal",
+      gx: gv.gx, gy: gv.gy, bh: gv.bh, pitch: 0, roll: 0, bank: 0, visible: true, near: true, variant: "normal",
       rank: u.rank, chevronPop: 1, top: gv.top, scale: gv.root.scale.x, squad: null, condor: null, goliath: gv, sx: u.x, sy: u.y
     };
     this.views.set(u.id, v);
@@ -799,15 +820,19 @@ export class EntityRenderer {
 
   private updateUnit(u: Unit, v: UnitView, gx: number, gy: number, dtMs: number, turnK: number): void {
     const stats = UNITS[u.kind];
+    // (off screen till now: it takes up where it is, not where it was)
+    const back = v.visible && !v.near;
     const visible = this.isFriendly(u.faction) || (this.unitShown ? this.unitShown(u) : this.visibleAt(u.x, u.y));
     const watched = v.visible;
     v.visible = visible;
-    v.m.root.visible = visible;
+    // (a Goliath is worked out in full wherever it is: its lift, its fall and the camera hang on it)
+    v.near = visible && (!!v.goliath || this.v.rig.near(gx, gy, v.bh, v.condor ? NEAR_CONDOR : v.air ? NEAR_AIR : NEAR_UNIT));
+    v.m.root.visible = v.near;
     v.sx = u.x;
     v.sy = u.y;
     if (visible && !v.goliath) this.levelUnit(u, v, watched);
     if (v.squad) {
-      this.updateSquad(u, v, gx, gy, dtMs, turnK);
+      this.updateSquad(u, v, gx, gy, dtMs, turnK, back);
       return;
     }
     if (v.goliath) {
@@ -850,7 +875,8 @@ export class EntityRenderer {
     }
     v.recoil = Math.max(0, v.recoil - dtMs / 160);
 
-    const sk = 1 - Math.pow(0.002, dtMs / 1000);
+    // (back near the screen a vehicle lies on the ground as it is, not easing out of an old tilt)
+    const sk = back && !v.air ? 1 : 1 - Math.pow(0.002, dtMs / 1000);
     const root = v.m.root;
     const body = v.m.body;
     if (v.air) {
@@ -875,14 +901,17 @@ export class EntityRenderer {
       const fz = -Math.cos(f);
       const hover = v.hover;
       const at = (x: number, y: number) => t.groundAt(x, y, hover);
-      const L = 0.3;
-      const hF = at(gx + fx * L, gy + fz * L);
-      const hB = at(gx - fx * L, gy - fz * L);
-      const hR = at(gx - fz * 0.22, gy + fx * 0.22);
-      const hL = at(gx + fz * 0.22, gy - fx * 0.22);
-      v.pitch += (Math.atan2(hF - hB, L * 2) - v.pitch) * sk;
-      v.roll += (Math.atan2(hR - hL, 0.44) - v.roll) * sk;
-      const base = (hF + hB + hR + hL) / 4;
+      let base: number;
+      if (v.near) {
+        const L = 0.3;
+        const hF = at(gx + fx * L, gy + fz * L);
+        const hB = at(gx - fx * L, gy - fz * L);
+        const hR = at(gx - fz * 0.22, gy + fx * 0.22);
+        const hL = at(gx + fz * 0.22, gy - fx * 0.22);
+        v.pitch += (Math.atan2(hF - hB, L * 2) - v.pitch) * sk;
+        v.roll += (Math.atan2(hR - hL, 0.44) - v.roll) * sk;
+        base = (hF + hB + hR + hL) / 4;
+      } else base = at(gx, gy); // (off screen: how it leans can wait, how high it stands can't: shots leave from it)
       v.bh = hover ? base + HOVER_H + Math.sin(this.time / 300 + v.phase) * 0.02 : base;
       body.rotation.set(v.pitch, -v.face, v.roll);
       if (v.m.parts[CRAWLER_LEGS[0]!.name]) this.walk(v, moved, angleDelta(prevFace, v.face), dtMs);
@@ -903,7 +932,7 @@ export class EntityRenderer {
     this.promote(u, v);
 
     // ground vehicles kick up dust when moving
-    if (!v.air && !v.hover && moved > 0.006) {
+    if (v.near && !v.air && !v.hover && moved > 0.006) {
       v.dustT -= dtMs;
       if (v.dustT <= 0) {
         v.dustT = 90 + Math.random() * 80;
@@ -911,7 +940,7 @@ export class EntityRenderer {
       }
     }
     // hover tanks stir a faint spray over water
-    if (v.hover && moved > 0.006 && t.heightAt(gx, gy) < -0.1 && Math.random() < 0.3) this.fx.dust(gx, gy);
+    if (v.near && v.hover && moved > 0.006 && t.heightAt(gx, gy) < -0.1 && Math.random() < 0.3) this.fx.dust(gx, gy);
   }
 
   /** Veterancy: a promotion pops the new chevron in. */
@@ -939,19 +968,24 @@ export class EntityRenderer {
   }
 
   /** A squad: it turns and marches (cadence from its ground speed), raises its weapons while fighting. */
-  private updateSquad(u: Unit, v: UnitView, gx: number, gy: number, dtMs: number, turnK: number): void {
+  private updateSquad(u: Unit, v: UnitView, gx: number, gy: number, dtMs: number, turnK: number, back: boolean): void {
     const rig = v.squad!;
     const moved = Math.hypot(gx - v.gx, gy - v.gy);
     v.gx = gx;
     v.gy = gy;
-    if (!v.visible) {
-      // out of sight its animations don't wait for us: first seen, it's simply standing there, as it is now
+    if (!v.near) {
+      // out of sight or off screen its animations don't wait for us: first seen, it's simply standing there, as it is now
       // (and with no sparks: a Sniper Team hidden in woods in our sight must not give itself away)
-      v.face = v.aim = u.facing;
+      // (seen but off screen it still turns as it would: the camera may be there any moment)
+      v.face = v.aim = v.visible ? v.face + angleDelta(v.face, u.facing) * turnK : u.facing;
       v.bh = this.v.terrain.groundAt(gx, gy);
       rig.root.position.set(gx, v.bh, gy);
       rig.root.rotation.set(0, -v.face, 0);
       rig.settle(squadAlive(u));
+      if (v.visible) {
+        if (u.rank > v.rank) v.chevronPop = 1;
+        v.rank = u.rank;
+      }
       return;
     }
     const flashing = this.flashes.active(u.id, performance.now());
@@ -989,7 +1023,9 @@ export class EntityRenderer {
       const face = ov?.kind === "unit" ? ov.face : o.facing;
       avoid.push({ x: ox, z: oy, fx: Math.sin(face), fz: -Math.cos(face), hl, hw });
     }
-    rig.update({ dt: dtMs, speed, aim: fighting ? 1 : 0, pitch, alive: squadAlive(u), ground: this.groundFn, avoid });
+    const st = { dt: dtMs, speed, aim: fighting ? 1 : 0, pitch, alive: squadAlive(u), ground: this.groundFn, avoid };
+    if (back) rig.update({ ...st, dt: 600 }); // (into its stride, or its aim, already)
+    rig.update(st);
     if (u.rank > v.rank) {
       v.rank = u.rank;
       v.chevronPop = 0;
@@ -1108,7 +1144,7 @@ export class EntityRenderer {
     this.group.add(m.root);
     const v: BuildingView = {
       kind: "building", m, level, bkind: b.kind, faction: b.faction, face: b.facing, recoil: 0, lastFired: b.firedTick,
-      smokeT: 0, steamT: 0, size, tx: b.tx, ty: b.ty, cx, cy, base, visible: true, seen: true, hp: b.hp / buildingMaxHp(b),
+      smokeT: 0, steamT: 0, size, tx: b.tx, ty: b.ty, cx, cy, base, visible: true, near: true, pose: new Float64Array(8), seen: true, hp: b.hp / buildingMaxHp(b),
       variant: "normal", warmUntil: 0, top: m.def.height, roof: roofOf(m.def, size), gantry: null,
       site: b.site ? new SiteView(m.root, size, m.def.height, base, cx, cy) : null
     };
@@ -1136,7 +1172,8 @@ export class EntityRenderer {
     const always = !!BUILDINGS[b.kind].alwaysVisible;
     const visible = friendly || always || this.buildingShown(b);
     v.visible = visible;
-    v.m.root.visible = visible;
+    v.near = visible && this.v.rig.near(v.cx, v.cy, v.base + v.top / 2, v.size / 2 + v.top + NEAR_BUILDING);
+    v.m.root.visible = v.near;
     if (!visible) {
       v.seen = false;
       return;
@@ -1214,6 +1251,24 @@ export class EntityRenderer {
         this.fx.buildingSmoke(puffAt, ratio < 0.25, always);
       }
     }
+    // standing still, no part of it needs working out again (a site and a Gantry always do: they build)
+    const { root, turret, rotors } = v.m;
+    let same = !v.site && !v.gantry;
+    const at = (i: number, x: number) => {
+      if (v.pose[i] !== x) same = false;
+      v.pose[i] = x;
+    };
+    at(0, root.position.y);
+    at(1, root.scale.x);
+    at(2, root.scale.y);
+    if (turret) {
+      at(3, turret.rotation.y);
+      at(4, turret.position.x);
+      at(5, turret.position.y);
+      at(6, turret.position.z);
+    }
+    if (rotors[0]) at(7, rotors[0].obj.rotation[rotors[0].axis]);
+    setStill(root, same);
   }
 
   destroy(): void {

@@ -23,6 +23,8 @@ export interface Pt {
 const ndc = new THREE.Vector3();
 const dir = new THREE.Vector3();
 const tmp = new THREE.Vector3();
+const proj = new THREE.Matrix4();
+const ball = new THREE.Sphere();
 
 export class CameraRig {
   readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 600);
@@ -40,6 +42,8 @@ export class CameraRig {
   private shakeDur = 0;
   private shakeK = 0;
   private offset = new THREE.Vector3();
+  /** What the camera sees, as planes (see `near`). */
+  private view = new THREE.Frustum();
 
   setViewport(w: number, h: number): void {
     this.width = Math.max(1, w);
@@ -72,6 +76,14 @@ export class CameraRig {
     c.lookAt(this.x, 0, this.y);
     if (this.offset.lengthSq() > 0) c.position.add(this.offset);
     c.updateMatrixWorld(true);
+    this.view.setFromProjectionMatrix(proj.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
+  }
+
+  /** Does the camera see any of the ball of radius `r` round tile point (x, y) at height `h`? (Or nearly: it may say yes to one just past a corner.) */
+  near(x: number, y: number, h: number, r: number): boolean {
+    ball.center.set(x, h, y);
+    ball.radius = r;
+    return this.view.intersectsSphere(ball);
   }
 
   centerOn(x: number, y: number): void {

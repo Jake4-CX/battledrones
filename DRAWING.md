@@ -24,14 +24,15 @@ was off screen: 1.3 and 9.6. Not working out again where things that never move 
   asks if it is near the screen.
 - **Near the screen** is the camera's view, widened by a few tiles, so a unit, its
   shadow and a building's height are in place before they scroll in.
-- **Off screen** a unit's position still follows the engine every frame; its legs,
-  turret, tilt and dust don't. Back near the screen it stands as it is now: no
-  turning, tilting or firing left over from before.
+- **Off screen** a unit still moves, turns, recoils and spins its rotors every frame:
+  that is a little arithmetic. What costs waits: feeling the slope under it, a squad's
+  skeletons, dust, and working out where every part of it is. Back near the screen it
+  leans as the ground does and its robots are in their stride at once.
 - **Shots** from off-screen units still leave their barrels.
 - **Condors and Goliaths** keep their full animation wherever they are (few of them,
   with passengers, ramps and lifts that others hang on); a Condor just isn't drawn.
-- **What stands still** keeps its place in the scene: a building is worked out again
-  only when it rises, turns, sinks, is hurt into another look or changes level.
+- **What stands still** keeps its place in the scene: the parts of a building are
+  worked out again only when it rises, turns or sinks.
 - The engine isn't touched: replays, online play and match results are the same.
 
 ## Not now

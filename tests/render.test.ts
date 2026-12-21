@@ -48,7 +48,7 @@ function setup(o: { shown?: (u: Unit) => boolean; friendly?: (f: string) => bool
       thinCanopy: (pts: ArrayLike<number>, n: number) => (out.thinned = Array.from(pts).slice(0, n * 2))
     },
     tweens: { add: () => {} },
-    rig: { zoom: 45, pitchFor: () => 1 }
+    rig: { zoom: 45, pitchFor: () => 1, near: () => true }
   };
   const visibleAt = o.sight ?? ((x: number) => x < 20);
   const r = new EntityRenderer(
