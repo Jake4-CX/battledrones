@@ -5,7 +5,8 @@ import type { World } from "../src/sim/types";
 import { playAll, winners } from "../tools/lab/players";
 import { forecast, runQueue, type Job, type Outcome, type Status } from "../tools/lab/queue";
 import { settle, type Rule } from "../tools/lab/rules";
-import type { Spec } from "../tools/lab/types";
+import { Store, keyOf, type Files, type Saved } from "../tools/lab/store";
+import type { Result, RunView, Spec } from "../tools/lab/types";
 import { applyTune } from "../tools/tune";
 
 /** The test lab's own rules (TEST-LAB.md): when a run is settled, what plays when, what is reused. */
@@ -183,5 +184,89 @@ describe("tuned numbers", () => {
     } finally {
       applyTune({ "UNITS.trooper.hp": hp, "STRATEGIES.rush.assaultValue": bar });
     }
+  });
+});
+
+/** Files in memory, as store.ts sees them. */
+function memory(): { files: Files; at: Map<string, string> } {
+  const at = new Map<string, string>();
+  return {
+    at,
+    files: {
+      read: (p) => at.get(p) ?? null,
+      write: (p, text) => void at.set(p, text),
+      list: (dir) => [...at.keys()].filter((p) => p.startsWith(`${dir}/`)).map((p) => p.slice(dir.length + 1)),
+      remove: (p) => void at.delete(p)
+    }
+  };
+}
+const won: Result = { won: ["blue"], min: 12.5, ended: "won", hash: "abcd" };
+const run = (id: string, more: Partial<RunView> = {}): RunView => ({
+  id, title: "sides", asks: "Is it even?", feature: "woods", commit: "c3fab02", started: 1000, beat: 1000, ended: 61_000, pid: 1,
+  jobs: [{ label: "a", state: "done" }, { label: "b", state: "reused" }], rules: [{ what: "it holds", count: 2, min: 1 }], answer: "yes", lines: [], ...more
+});
+
+describe("what was played before", () => {
+  const spec: Spec = { play: "match", map: "riverlands", seed: 5, who: { blue: "rush", red: "boom" }, minutes: 3 };
+
+  it("is known by the game's code and everything that decides the match, in whatever order it is written", () => {
+    const k = keyOf("code", spec);
+    expect(keyOf("code", { minutes: 3, who: { red: "boom", blue: "rush" }, seed: 5, map: "riverlands", play: "match" })).toBe(k);
+    const others = [keyOf("other code", spec), keyOf("code", { ...spec, seed: 6 }), keyOf("code", { ...spec, tune: { "UNITS.trooper.hp": 200 } }), keyOf("code", { ...spec, tune: { "UNITS.trooper.hp": 201 } }), keyOf("code", { ...spec, who: { blue: "boom", red: "rush" } })];
+    expect(new Set([k, ...others]).size).toBe(6);
+  });
+
+  it("is found again, with how long it took even after the code changed", () => {
+    const { files } = memory(), s = new Store(files);
+    expect(s.find("code", spec)).toBeNull();
+    s.keep("code", spec, won, 42);
+    const later = new Store(files);
+    expect(later.find("code", spec)).toEqual(won);
+    expect(later.find("new code", spec)).toBeNull();
+    expect(later.took(spec)).toBe(42);
+    expect(later.took({ ...spec, seed: 6 })).toBeNull();
+  });
+
+  it("counts as not played when its file is cut short, empty or something else", () => {
+    const { files, at } = memory(), s = new Store(files);
+    s.keep("code", spec, won, 42);
+    const [path] = [...at.keys()].filter((p) => p.includes("played"));
+    const good = at.get(path!)!;
+    for (const bad of [good.slice(0, 20), "", "null", "{}", good.replace('["blue"]', '"blue"'), good.replace('"seed":5', '"seed":6')]) {
+      at.set(path!, bad);
+      expect(s.find("code", spec)).toBeNull();
+    }
+    for (const p of at.keys()) at.set(p, "{");
+    expect(new Store(files).took(spec)).toBeNull();
+  });
+});
+
+describe("the runs", () => {
+  it("are listed newest first, a broken file left out, and only the last 30 kept", () => {
+    const { files, at } = memory(), s = new Store(files);
+    for (let i = 10; i < 45; i++) s.writeRun(run(`r${i}`));
+    at.set(".lab/runs/r99.json", "{");
+    expect(s.runs().map((r) => r.id)).toEqual(Array.from({ length: 30 }, (_, i) => `r${44 - i}`));
+  });
+
+  it("are kept with the project by feature, one after another, and once each", () => {
+    const { files, at } = memory(), s = new Store(files);
+    s.save(run("r1"));
+    s.save(run("r2", { answer: "no" }));
+    s.save(run("r1"));
+    const kept = JSON.parse(at.get("reports/tests/woods.json")!) as Saved[];
+    expect(kept.map((k) => [k.run, k.answer])).toEqual([["r1", "yes"], ["r2", "no"]]);
+    expect(kept[0]).toMatchObject({ asks: "Is it even?", secs: 60, commit: "c3fab02", jobs: "1 done, 1 reused", rules: ["it holds: 2 (at least 1)"] });
+    expect(s.saved().map((k) => k.run)).toEqual(["r1", "r2"]);
+  });
+
+  it("are not kept without an answer, nor over a file that can't be read", () => {
+    const { files, at } = memory(), s = new Store(files);
+    expect(() => s.save(run("r1", { ended: undefined, answer: undefined }))).toThrow(/not finished/);
+    expect(() => s.save(run("r1", { answer: "broken" }))).toThrow(/no answer/);
+    expect(() => s.save(run("r1", { answer: "stopped" }))).toThrow(/no answer/);
+    at.set("reports/tests/woods.json", "[{");
+    expect(() => s.save(run("r1"))).toThrow(/woods\.json/);
+    expect(at.get("reports/tests/woods.json")).toBe("[{");
   });
 });
