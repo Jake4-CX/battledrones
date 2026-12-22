@@ -116,26 +116,24 @@ export interface MatchFeed {
   readonly opponent?: string;
   /** A duel's pause menu and report buttons (ui/hud.ts DuelHud). */
   readonly duel?: DuelHud;
-  /** Other people play on through this page's pause menu (a four-player online battle): it opens, the clock runs. */
+  /** Other people play on through this page's pause menu (an online battle): it opens, the clock runs. */
   readonly live?: boolean;
-  /** What the knock-out toast says instead of the usual (a four-player battle's host: keep the page open). */
-  readonly outNote?: string;
   /** The match as a battle record, for the end screen's Copy replay JSON (a duel's, or the replay's own). */
   battleRecord?(): BattleRecord;
 }
 
 /** Why a duel ended with no result (GameScene.abort): the worlds drifted apart, the friend left, or this phone left. */
 export type DuelAbortReason = "desync" | "left" | "lost";
-/** Why an online battle ended with no result: a duel's reasons, or a four-player battle's host left or the pages drifted apart. */
-export type AbortReason = DuelAbortReason | "host" | "split";
+/** Why a battle ended here with no result: a duel's reasons, or an online battle's (src/online): the server lost it, its seat was opened on another page, or the players' worlds drifted apart. */
+export type AbortReason = DuelAbortReason | "server" | "elsewhere" | "split";
 
 /** The end screen's head for each abort (SOUND-DUEL.md "Hash trail", "Leaving"). */
 const ABORT_HEAD: Record<AbortReason, { title: string; cls: "lose"; sub: string }> = {
   desync: { title: "OUT OF SYNC", cls: "lose", sub: "No contest: the two phones' games drifted apart" },
   left: { title: "FRIEND LEFT", cls: "lose", sub: "No result" },
   lost: { title: "SIGNAL LOST", cls: "lose", sub: "You left · No result" },
-  // a four-player online battle (src/ffa): the host's page went, or the pages' worlds drifted apart
-  host: { title: "HOST LEFT", cls: "lose", sub: "The battle ended with the host's page · No result" },
+  server: { title: "BATTLE LOST", cls: "lose", sub: "The game server no longer has it · No result" },
+  elsewhere: { title: "MOVED", cls: "lose", sub: "You opened this battle on another page" },
   split: { title: "OUT OF SYNC", cls: "lose", sub: "No contest: the players' games drifted apart" }
 };
 
@@ -1158,7 +1156,7 @@ export class GameScene {
     this.hud.watchOnly();
     const team = teamOf(this.world, PLAYER).some((f) => !isOut(this.world, f));
     this.hud.notify(
-      this.feed?.outNote ?? (team ? "You're out, but your team fights on. The fog lifts: stay to the end and its win is yours too" : "You're out. The fog lifts: watch the rest, or leave from the menu"),
+      team ? "You're out, but your team fights on. The fog lifts: stay to the end and its win is yours too" : "You're out. The fog lifts: watch the rest, or leave from the menu",
       "bad"
     );
   }

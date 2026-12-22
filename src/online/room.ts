@@ -1,0 +1,578 @@
+/**
+ * One battle on the game server (ONLINE.md "A battle on the server"): its
+ * lobby, then its turn log, then its lobby again for a rematch. It never plays
+ * the battle: it puts everyone's orders in one sequence, ten ticks a second,
+ * and remembers it, so any page can be sent what it missed. No sockets, timers
+ * or clock of its own: whoever holds it hands it links and calls pump() a few
+ * dozen times a second (battles.ts; the tests drive it by hand).
+ *
+ * A person is their key: it keeps their corner through reloads, lost
+ * connections and Leave. In the battle each person's seat is played by an AI
+ * while they are away (an event in the log, so every page switches on the
+ * same tick).
+ */
+import { DIFFICULTY, STRATEGIES, type Difficulty, type StrategyName } from "../sim/ai/commander";
+import { mapById } from "../sim/maps";
+import { allowedOpener, pickAiOpener, type OpenerId } from "../sim/openers";
+import { makeRules, strategyFits } from "../sim/rules";
+import { DUO, FACTIONS, cleanTeams } from "../sim/sides";
+import type { Command, Faction, TeamId, Teams, World } from "../sim/types";
+import {
+  PROTO, chunk, sanitizeCommand, splitOrder,
+  type BattleSetup, type ClientMsg, type EndWhy, type Fill, type LogEvent, type Plan, type SeatPlan, type ServerMsg
+} from "./protocol";
+
+export const TICK_MS = 100;
+/** The clock starts once every page has loaded the battle, or after this long. */
+export const LOAD_MS = 20_000;
+/** Not heard from for this long: an AI plays the seat. */
+export const DROP_MS = 12_000;
+/** This many ticks behind: everyone waits for them… */
+export const LAG_TICKS = 40;
+/** …for at most this long at a time, then the battle goes on. */
+export const STALL_MAX_MS = 8000;
+/** This many ticks behind is as good as gone: an AI plays the seat, and nobody waits. */
+export const GONE_TICKS = 300;
+/** The seat goes back to its person within this many ticks of the clock. */
+export const RETURN_TICKS = 12;
+/** Pages check their worlds against each other every this many ticks (match.ts HASH_EVERY). */
+const CHECK_EVERY = 100;
+/** Once the battle is decided for those waiting in the lobby, a page still catching up on it has this long. */
+const FINISH_MS = 30_000;
+/** In the lobby, somebody away this long loses their corner to a newcomer who finds no other. */
+const AWAY_MS = 120_000;
+/** Orders of one seat that may wait for a tick; more than that is no person. */
+const QUEUE_MAX = 256;
+/** Characters on their way to a page before it is sent more of the log. */
+const LINK_FULL = 256 * 1024;
+
+/** A page's connection. */
+export interface Link {
+  send(text: string): void;
+  close(code: number, why: string): void;
+  /** Characters sent and not yet gone out. */
+  buffered(): number;
+}
+
+/** The close codes a page doesn't come back from by itself (socket.ts says what each means). */
+export const CLOSE = { replaced: 4001, ended: 4004, flood: 4008, busy: 4013 } as const;
+
+interface Corner {
+  side: Faction;
+  fill: Fill | null;
+  team: TeamId | null;
+}
+
+interface Person {
+  key: string;
+  name: string;
+  side: Faction;
+  pick: OpenerId;
+  link: Link | null;
+  /** When we last heard from them. */
+  heard: number;
+  /** Their page shows the lobby (after a battle: not while it shows the report). */
+  inLobby: boolean;
+  // --- in a battle
+  /** Their page has loaded it. */
+  ready: boolean;
+  /** They left (Leave, or put out for a world that differs); their key still lets them back. */
+  left: boolean;
+  /** Log events sent on this connection. */
+  sent: number;
+  /** The tick their page has played to. */
+  tick: number;
+  /** The next order number expected of their page, and their orders for the next tick. */
+  seq: number;
+  queue: Command[];
+  /** An AI plays their seat. */
+  standIn: boolean;
+  lagSince: number | null;
+  lagWaived: boolean;
+  /** The tick their page saw the battle decided on (null: not yet), and whether a new page of theirs waits for the lobby. */
+  over: number | null;
+  waiting: boolean;
+}
+
+export interface RoomOptions {
+  code: string;
+  /** The game's build: every page's must be the same. */
+  build: string;
+  plan: Plan;
+  /** Milliseconds, never backwards. */
+  now: () => number;
+  /** 0 to 1. */
+  random: () => number;
+}
+
+export class Room {
+  readonly code: string;
+  readonly build: string;
+  phase: "lobby" | "battle" = "lobby";
+  /** Since when nobody has been connected (null: somebody is). */
+  emptySince: number | null;
+  /** When this lobby or battle began. */
+  since: number;
+  private readonly map: string;
+  private readonly plan: Plan;
+  private readonly now: () => number;
+  private readonly random: () => number;
+  private readonly corners: Corner[];
+  /** In the order they came. */
+  private people: Person[] = [];
+  // --- the battle
+  private setup: BattleSetup | null = null;
+  private battles = 0;
+  private log: LogEvent[] = [];
+  private ticks = 0;
+  /** When the next tick ends (null: the clock isn't running). */
+  private nextAt: number | null = null;
+  private loadBy = 0;
+  private readonly controls: { ai: Faction; on: boolean }[] = [];
+  private holding: Faction | null = null;
+  private decidedAt: number | null = null;
+  /** Check numbers told so far, by tick and seat, and those settled: the number and how many agreed on it. */
+  private readonly told = new Map<number, Map<Faction, string>>();
+  private readonly settled = new Map<number, { h: string; by: number }>();
+
+  constructor(o: RoomOptions) {
+    this.code = o.code;
+    this.build = o.build;
+    this.plan = o.plan;
+    this.map = o.plan.map;
+    this.now = o.now;
+    this.random = o.random;
+    this.since = this.emptySince = this.now();
+    const sides = mapById(this.map).players === 4 ? FACTIONS : DUO;
+    this.corners = sides.map((side) => {
+      const want = o.plan.seats[side];
+      const fill: Fill = { difficulty: "normal", style: "any" };
+      return { side, fill: want ? want.fill ?? (this.mayBeEmpty(side) ? null : fill) : fill, team: sides.length > 2 ? want?.team ?? null : null };
+    });
+  }
+
+  /** Ticks ended so far. */
+  sealed(): number {
+    return this.ticks;
+  }
+
+  // ------------------------------------------------------------- people ---
+
+  /** A page comes in, or comes back: null, or why it can't. */
+  enter(link: Link, hello: { name: string; key: string; match: string | null; have: number }): EndWhy | null {
+    let p = this.people.find((x) => x.key === hello.key);
+    const holds = this.setup !== null && hello.match === this.setup.id && hello.have >= 0;
+    if (this.phase === "battle" && !holds && this.isOver()) this.toLobby();
+    if (this.phase === "battle" && !p) return "started";
+    // (a page that still shows a battle this one has moved on from: its report, or the end of a log it can't get any more)
+    const stale = this.phase === "lobby" && hello.match !== null;
+    if (stale && (!p || p.over === null)) return "gone";
+    if (!p) {
+      const side = this.freeCorner();
+      if (!side) return "full";
+      p = {
+        key: hello.key, name: "", side, pick: "industry", link: null, heard: 0, inLobby: false,
+        ready: false, left: false, sent: 0, tick: 0, seq: 0, queue: [], standIn: false, lagSince: null, lagWaived: false, over: null, waiting: false
+      };
+      this.people.push(p);
+    }
+    if (p.link && p.link !== link) p.link.close(CLOSE.replaced, "opened again elsewhere");
+    p.link = link;
+    p.heard = this.now();
+    p.name = hello.name || p.name || `Player ${this.people.indexOf(p) + 1}`;
+    this.emptySince = null;
+    if (this.phase === "lobby") {
+      p.inLobby = !stale;
+      this.showLobby();
+      return null;
+    }
+    if (!holds && p.over !== null && !this.lying(p)) {
+      p.waiting = true;
+      this.tell(p, { t: "wait" });
+      return null;
+    }
+    p.left = false;
+    if (holds) p.sent = Math.min(hello.have, this.log.length);
+    else {
+      // (a fresh page: it plays the battle from the start, and numbers its orders from 0)
+      Object.assign(p, { ready: false, sent: 0, tick: 0, seq: 0, queue: [], over: null, waiting: false });
+      this.tell(p, { t: "start", you: p.side, setup: this.setup! });
+    }
+    if (this.holding) this.tell(p, { t: "hold", side: this.holding });
+    this.flush(p);
+    return null;
+  }
+
+  /** The page's connection is gone. */
+  lost(link: Link): void {
+    const p = this.at(link);
+    if (!p) return;
+    p.link = null;
+    p.inLobby = false;
+    if (this.phase === "lobby") this.showLobby();
+  }
+
+  receive(link: Link, m: ClientMsg): void {
+    const p = this.at(link);
+    if (!p) return;
+    p.heard = this.now();
+    switch (m.t) {
+      case "ping":
+        return this.tell(p, { t: "pong", at: m.at });
+      case "bye":
+        return this.bye(p);
+      case "name":
+        p.name = m.name || p.name;
+        return this.showLobby();
+      case "pick":
+      case "sit":
+      case "team":
+      case "fill":
+      case "start":
+        if (this.phase === "lobby" && p.inLobby) this.choose(p, m);
+        return;
+      default:
+        if (this.phase === "battle" && !p.waiting) this.inBattle(p, m);
+    }
+  }
+
+  /** End it for everyone here (the server is closing, or it has gone on for too long). */
+  end(why: EndWhy): void {
+    for (const p of this.people) this.putOut(p, why);
+  }
+
+  // -------------------------------------------------------------- lobby ---
+
+  private choose(p: Person, m: Extract<ClientMsg, { t: "pick" | "sit" | "team" | "fill" | "start" }>): void {
+    const leads = this.leader() === p;
+    if (m.t === "pick") p.pick = m.opener;
+    else if (m.t === "start") {
+      if (leads) this.start();
+      return;
+    } else {
+      const corner = this.corners.find((c) => c.side === m.side);
+      if (!corner) return;
+      const sitter = this.sitter(m.side);
+      if (m.t === "sit") {
+        if (sitter) return;
+        p.side = m.side;
+      } else if (m.t === "team") {
+        if (this.corners.length < 3 || (sitter ? sitter !== p : !leads)) return;
+        corner.team = m.team;
+      } else {
+        if (!leads || (m.fill === null && !this.mayBeEmpty(m.side))) return;
+        corner.fill = m.fill;
+      }
+    }
+    this.showLobby();
+  }
+
+  /** Blue and red always play (sim/maps.ts MatchOptions.sides). */
+  private mayBeEmpty(side: Faction): boolean {
+    return side !== "blue" && side !== "red";
+  }
+
+  private sitter(side: Faction): Person | undefined {
+    return this.people.find((p) => p.side === side);
+  }
+
+  /** The corner a newcomer gets: one that plays anyway, then one marked empty, then that of whoever has been away longest. */
+  private freeCorner(): Faction | null {
+    const free = this.corners.filter((c) => !this.sitter(c.side));
+    const c = free.find((x) => x.fill) ?? free[0];
+    if (c) return c.side;
+    const away = this.people.filter((p) => !p.link && this.now() - p.heard >= AWAY_MS).sort((a, b) => a.heard - b.heard)[0];
+    if (!away) return null;
+    this.people = this.people.filter((p) => p !== away);
+    return away.side;
+  }
+
+  /** Who starts the battle and sets the empty corners: whoever came first of those here. */
+  private leader(): Person | undefined {
+    return this.people.find((p) => p.inLobby) ?? this.people[0];
+  }
+
+  private showLobby(): void {
+    const leader = this.leader();
+    if (this.phase !== "lobby" || !leader) return;
+    const seats = this.corners.map((c) => {
+      const p = this.sitter(c.side);
+      return { side: c.side, fill: c.fill, team: c.team, name: p?.name ?? null, pick: p?.pick ?? null, online: !!p?.inLobby };
+    });
+    for (const p of this.people)
+      if (p.inLobby) this.tell(p, { t: "lobby", proto: PROTO, code: this.code, you: p.side, leader: leader.side, seats, map: this.map, mutators: this.plan.mutators });
+  }
+
+  private start(): void {
+    const { mutators } = this.plan;
+    const rules = makeRules(mutators);
+    const rnd = () => (this.random() * 0x7fffffff) | 0;
+    const style = (d: Difficulty, want: Fill["style"]): StrategyName => {
+      if (want !== "any" && strategyFits(STRATEGIES[want], rules)) return want;
+      const pool = DIFFICULTY[d].pool.filter((s) => strategyFits(STRATEGIES[s], rules));
+      return pool[Math.floor(this.random() * pool.length)] ?? "balanced";
+    };
+    const seats: SeatPlan[] = [];
+    const teams: Teams = {};
+    for (const c of this.corners) {
+      const p = this.sitter(c.side);
+      if (p) seats.push({ side: c.side, kind: "human", name: p.name });
+      else if (c.fill) seats.push({ side: c.side, kind: "ai", strategy: style(c.fill.difficulty, c.fill.style), difficulty: c.fill.difficulty, seed: rnd() });
+      else continue;
+      if (c.team) teams[c.side] = c.team;
+    }
+    const seed = rnd();
+    const openers: BattleSetup["openers"] = {};
+    for (const s of seats) {
+      const want = s.kind === "ai" ? pickAiOpener(s.strategy, seed, s.side) : this.sitter(s.side)!.pick;
+      // (what a side may start with is a matter of the rules alone: no world is needed to tell)
+      const ok = allowedOpener({ rules } as World, s.side, want);
+      if (ok) openers[s.side] = ok;
+    }
+    const allies = cleanTeams(seats.map((s) => s.side), teams);
+    this.setup = {
+      id: `${this.code}-${++this.battles}-${rnd().toString(36)}`, map: this.map, seed, mutators: mutators.slice(), openers, seats,
+      ...(allies ? { teams: allies } : {}),
+      // (it plays for a person: Normal, with no income handicap either way)
+      standIn: { strategy: style("normal", "any"), difficulty: "normal", seed: rnd() }
+    };
+    this.phase = "battle";
+    this.since = this.now();
+    this.loadBy = this.now() + LOAD_MS;
+    this.log = [];
+    this.ticks = 0;
+    this.nextAt = this.holding = this.decidedAt = null;
+    this.controls.length = 0;
+    this.told.clear();
+    this.settled.clear();
+    for (const p of this.people) {
+      Object.assign(p, { inLobby: false, ready: false, left: false, sent: 0, tick: 0, seq: 0, queue: [], standIn: false, lagSince: null, lagWaived: false, over: null, waiting: false });
+      this.tell(p, { t: "start", you: p.side, setup: this.setup });
+      if (!p.link) this.hand(p, true);
+    }
+  }
+
+  /** The battle is over: the lobby again, everyone in the corner they had. */
+  private toLobby(): void {
+    this.phase = "lobby";
+    this.since = this.now();
+    // (a page still playing the end of it gets all that's left)
+    for (const p of this.people) if (p.link && !p.waiting) this.flush(p, Infinity);
+    this.setup = null;
+    this.log = [];
+    this.people = this.people.filter((p) => !p.left);
+    for (const p of this.people) {
+      p.inLobby = p.waiting;
+      p.waiting = false;
+    }
+    this.showLobby();
+  }
+
+  // ------------------------------------------------------------- battle ---
+
+  private inBattle(p: Person, m: ClientMsg): void {
+    switch (m.t) {
+      case "ready":
+        p.ready = true;
+        return;
+      case "at":
+        p.tick = Math.min(Math.max(p.tick, m.tick), this.ticks);
+        return;
+      case "cmd": {
+        // in order: the part not had yet (after a lost connection they come again), nothing past a gap
+        if (m.seq > p.seq) return;
+        const fresh = m.c.slice(p.seq - m.seq);
+        p.seq += fresh.length;
+        for (const raw of fresh) {
+          const c = sanitizeCommand(raw, p.side);
+          if (c && p.queue.length < QUEUE_MAX) p.queue.push(...splitOrder(c));
+        }
+        return;
+      }
+      case "over":
+        p.over ??= m.tick;
+        return;
+      case "hash":
+        this.check(p, m.tick, m.h);
+        return;
+    }
+  }
+
+  private bye(p: Person): void {
+    p.link = null;
+    p.inLobby = false;
+    p.left = true;
+    if (this.phase === "battle") return;
+    this.people = this.people.filter((x) => x !== p);
+    this.showLobby();
+  }
+
+  /** Someone whose page is there and playing. */
+  private playing(p: Person): boolean {
+    return !!p.link && !p.left && !p.waiting && p.over === null;
+  }
+
+  /** They said the battle was decided on a tick somebody else has played past: it wasn't. */
+  private lying(p: Person): boolean {
+    return p.over !== null && this.people.some((q) => q !== p && q.over === null && q.tick > p.over!);
+  }
+
+  /** Has everyone there seen the end (or had long enough to)? */
+  private isOver(): boolean {
+    for (const p of this.people)
+      if (this.lying(p)) {
+        p.over = null;
+        // (a page of theirs that waits for the lobby goes back into the battle)
+        if (p.waiting && p.link) this.enter(p.link, { name: p.name, key: p.key, match: null, have: -1 });
+      }
+    if (!this.people.some((p) => p.over !== null)) {
+      this.decidedAt = null;
+      return false;
+    }
+    this.decidedAt ??= this.now();
+    return !this.people.some((p) => this.playing(p)) || this.now() - this.decidedAt > FINISH_MS;
+  }
+
+  /** Call a few dozen times a second. */
+  pump(): void {
+    const now = this.now();
+    if (this.people.some((p) => p.link)) this.emptySince = null;
+    else this.emptySince ??= now;
+    if (this.phase !== "battle") return;
+    if (this.isOver()) {
+      if (this.people.some((p) => p.waiting)) this.toLobby();
+      return;
+    }
+    const there = this.people.filter((p) => this.playing(p));
+    if (!there.length) {
+      this.nextAt = null; // (it stops here until somebody comes back)
+      return;
+    }
+    const slow = this.waitingFor(there, now);
+    if (slow !== this.holding) {
+      this.holding = slow;
+      for (const p of there) this.tell(p, { t: "hold", side: slow });
+    }
+    if (slow) this.nextAt = null;
+    else {
+      this.nextAt ??= now + TICK_MS;
+      // (a server that was held up doesn't make up for it)
+      if (now - this.nextAt > 1000) this.nextAt = now;
+      while (now >= this.nextAt) {
+        this.seal(now);
+        this.nextAt += TICK_MS;
+      }
+    }
+    for (const p of there) this.flush(p);
+  }
+
+  private behind(p: Person): number {
+    return this.ticks - p.tick;
+  }
+
+  private gone(p: Person, now: number): boolean {
+    return p.left || now - p.heard > DROP_MS || this.behind(p) > GONE_TICKS;
+  }
+
+  /** Whose page the clock waits for: one still loading at the start, or one that has fallen behind. */
+  private waitingFor(there: Person[], now: number): Faction | null {
+    if (this.ticks === 0 && now < this.loadBy) return there.find((p) => !p.ready)?.side ?? null;
+    let slow: Faction | null = null;
+    for (const p of there) {
+      const counts = !p.standIn && !this.gone(p, now);
+      if (!counts || this.behind(p) <= (p.lagSince === null ? LAG_TICKS : LAG_TICKS / 2)) {
+        p.lagSince = null;
+        p.lagWaived = false;
+        continue;
+      }
+      p.lagSince ??= now;
+      if (now - p.lagSince > STALL_MAX_MS) p.lagWaived = true;
+      if (!p.lagWaived) slow ??= p.side;
+    }
+    return slow;
+  }
+
+  /** End a tick: seats that change hands, every order that has come in, its end. */
+  private seal(now: number): void {
+    for (const p of this.people) {
+      const gone = this.gone(p, now);
+      if (gone && !p.standIn) this.hand(p, true);
+      else if (!gone && p.standIn && p.link && p.ready && this.behind(p) <= RETURN_TICKS) this.hand(p, false);
+    }
+    this.log.push(...this.controls.splice(0));
+    for (const side of FACTIONS) {
+      const p = this.sitter(side);
+      if (!p) continue;
+      // (while an AI plays the seat, its person's late orders go nowhere)
+      if (!p.standIn) this.log.push(...p.queue);
+      p.queue.length = 0;
+    }
+    this.log.push(this.ticks++);
+  }
+
+  private hand(p: Person, toAi: boolean): void {
+    p.standIn = toAi;
+    this.controls.push({ ai: p.side, on: toAi });
+  }
+
+  /** Send a page the log it doesn't have, as fast as its connection takes it. */
+  private flush(p: Person, limit = LINK_FULL): void {
+    while (p.link && p.sent < this.log.length && p.link.buffered() < limit)
+      for (const e of chunk(this.log.slice(p.sent, p.sent + 4000), 48)) {
+        this.tell(p, { t: "ev", from: p.sent, e, ack: p.seq - 1 });
+        p.sent += e.length;
+      }
+  }
+
+  /** A page's check number for a tick: all the same, or the odd ones out go. */
+  private check(p: Person, tick: number, h: string): void {
+    if (tick <= 0 || tick > this.ticks || tick % CHECK_EVERY !== 0) return;
+    const done = this.settled.get(tick);
+    if (done) {
+      if (done.h === h) return;
+      if (done.by > 1) this.putOut(p, "split");
+      else this.split();
+      return;
+    }
+    let told = this.told.get(tick);
+    if (!told) this.told.set(tick, (told = new Map()));
+    if (told.has(p.side)) return;
+    told.set(p.side, h);
+    const count = new Map<string, number>();
+    for (const x of told.values()) count.set(x, (count.get(x) ?? 0) + 1);
+    const [top, by] = [...count].sort((a, b) => b[1] - a[1])[0]!;
+    const voters = this.people.filter((x) => told.has(x.side) || (this.playing(x) && !x.standIn)).length;
+    if (count.size === 1 ? by < voters : by * 2 <= voters && told.size < voters) return; // (more to come)
+    this.told.delete(tick);
+    if (count.size > 1 && by * 2 <= voters) return this.split();
+    this.settled.set(tick, { h: top, by });
+    for (const x of this.people) if (told.has(x.side) && told.get(x.side) !== top) this.putOut(x, "split");
+  }
+
+  /** The worlds differ and nobody can say whose is right: no result for anyone, and the lobby for whoever comes back. */
+  private split(): void {
+    this.end("split");
+    for (const p of this.people) p.left = false;
+    this.toLobby();
+  }
+
+  // ------------------------------------------------------------- inside ---
+
+  private at(link: Link): Person | undefined {
+    return this.people.find((p) => p.link === link);
+  }
+
+  private tell(p: Person, m: ServerMsg): void {
+    p.link?.send(JSON.stringify(m));
+  }
+
+  private putOut(p: Person, why: EndWhy): void {
+    this.tell(p, { t: "end", why });
+    p.link?.close(CLOSE.ended, why);
+    p.link = null;
+    p.inLobby = false;
+    p.left = true;
+  }
+}
+
+

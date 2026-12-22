@@ -1,6 +1,6 @@
 /**
- * The four-player online battle as every page plays it (FFA.md "The turn
- * log"): the world set up from the agreed FfaSetup, the turn log, and the
+ * An online battle as every page plays it (ONLINE.md "The turn
+ * log"): the world set up from the agreed BattleSetup, the turn log, and the
  * commanders. Engine-free and deterministic: two pages holding the same log
  * step the same orders on every tick, so their worlds stay the same.
  *
@@ -16,7 +16,7 @@ import { worldHash } from "../sim/checksum";
 import { setupWorld } from "../sim/setup";
 import { sidesOf } from "../sim/sides";
 import type { Command, Faction, World } from "../sim/types";
-import { isControl, isHash, isTickEnd, type FfaSetup, type LogEvent } from "./protocol";
+import { isControl, isTickEnd, type BattleSetup, type LogEvent } from "./protocol";
 
 declare const __SIM_HASH__: string | undefined;
 /** A world hash every this many ticks: the record's trail (arena/record.ts HASH_EVERY, not imported: the arena loads on demand). */
@@ -28,20 +28,15 @@ interface TickSpan {
   end: number;
 }
 
-export class FfaMatch {
+export class BattleMatch {
   readonly world: World;
-  readonly setup: FfaSetup;
+  readonly setup: BattleSetup;
   /** The turn log as held so far. */
   readonly log: LogEvent[] = [];
   /** Each sealed tick's events in the log (index: the tick). */
   private readonly spans: TickSpan[] = [];
   /** The commanders playing a seat now: the setup's AI seats, and stand-ins for people who left. */
   private readonly ais = new Map<Faction, AiState>();
-  /** The host's world hashes from the log, and this page's, by tick (compared once both are known). */
-  private readonly theirHash = new Map<number, string>();
-  private readonly ownHash = new Map<number, string>();
-  /** The first tick whose hashes disagree (null: none so far). */
-  desyncAt: number | null = null;
   /** The orders each tick was stepped with (the replay's turns), and the hash trail every HASH_EVERY ticks. */
   private readonly turns: [number, Faction, Command[]][] = [];
   private readonly hashes: [number, string][] = [];
@@ -50,9 +45,9 @@ export class FfaMatch {
   private stepping: Command[] | null = null;
   private stepTick = -1;
 
-  constructor(setup: FfaSetup) {
+  constructor(setup: BattleSetup) {
     this.setup = setup;
-    this.world = setupWorld({ map: setup.map, seed: setup.seed, mutators: setup.mutators, openers: setup.openers });
+    this.world = setupWorld({ map: setup.map, seed: setup.seed, mutators: setup.mutators, openers: setup.openers, sides: setup.seats.map((p) => p.side), ...(setup.teams ? { teams: setup.teams } : {}) });
     for (const p of setup.seats) if (p.kind === "ai") this.ais.set(p.side, createAiState(p.strategy, p.difficulty, p.seed));
   }
 
@@ -66,16 +61,8 @@ export class FfaMatch {
     return this.ais.has(f);
   }
 
-  /** Who plays a seat now, for the HUD: its person's name, or the commander's. */
-  playerOf(f: Faction): string {
-    const plan = this.setup.seats.find((p) => p.side === f);
-    const ai = this.ais.get(f);
-    if (ai) return plan?.kind === "human" ? `${plan.name} (AI stand-in)` : `${ai.strategy.label} AI`;
-    return plan?.kind === "human" ? plan.name : "";
-  }
-
   /**
-   * Append events to the log (a guest: as they arrive, in order). Tick ends
+   * Append events to the log (as they arrive, in order). Tick ends
    * must come in order, one per tick; anything else is a broken log (false).
    */
   append(events: readonly LogEvent[]): boolean {
@@ -84,7 +71,7 @@ export class FfaMatch {
         if (e !== this.spans.length) return false;
         const start = this.spans.length ? this.spans[this.spans.length - 1]!.end + 1 : 0;
         this.spans.push({ start, end: this.log.length });
-      } else if (isHash(e)) this.noteHash(this.theirHash, e.h[0], e.h[1]);
+      }
       this.log.push(e);
     }
     return true;
@@ -102,7 +89,7 @@ export class FfaMatch {
     const people: Command[] = [];
     for (let i = span.start; i < span.end; i++) {
       const e = this.log[i]!;
-      if (isTickEnd(e) || isHash(e)) continue;
+      if (isTickEnd(e)) continue;
       if (isControl(e)) this.control(e.ai, e.on);
       else people.push(e);
     }
@@ -118,7 +105,7 @@ export class FfaMatch {
     return out;
   }
 
-  /** After each step: the record's turns and hash trail, and this page's hash against the host's. Returns the hash at a check tick (else null). */
+  /** After each step: the record's turns and hash trail. Returns the hash at a check tick (else null). */
   afterStep(w: World): string | null {
     const cmds = this.stepTick === w.tick - 1 ? this.stepping ?? [] : [];
     this.stepping = null;
@@ -130,7 +117,6 @@ export class FfaMatch {
     if (w.tick % HASH_EVERY !== 0) return null;
     const h = worldHash(w);
     this.hashes.push([w.tick, h]);
-    this.noteHash(this.ownHash, w.tick, h);
     return h;
   }
 
@@ -161,6 +147,7 @@ export class FfaMatch {
       round: 1,
       maxTicks: w.tick,
       openers: { ...this.setup.openers },
+      ...(w.teams ? { teams: { ...w.teams } } : {}),
       seats,
       frames: "own",
       turns: this.turns.map(([t, f, c]) => [t, f, c]),
@@ -188,12 +175,5 @@ export class FfaMatch {
     const s = this.setup.standIn;
     const seat = this.setup.seats.findIndex((p) => p.side === f);
     this.ais.set(f, createAiState(s.strategy, s.difficulty, (s.seed + seat * 7919) | 0));
-  }
-
-  private noteHash(into: Map<number, string>, tick: number, h: string): void {
-    into.set(tick, h);
-    const a = this.ownHash.get(tick);
-    const b = this.theirHash.get(tick);
-    if (a !== undefined && b !== undefined && a !== b && this.desyncAt === null) this.desyncAt = tick;
   }
 }
