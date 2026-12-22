@@ -2623,7 +2623,13 @@ y up.
   outcrops (one merged mesh) are textured with the same stone, triplanar per
   facet, over their painted-rock tint, in a matte stone material; Frostbite's
   get frosted caps. Without the texture everything falls back to the
-  untextured look. On top: a water/ice/lava surface whose opacity and colour
+  untextured look. With the player's **Detail** above low (SCENERY.md,
+  `three/detail.ts`), the materials the paint was made from (ground, rough,
+  road, forest: `detail-<biome>-<size>.webp`, light and dark only, packed four
+  to a texture) lie over it close in, placed by a texel per tile; the water
+  and the leads between the floes get waves carried by the rivers' current
+  (`three/flow.ts`), and lava a crust of real rock and a glow on its banks.
+  On top: a water/ice/lava surface whose opacity and colour
   come from the depth under it — water with soft sun glints and lapping
   foam; Frostbite's frozen sea an ice shelf over the fords breaking into
   drifting, cracked floes; Ashlands' lava a molten flow with yellow-hot
@@ -2808,7 +2814,7 @@ y up.
   up when there's headroom. When the game's own work is what's slow, fewer
   pixels wouldn't help, so the picture stays sharp (ROUTES.md). The pause menu's
   Graphics section sets a frame limit (`three/pace.ts`; 60 on touch devices), a battery
-  saver, and sharpness and shadows by hand (`game/graphics.ts`, GRAPHICS.md).
+  saver, and sharpness, detail and shadows by hand (`game/graphics.ts`, GRAPHICS.md).
 - **Dialogs** are one component, `ui/dialog.ts` openDialog: host, contents, a class of
   its own. It brings the look, Escape, the tap beside it, focus and the game's keys
   held off; `clear` leaves what is behind it in plain sight and `aside` hides the

@@ -1,4 +1,4 @@
-import { SHARP, type Drawing } from "../graphics";
+import { isSoftwareGl, SHARP, type Drawing } from "../graphics";
 import { AdaptiveView } from "./adapt";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -104,18 +104,6 @@ function standIns(rig: CameraRig, x: number, y: number): { group: THREE.Group; d
  */
 let standMats: THREE.Material[] | null = null;
 
-/** Is this WebGL context rasterising on the CPU (SwiftShader, llvmpipe…)? */
-function isSoftwareGl(r: THREE.WebGLRenderer): boolean {
-  try {
-    const gl = r.getContext();
-    const ext = gl.getExtension("WEBGL_debug_renderer_info");
-    const name = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-    return /swiftshader|llvmpipe|software|softpipe/i.test(name);
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Direction the sunlight comes FROM: north-west (the painted art's upper-left
  * light), ~48° up — low enough that units cast a shadow you can see at phone size.
@@ -135,7 +123,7 @@ export class Stage {
   private ratio: number;
   private view = new AdaptiveView();
   /** What the player set (GRAPHICS.md), and the shortest time between frames under their limit (ms). */
-  private drawing: Drawing = { fps: "screen", sharpness: "auto", shadows: "auto" };
+  private drawing: Drawing = { fps: "screen", sharpness: "auto", shadows: "auto", detail: "auto" };
   private limitMs = 0;
   /** The shadow map's full size: a lighter one on phones. */
   private readonly shadowSize: number;
@@ -182,7 +170,7 @@ export class Stage {
     this.scene.environmentIntensity = 0.3;
     pmrem.dispose();
 
-    this.software = isSoftwareGl(r);
+    this.software = isSoftwareGl(r.getContext());
     if (this.software) {
       this.ratio = Math.min(1, dpr);
       r.setPixelRatio(this.ratio);

@@ -9,6 +9,8 @@ import { prng } from "./terrain-props";
  *   cellular pattern — the distance to the nearest cell border — that the
  *   liquids threshold into crisp ice floes and lava crust plates; A is a
  *   random value per cell (which floes exist, how hot a plate glows).
+ * - **Waves**: a tileable patch of wind-blown water, its slope and height
+ *   (SCENERY.md), which the liquids carry along with the current.
  * - **Painted colours**: a few texels per tile read back from the painted
  *   terrain chunks, so crags and boulders take their colour from the art
  *   they stand on, and the open ground past the map's edge the colour of
@@ -136,6 +138,75 @@ export function terrainNoise(): THREE.DataTexture {
   tex.generateMipmaps = true;
   tex.needsUpdate = true;
   noise = tex;
+  return tex;
+}
+
+/**
+ * A tileable n × n patch of water: R and G its slope (127.5 is level), B its height, A its height a second
+ * time. Waves of many lengths, mostly one way before the wind, their crests sharper than their troughs.
+ */
+export function waveData(n: number): Uint8Array<ArrayBuffer> {
+  const rnd = prng(71);
+  const h = new Float32Array(n * n);
+  const cos = new Float32Array(n);
+  const sin = new Float32Array(n);
+  for (let w = 0; w < 26; w++) {
+    // a whole number of waves each way, so the patch tiles
+    const len = 1.5 + 14 * Math.pow(rnd(), 1.6);
+    const dir = 0.6 + (rnd() - 0.5) * 2.4;
+    const kx = Math.round(Math.cos(dir) * len);
+    const ky = Math.round(Math.sin(dir) * len);
+    if (kx === 0 && ky === 0) continue;
+    const amp = 1 / Math.pow(Math.hypot(kx, ky), 0.95);
+    const phase = rnd() * Math.PI * 2;
+    for (let i = 0; i < n; i++) {
+      cos[i] = Math.cos((2 * Math.PI * kx * i) / n);
+      sin[i] = Math.sin((2 * Math.PI * kx * i) / n);
+    }
+    for (let y = 0; y < n; y++) {
+      const a = (2 * Math.PI * ky * y) / n + phase;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      for (let x = 0; x < n; x++) {
+        const s = sin[x]! * ca + cos[x]! * sa;
+        // (1 - |sin| peaks sharply)
+        h[y * n + x] = h[y * n + x]! + amp * (0.6 * (1 - 2 * Math.abs(s)) + 0.4 * s);
+      }
+    }
+  }
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const v of h) {
+    lo = Math.min(lo, v);
+    hi = Math.max(hi, v);
+  }
+  const at = (x: number, y: number) => (h[((y + n) % n) * n + ((x + n) % n)]! - lo) / (hi - lo);
+  const out = new Uint8Array(n * n * 4);
+  const steep = n / 14;
+  const byte = (v: number) => Math.min(255, Math.max(0, Math.round(v * 255)));
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const i = (y * n + x) * 4;
+      out[i] = byte(0.5 + (at(x - 1, y) - at(x + 1, y)) * steep * 0.5);
+      out[i + 1] = byte(0.5 + (at(x, y - 1) - at(x, y + 1)) * steep * 0.5);
+      out[i + 2] = out[i + 3] = byte(at(x, y));
+    }
+  return out;
+}
+
+let wavesTex: THREE.DataTexture | null = null;
+
+/** The shared patch of waves (see above). */
+export function waves(): THREE.DataTexture {
+  if (wavesTex) return wavesTex;
+  const tex = new THREE.DataTexture(waveData(S), S, S, THREE.RGBAFormat);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  wavesTex = tex;
   return tex;
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SAVER, defaults, describeNow, effective, parseGraphics, type Graphics } from "../src/game/graphics";
+import { SAVER, defaults, describeNow, detailLevel, effective, parseGraphics, type Graphics } from "../src/game/graphics";
 import { AdaptiveView, type Look } from "../src/game/three/adapt";
 import { FramePacer } from "../src/game/three/pace";
 import { Glide } from "../src/game/glide";
@@ -7,12 +7,12 @@ import { Glide } from "../src/game/glide";
 // Graphics settings (GRAPHICS.md).
 describe("the choices", () => {
   it("start as the game always ran, with a limit of 60 on touch devices", () => {
-    expect(defaults(true)).toEqual({ saver: false, fps: 60, sharpness: "auto", shadows: "auto" });
-    expect(defaults(false)).toEqual({ saver: false, fps: "screen", sharpness: "auto", shadows: "auto" });
+    expect(defaults(true)).toEqual({ saver: false, fps: 60, sharpness: "auto", shadows: "auto", detail: "auto" });
+    expect(defaults(false)).toEqual({ saver: false, fps: "screen", sharpness: "auto", shadows: "auto", detail: "auto" });
   });
 
   it("are read back as saved, and anything odd is the default", () => {
-    const g: Graphics = { saver: true, fps: 30, sharpness: "low", shadows: "off" };
+    const g: Graphics = { saver: true, fps: 30, sharpness: "low", shadows: "off", detail: "high" };
     expect(parseGraphics(JSON.stringify(g), false)).toEqual(g);
     expect(parseGraphics(null, true)).toEqual(defaults(true));
     expect(parseGraphics("{nope", true)).toEqual(defaults(true));
@@ -21,10 +21,21 @@ describe("the choices", () => {
   });
 
   it("battery saver overrides them while it's on, and leaves them as they were", () => {
-    const g: Graphics = { saver: false, fps: "screen", sharpness: "high", shadows: "on" };
+    const g: Graphics = { saver: false, fps: "screen", sharpness: "high", shadows: "on", detail: "high" };
     expect(effective(g)).toEqual(g);
     expect(effective({ ...g, saver: true })).toEqual({ saver: true, ...SAVER });
-    expect(SAVER).toEqual({ fps: 30, sharpness: "medium", shadows: "off" });
+    expect(SAVER).toEqual({ fps: 30, sharpness: "medium", shadows: "off", detail: "low" });
+  });
+
+  it("detail: Auto is medium on phones and tablets and high elsewhere, low where the processor draws; what's chosen is kept (SCENERY.md)", () => {
+    const g = defaults(true);
+    expect([detailLevel(g, true), detailLevel(g, false), detailLevel(g, false, true)]).toEqual(["medium", "high", "low"]);
+    for (const detail of ["high", "medium", "low"] as const) expect(detailLevel({ ...g, detail }, true, true)).toBe(detail);
+    expect(detailLevel(effective({ ...g, detail: "high", saver: true }), false)).toBe("low");
+  });
+
+  it("a save from before there was Detail keeps its other choices", () => {
+    expect(parseGraphics('{"saver":true,"fps":30,"sharpness":"low","shadows":"off"}', true)).toEqual({ saver: true, fps: 30, sharpness: "low", shadows: "off", detail: "auto" });
   });
 
   it("says in words how it runs", () => {

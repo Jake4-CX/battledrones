@@ -4,6 +4,9 @@ import { rulesOf } from "../../sim/rules";
 import { Terrain, type Biome, type Faction, type World } from "../../sim/types";
 import { Canopy } from "./canopy";
 import { FOG_TARGET, FogFade } from "../fog-fade";
+import type { DetailLevel } from "../graphics";
+import { SceneryDetail, type DetailStart } from "./detail";
+import { riverFlow } from "./flow";
 import { canopyMat, fogged, fowUniforms, modelMat } from "./materials";
 import { patchCrag, patchGround, patchLiquid, type GroundUniforms, type LiquidUniforms, type RockUniforms } from "./terrain-glsl";
 import { bridgeGeometry, type DeckSpan } from "./terrain-bridges";
@@ -38,6 +41,8 @@ const SKIRT = 20;
 const NEAR = 6;
 /** The mirrored relief has eased flat this far out (tiles); mirrored water and lava stop here. */
 const FLAT = 4;
+/** How far lava lights its banks (tiles). */
+const GLOW = 2.6;
 /** Near-skirt grid lines past the lattice-fine first tile: coarser as it flattens. */
 const NEAR_LINES = [1.5, 2, 2.5, 3, FLAT, 5, NEAR];
 const TILE_H: Record<number, number> = {
@@ -163,6 +168,8 @@ export interface TerrainArt {
   chunks: (THREE.Texture | null)[][];
   /** The biome's tileable rock material for the cliff walls and crags (null = failed: they go untextured). */
   rock: THREE.Texture | null;
+  /** The ground's detail, as far as the loading screen got with it (SCENERY.md). */
+  detail?: DetailStart;
   /** Painted px per tile and chunk size (px). */
   pxPerTile: number;
   chunk: number;
@@ -220,6 +227,8 @@ export class Terrain3D {
     uSkirt: { value: SKIRT },
     uNear: { value: NEAR }
   };
+  /** The ground's materials, the waves and the crust: as much as the player chose. */
+  private detail: SceneryDetail;
   private cloud = new THREE.Vector2();
   private time = 0;
   readonly look: BiomeLook;
@@ -244,7 +253,9 @@ export class Terrain3D {
     this.buildLattice();
     const painted = art ? new PaintedColors(this.W, this.H, art.chunks, art.pxPerTile, art.chunk) : null;
     this.stone = art?.rock ? this.stoneUniforms(art.rock, painted) : null;
-    this.buildGround(art, painted);
+    this.detail = new SceneryDetail(world.biome, world.terrain, this.W, this.H);
+    if (art?.detail) this.detail.start(art.detail);
+    this.buildGround(art, painted, !opts.uncharted);
     this.buildWater();
     this.buildBridges();
     this.buildTrees();
@@ -265,6 +276,11 @@ export class Terrain3D {
     fowUniforms.uCloudMap.value = clouds;
     fowUniforms.uCloudK.value =
       world.biome === "volcanic" ? 0.4 : world.biome === "arctic" ? 0.22 : world.biome === "tropical" ? 0.32 : 0.3;
+  }
+
+  /** How much of the ground, water and lava to draw from now on (SCENERY.md). */
+  setDetail(level: DetailLevel): void {
+    this.detail.set(level);
   }
 
   // ---------------------------------------------------------- heights --
@@ -382,16 +398,19 @@ export class Terrain3D {
     return out.filter((v, i) => i === 0 || v - out[i - 1]! > 1e-4);
   }
 
-  private buildGround(art: TerrainArt | null, painted: PaintedColors | null): void {
+  /** `lit`: lava shines on its banks (not in an uncharted match: it would give away lava not yet found). */
+  private buildGround(art: TerrainArt | null, painted: PaintedColors | null, lit: boolean): void {
     const L = this.look;
     const uniforms: GroundUniforms = {
       ...this.edge,
+      ...this.detail.ground,
       uDetail: { value: new THREE.Vector3(...L.detail) },
       uFarGround: { value: this.look.farSea ? new THREE.Color(this.look.abyss ?? this.look.deep) : this.openGround(painted) }
     };
     const walls = this.stone?.walls ?? null;
+    const lava = this.look.liquid === 1;
     const groundMat = <T extends THREE.Material>(m: T) =>
-      fogged(m, { key: walls ? "groundRock" : "ground", also: (s) => patchGround(s, uniforms, walls) });
+      fogged(m, { key: `ground${walls ? "Rock" : ""}${lava ? "Lava" : ""}`, also: (s) => patchGround(s, uniforms, walls, lava) });
     const px = art?.pxPerTile ?? 48;
     const size = art ? art.chunk / px : Math.max(this.W, this.H); // tiles per chunk
     const nC = art ? art.chunks[0]?.length ?? 1 : 1;
@@ -403,7 +422,7 @@ export class Terrain3D {
     // one mesh per painted chunk: its own cells, plus the near-skirt cells that mirror into it
     // (so its bounds grow only by the skirt nearby, and it still culls)
     interface Acc {
-      idx: number[]; pos: number[]; nor: number[]; uv: number[]; col: number[]; stone: number[]; steep: number[];
+      idx: number[]; pos: number[]; nor: number[]; uv: number[]; col: number[]; stone: number[]; steep: number[]; glow: number[];
       tex: THREE.Texture | null; x0: number; z0: number; w: number; h: number;
     }
     const accs: Acc[] = [];
@@ -412,7 +431,7 @@ export class Terrain3D {
         const tex = art?.chunks[r]?.[c] ?? null;
         const img = tex?.image as { width: number; height: number } | undefined;
         accs.push({
-          idx: [], pos: [], nor: [], uv: [], col: [], stone: [], steep: [], tex, x0: c * size, z0: r * size,
+          idx: [], pos: [], nor: [], uv: [], col: [], stone: [], steep: [], glow: [], tex, x0: c * size, z0: r * size,
           w: img?.width ?? 1, h: img?.height ?? 1
         });
       }
@@ -451,6 +470,7 @@ export class Terrain3D {
         a.stone.push(st[0]!, st[1]!, st[2]!, st[3]!);
         a.steep.push(st[4]!);
       }
+      if (lava) a.glow.push(lit ? this.lavaNear(sx, sz) : 0);
       if (a.tex) a.uv.push(((sx - a.x0) * px) / a.w, 1 - ((sz - a.z0) * px) / a.h);
       else {
         const t = this.tile(Math.floor(sx), Math.floor(sz));
@@ -501,6 +521,7 @@ export class Terrain3D {
         g.setAttribute("aStone", new THREE.Float32BufferAttribute(a.stone, 4));
         g.setAttribute("aSteep", new THREE.Float32BufferAttribute(a.steep, 1));
       }
+      if (lava) g.setAttribute("aGlow", new THREE.Float32BufferAttribute(a.glow, 1));
       g.setIndex(a.idx);
       mesh(g, mats[ak]!);
     });
@@ -525,9 +546,51 @@ export class Terrain3D {
         g.setAttribute("aStone", new THREE.Float32BufferAttribute(new Float32Array(16), 4));
         g.setAttribute("aSteep", new THREE.Float32BufferAttribute(new Float32Array(4), 1));
       }
+      if (lava) g.setAttribute("aGlow", new THREE.Float32BufferAttribute(new Float32Array(4), 1));
       g.setIndex([0, 2, 1, 1, 2, 3]);
       mesh(g, farMat);
     }
+  }
+
+  /** How brightly lava lights the ground at (x, y): 1 beside it, 0 from GLOW tiles away. */
+  private lavaNear(x: number, y: number): number {
+    let best = 0;
+    for (let ty = Math.floor(y - GLOW); ty <= y + GLOW; ty++)
+      for (let tx = Math.floor(x - GLOW); tx <= x + GLOW; tx++) {
+        if (tx < 0 || ty < 0 || tx >= this.W || ty >= this.H || this.tile(tx, ty) !== Terrain.Water) continue;
+        const d = Math.hypot(Math.max(tx - x, 0, x - tx - 1), Math.max(ty - y, 0, y - ty - 1));
+        best = Math.max(best, 1 - d / GLOW);
+      }
+    return best;
+  }
+
+  /** The rivers' current at (x, y), in the skirt that of the water it mirrors, carrying on outward. */
+  private flowAt(flow: Float32Array, x: number, y: number, out: number[]): void {
+    const sx = mirror(x, this.W);
+    const sy = mirror(y, this.H);
+    const x0 = Math.floor(sx - 0.5);
+    const y0 = Math.floor(sy - 0.5);
+    let fx = 0;
+    let fy = 0;
+    let n = 0;
+    for (let ty = y0; ty <= y0 + 1; ty++)
+      for (let tx = x0; tx <= x0 + 1; tx++) {
+        if (tx < 0 || ty < 0 || tx >= this.W || ty >= this.H) continue;
+        const i = (ty * this.W + tx) * 2;
+        if (flow[i] === 0 && flow[i + 1] === 0) continue;
+        const w = (1 - Math.abs(tx + 0.5 - sx)) * (1 - Math.abs(ty + 0.5 - sy)) + 1e-3;
+        fx += flow[i]! * w;
+        fy += flow[i + 1]! * w;
+        n += w;
+      }
+    if (n > 0) {
+      fx /= n;
+      fy /= n;
+    }
+    // (past an edge the picture is mirrored but the river still runs on out: turn the part along the edge)
+    if (sx !== x) fy = -fy;
+    if (sy !== y) fx = -fx;
+    out.push(fx, fy);
   }
 
   /**
@@ -675,6 +738,8 @@ export class Terrain3D {
     const step = 0.5;
     const pos: number[] = [];
     const depth: number[] = [];
+    const flow = riverFlow(this.world.terrain, this.W, this.H);
+    const run: number[] = [];
     const idx: number[] = [];
     const keyOf = new Map<number, number>();
     const vert = (x: number, z: number) => {
@@ -685,6 +750,7 @@ export class Terrain3D {
         keyOf.set(key, k);
         pos.push(x, WATER_LEVEL, z);
         depth.push(WATER_LEVEL - this.landAt(x, z));
+        this.flowAt(flow, x, z, run);
       }
       return k;
     };
@@ -721,6 +787,7 @@ export class Terrain3D {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute("aDepth", new THREE.Float32BufferAttribute(depth, 1));
+    g.setAttribute("aFlow", new THREE.Float32BufferAttribute(run, 2));
     g.setAttribute("normal", new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
     g.setIndex(idx);
     g.computeBoundingSphere();
@@ -735,6 +802,7 @@ export class Terrain3D {
     });
     const uniforms: LiquidUniforms = {
       ...this.edge,
+      ...this.detail.liquid,
       uShallow: { value: new THREE.Color(L.shallow) },
       uDeep: { value: new THREE.Color(L.deep) },
       uAbyss: { value: L.abyss !== undefined ? new THREE.Color(L.abyss) : new THREE.Color(L.deep).multiplyScalar(0.55) },
@@ -988,6 +1056,7 @@ export class Terrain3D {
       if (m.isMesh) m.geometry.dispose();
     });
     this.fogTex.dispose();
+    this.detail.dispose();
     fowUniforms.uFowMap.value = null;
   }
 }
