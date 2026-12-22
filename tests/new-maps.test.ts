@@ -58,7 +58,7 @@ describe("the new maps", () => {
   it("leave the Daily Op's frozen maps alone, and fit the duel lobby", () => {
     for (const id of NEW) expect(DAILY_MAPS as readonly string[]).not.toContain(id);
     expect(DUEL_MAPS.map((m) => m.id)).toEqual(expect.arrayContaining(["blackwood", "highgate"]));
-    expect(DUEL_MAPS.length).toBeLessThanOrEqual(8);
+    expect(DUEL_MAPS.length).toBeLessThanOrEqual(11);
   });
 });
 

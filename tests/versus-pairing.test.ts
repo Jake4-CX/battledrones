@@ -287,9 +287,10 @@ describe("the lobby frame", () => {
     for (const t of [0, 1, 3]) bad(patch(ok, 0, 2, t));
     // reads past nbits, at every length short of the frame
     for (let n = 0; n < ok.nbits; n++) bad({ bits: ok.bits, nbits: n });
-    // map codes 13–15 name no map (0–7: the built-in duel maps, all taken; 8–12: random ones, by biome)
+    // map codes 0–7 and 13–15 are the built-in duel maps (one past the last is refused), 8–12 random ones, by biome
     const MAP_AT = 2 + 1 + 4 + 16 + 16 + 16 + 3 + 8 + 8 + 7 + 1;
-    for (const code of [13, 14, 15]) bad(patch(ok, MAP_AT, 4, code));
+    for (const code of [13, 14, 15].filter((c) => c - 5 >= DUEL_MAPS.length)) bad(patch(ok, MAP_AT, 4, code));
+    for (const code of [13, 14]) expect(readLobbyFrame(patch(ok, MAP_AT, 4, code).bits, ok.nbits).config!.mapId).toBe(DUEL_MAPS[code - 5]!.id);
     for (const code of [0, 5, 6, 7]) expect(readLobbyFrame(patch(ok, MAP_AT, 4, code).bits, ok.nbits).config!.mapId).toBe(DUEL_MAPS[code]!.id);
     // delay codes 6 and 7 are D = 9 and 10
     const DELAY_AT = MAP_AT + 4 + 16;
@@ -309,15 +310,18 @@ describe("the lobby frame", () => {
   });
 
   it("has room for every map and mutator, and its rules are the spec's", () => {
-    // (a ninth built-in map, a ninth biome or a seventeenth mutator needs a wider field, and a new LOBBY_PROTO)
-    expect(DUEL_MAPS.length).toBeLessThanOrEqual(8);
+    // (a twelfth built-in map, a sixth biome or a seventeenth mutator needs a wider field, and a new LOBBY_PROTO)
+    expect(DUEL_MAPS.length).toBeLessThanOrEqual(11);
     // (a four-player map is no duel: no frame names it)
     for (const m of MAPS.filter((d) => d.players === 4)) expect(DUEL_MAPS).not.toContain(m);
-    expect(BIOMES.length).toBeLessThanOrEqual(8);
+    expect(BIOMES.length).toBeLessThanOrEqual(5);
     expect(MUTATOR_IDS).toHaveLength(15);
     expect(MUTATOR_IDS.length).toBeLessThanOrEqual(16);
     expect([LOBBY_PROTO, LOBBY_FRAME_MAX]).toEqual([2, 161]);
-    for (const m of DUEL_MAPS) expect(() => writeLobbyFrame({ ...randomFrame(rng(1)), role: "host", config: { mapId: m.id, mutators: [...MUTATOR_IDS], delay: 3, hostSide: "blue", fast: true } })).not.toThrow();
+    for (const m of DUEL_MAPS) {
+      const f = writeLobbyFrame({ ...randomFrame(rng(1)), role: "host", config: { mapId: m.id, mutators: [...MUTATOR_IDS], delay: 3, hostSide: "blue", fast: true } });
+      expect(readLobbyFrame(f.bits, f.nbits).config!.mapId).toBe(m.id);
+    }
     // D = clamp(ceil((rtt / 2 + P + 50 ms) / 100 ms), 3, 8), P the starting mode's packet period on the plan
     expect([packetMs("high", "fast"), packetMs("high", "robust"), packetMs("low", "fast"), packetMs("low", "robust")]).toEqual([100, 200, 200, 400]);
     expect([0, 300, 301, 500, 501, 1100, 1101, 9999].map((rtt) => delayFor(rtt, 100))).toEqual([3, 3, 4, 4, 5, 7, 8, 8]);
