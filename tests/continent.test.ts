@@ -3,6 +3,7 @@ import { ECONOMY, FINAL_ASSAULT, TICK_RATE, TROOPS, UNITS } from "../src/sim/bal
 import { assaultMult, finalAssaultLeft } from "../src/sim/final-assault";
 import { MAPS, createMapWorld, mapBansMutator, mapById } from "../src/sim/maps";
 import { findPath } from "../src/sim/movement";
+import { finalAssaultNews, finalAssaultPill } from "../src/game/render/final-assault";
 import { rulesOf } from "../src/sim/rules";
 import { sidesOf } from "../src/sim/sides";
 import { step } from "../src/sim/sim";
@@ -119,7 +120,28 @@ describe("the Final Assault", () => {
     expect(hqOf(w, "blue")!.hp).toBe(hqOf(createMapWorld("continent"), "blue")!.hp);
   });
 
-  it("warns five minutes ahead", () => {
-    expect(FINAL_ASSAULT.warnings).toContain(300);
+  it("counts down by the clock from the first warning, then says how many times the damage is", () => {
+    expect(finalAssaultPill(at(34 * MIN))).toBeNull();
+    expect(finalAssaultPill(at(35 * MIN))).toEqual({ text: "5:00", hot: false });
+    expect(finalAssaultPill(at(START - 5 * TICK_RATE))).toEqual({ text: "0:05", hot: true });
+    expect(finalAssaultPill(at(START))).toEqual({ text: "×1.0", hot: true });
+    expect(finalAssaultPill(at(START + 3 * MIN))).toEqual({ text: "×2.5", hot: true });
+    expect(finalAssaultPill(at(START + 3 * MIN, "ring-of-fire"))).toBeNull();
+  });
+
+  it("says it's coming at 35:00, 39:00 and 39:50, and that it's here at 40:00: once each", () => {
+    const w = at(0);
+    const said: [number, string][] = [];
+    for (w.tick = 0; w.tick < 45 * MIN; w.tick++) {
+      const n = finalAssaultNews(w);
+      if (n) said.push([w.tick / TICK_RATE, n.text]);
+    }
+    expect(said).toEqual([
+      [2100, "Final Assault in 5 minutes"],
+      [2340, "Final Assault in 1 minute"],
+      [2390, "Final Assault in 10 seconds"],
+      [2400, "Final Assault!"]
+    ]);
+    expect(FINAL_ASSAULT.warnings[0]).toBe(300);
   });
 });

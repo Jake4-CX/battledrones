@@ -1,4 +1,5 @@
 import { ceasefirePill } from "../game/render/border";
+import { finalAssaultPill } from "../game/render/final-assault";
 import { BUILDINGS, ECONOMY, GOLIATH, HQ_LEVELS, INFANTRY as INF, LIFELINE, OBJECTIVES, POWERS, RECYCLER, TICK_RATE, TROOPS, UNITS, UPGRADES } from "../sim/balance";
 import { buildingBlocker, queuesOf, recyclerRate, sellValue, unitBlocker } from "../sim/economy";
 import { isStunned } from "../sim/powers";
@@ -396,7 +397,7 @@ export function createHud(api: HudApi): Hud {
       <div class="troops" id="troops" hidden><span id="army" title="Army: how much room it takes, and how much your HQ's level allows"></span><span id="harv" title="Harvesters, and how many your HQ's level allows"></span></div>
       <div class="clock" id="clock">0:00</div>
       <div id="versus" class="versus" hidden></div>
-      <div class="cfpill" id="cfpill" title="Ceasefire: nobody can attack or cross the line until it ends" hidden></div>
+      <div class="cfpill" id="cfpill" hidden></div>
       <div class="wavepill" id="wavepill" hidden></div>
       <div class="opspill" id="opspill" hidden></div>
     </div>
@@ -1620,12 +1621,15 @@ export function createHud(api: HudApi): Hud {
         troopEls[k].classList.toggle("full", n >= max[k]);
       }
     }
-    const left = ceasefirePill(w);
-    if (cfEl.hidden !== (left === null)) cfEl.hidden = left === null;
-    const cf = left === null ? "" : `🕊️ ${left}`;
-    if (cfEl.textContent !== cf) {
-      cfEl.textContent = cf;
-      cfEl.classList.toggle("hot", left !== null && left.startsWith("0:"));
+    // one pill for both: a ceasefire is long over by the time a Final Assault nears
+    const peace = ceasefirePill(w);
+    const final = peace === null ? finalAssaultPill(w) : null;
+    const pill = peace !== null ? `🕊️ ${peace}` : final ? `🔥 ${final.text}` : "";
+    if (cfEl.hidden !== (pill === "")) cfEl.hidden = pill === "";
+    if (cfEl.textContent !== pill) {
+      cfEl.textContent = pill;
+      cfEl.title = final ? "Final Assault: attacks do ever more damage to buildings, everyone's alike" : "Ceasefire: nobody can attack or cross the line until it ends";
+      cfEl.classList.toggle("hot", final?.hot ?? peace?.startsWith("0:") ?? false);
     }
     const secs = api.matchSeconds();
     const clock = `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, "0")}`;
@@ -2109,7 +2113,7 @@ export const HELP_HTML = `
   <h3>Archipelago</h3><p>Every 📡 Uplink sits on an island only a <b>Condor</b> can reach, and only robot infantry count there: aircraft, the Condor itself and vehicles neither take nor contest them. An island Uplink pays only while your troops stand on it (a hollow pip means it's held but empty). Tap your Condor, then tap an island to drop the squads aboard. You start with a Condor and a squad aboard; lose your last Condor and a free one flies in ${LIFELINE.delay} s later from the map edge by your HQ, or your Goliath if the HQ is gone (with a free squad if you're short of infantry). The open sea stops everything but aircraft — hover tanks included — so the two bridges are the only way across by land.</p>
   <h3>Last Stand</h3><p>No enemy base: hold out against endless waves. The top bar shows the next wave's theme (four of Air Raid, Armour Column, Artillery, Mixed and Bot Swarm, then a Boss every 5th) and the minimap arrow where it will enter. Clearing a wave pays scrap; with the field clear, <b>Call wave</b> brings the next one early for a bonus.</p>
   <h3>Ops</h3><p>A short campaign of handcrafted missions with a twist — hold a bridge, deliver scrap under air raids, decapitate a base with a strike group, fight with no income. Each has a goal pill under the clock (tap it for the objectives) and three stars: complete it, plus two harder conditions. The first three are open; every op you complete opens the next.</p>
-  <h3>Career, Daily Op and mutators</h3><p>Wins, Last Stand waves and medals earn XP toward ten ranks; each map and difficulty has three stars (win, win under 8:00 — or 12:00 or 15:00 on the bigger maps: your Career sheet says which — and win without losing a building). The <b>Daily Op</b> is one seeded match a day, the same for everyone, and keeps a win streak. <b>Mutators</b> twist a skirmish's rules for both sides (no stars). Under a <b>Ceasefire</b> nothing does damage and nobody crosses the amber line until the countdown by the clock runs out: an attack order given meanwhile waits at the line. Tap your rank on the menu for medals and records.</p>
+  <h3>Career, Daily Op and mutators</h3><p>Wins, Last Stand waves and medals earn XP toward ten ranks; each map and difficulty has three stars (win, win under 8:00 — or 12:00, 15:00 or 50:00 on the bigger maps: your Career sheet says which — and win without losing a building). The <b>Daily Op</b> is one seeded match a day, the same for everyone, and keeps a win streak. <b>Mutators</b> twist a skirmish's rules for both sides (no stars). Under a <b>Ceasefire</b> nothing does damage and nobody crosses the amber line until the countdown by the clock runs out: an attack order given meanwhile waits at the line. <b>Continent</b> has rules of its own: fields hold less, armies can be twice as big, and from 40:00 the <b>Final Assault</b> makes attacks do more damage to buildings every minute, everyone's alike. Rich Fields and Ludicrous Fields are switched off there. Tap your rank on the menu for medals and records.</p>
   <h3>Economy</h3><p>Harvesters mine scrap piles and glowing crystals (worth more) and haul them to your HQ, a Depot or an anchored Goliath. More harvesters, more scrap. Destroyed units leave glinting <b>wrecks</b> worth 30% of their cost (a Last Stand wave's only 5%) for a minute: roll any ground unit over one to salvage it.</p>
   <h3>Menus and the queue</h3><p>Tap a building to open what it offers: the <b>HQ</b> puts up buildings, with Harvesters on its <b>Units</b> tab, the <b>Fab Plant</b> trains vehicles, the <b>Assembly Bay</b> infantry, the <b>Airpad</b> aircraft, and each has an <b>⬆ Upgrades</b> tab for its own. A <b>Turret</b>, <b>SAM Site</b> or <b>Radar</b> opens its upgrade too. Training goes to whichever building of that kind has the shortest queue. <b>Double-tap</b> a building to select every one of its kind on screen (with a mouse, Shift+click adds or removes one): they share one rally point and one menu, and what you train goes to the shortest queue among them. Tapping a building opens it whatever you have selected (right-click, or <b>➜ Move only</b>, sends troops to it instead). Tap the map or <b>✕</b> to close it. The row at the <b>top left</b> shows everything being trained, researched and built, your HQ and any free factory (flashing when it has stood idle): tap an item to open its building from anywhere, again to fly there. <b>⚑ Rally</b> then a tap on the map (or a right-click) says where a factory's new units go.</p>
   <h3>Building</h3><p>Tap your <b>HQ</b> and tap a structure: a ghost appears on a free spot near your base. Tap the map (or drag the ghost) to move it, then tap the ghost or <b>✓ Place</b>. With a mouse, just click the spot (Shift+click to place another). You pay at once, and it goes up where you put it: a blueprint while it waits its turn, then scaffolding as it's built, one at a time in the order you placed them (more with a higher HQ). A building going up can be attacked and does nothing until it's finished; select it to <b>✕ Cancel</b> (full refund before work starts, half after). Build buttons marked ⚔ counter enemies you've seen, and so does a ⚔ in the queue at the top: that building has the answer.</p>

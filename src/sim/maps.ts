@@ -598,7 +598,7 @@ export const MAPS: MapDef[] = [
       p.stroke([[28, 220], [34, 206], [50, 190], [50, 170], [32, 152], [30, 138]], 2.4, Terrain.Road, 0, LAND);
       p.stroke([[50, 186], [66, 188], [78, 190], [86, 172], [98, 152], [112, 138]], 2.4, Terrain.Road, 0, LAND);
       p.stroke([[78, 182], [78, 160], [74, 140]], 2.4, Terrain.Road, 0, LAND);
-      // ten fields each: two at home, then farther and farther out
+      // eleven fields each: two at home, then farther and farther out
       for (const [x, y, r] of [[36, 228, 3], [20, 210, 2.6], [54, 234, 2.8], [12, 188, 2.6], [58, 214, 2.4], [20, 164, 2.8], [88, 234, 2.8], [62, 156, 2.6], [104, 212, 2.6]] as const)
         p.blob(x, y, r, Terrain.Scrap, 0.25, LAND);
       for (const [x, y, r] of [[94, 170, 2.4], [112, 130, 2.6]] as const)
