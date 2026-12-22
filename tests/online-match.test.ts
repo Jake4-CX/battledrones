@@ -106,6 +106,14 @@ describe("a copy of a battle", () => {
     expect([late.refs, late.startGoliaths.red]).toEqual([a.story.refs, 1]);
   });
 
+  it("a decided battle isn't one to come back to", () => {
+    const a = new Pretend(FOUR);
+    a.play(100);
+    a.match.world.winner = "blue";
+    const { text, at } = a.copy();
+    expect(new Pretend(FOUR).match.jump(text, at)).toBeNull();
+  });
+
   it("never goes back", () => {
     const a = new Pretend(FOUR);
     a.play(100);

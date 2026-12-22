@@ -1,6 +1,6 @@
 // How many online battles the game server carries (ONLINE.md "Measured"): the built server in a process of its
 // own, and here four pretend players to a battle, who send what a page sends: a beat twice a second, a check number
-// every 10 s, and an order a second. Nothing is simulated on either side, as on the real server.
+// every 10 s, an order a second, and in turn a copy of the battle (REJOIN.md) of a usual size. Nothing is simulated on either side, as on the real server.
 //
 // For each number of battles: the server's processor time (100% is one core) and memory, how late the ticks reach
 // the players, and what goes out to each of them.
@@ -15,6 +15,8 @@ const args = process.argv.slice(2);
 const counts = args.filter((a) => /^\d+$/.test(a)).map(Number);
 const SECS = Number(args.find((a) => a.startsWith("--secs="))?.slice(7) ?? 30);
 const PORT = 8399;
+/** 60,000 characters: ten minutes into a battle of four (late on the largest map it is three times that). */
+const COPY = Array.from({ length: 5 }, () => "A".repeat(12_000));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 setPriority(constants.priority.PRIORITY_LOW);
 
@@ -40,6 +42,7 @@ class Player {
   /** When tick 0 would have come, by the earliest arrival yet. */
   private zero = Infinity;
   private seq = 0;
+  private keepAt = -1;
   private timer: ReturnType<typeof setInterval> | null = null;
   constructor(readonly n: number) {}
   open(first: object): Promise<void> {
@@ -52,7 +55,8 @@ class Player {
         if (measuring) bytes += text.length;
         const m = JSON.parse(text);
         if (m.t === "lobby") { this.code = m.code; this.you = m.you; ok(); }
-        else if (m.t === "start") { this.say({ t: "ready" }); this.play(); }
+        else if (m.t === "start") { this.say({ t: "ready", copies: true }); this.play(); }
+        else if (m.t === "keep") this.keepAt = m.tick;
         else if (m.t === "ev") this.events(m);
         else if (m.t === "end") bad(new Error(`ended: ${m.why}`));
       });
@@ -66,6 +70,7 @@ class Player {
     for (const e of m.e.slice(this.have - m.from)) if (typeof e === "number") {
       this.ticks++;
       if (this.ticks % 100 === 0) this.say({ t: "hash", tick: this.ticks, h: "abcd1234" });
+      if (this.ticks === this.keepAt) COPY.forEach((d, i) => setTimeout(() => this.say({ t: "copy", tick: this.keepAt, i, n: COPY.length, d }), i * 50));
     }
     this.have = Math.max(this.have, m.from + m.e.length);
     this.zero = Math.min(this.zero, now - this.ticks * 100);

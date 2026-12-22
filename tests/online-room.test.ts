@@ -498,6 +498,10 @@ describe("copies of the battle", () => {
     b.run(100, [b.pages[0]!]);
     expect(back.got.slice(n).find((m) => m.t === "ev")).toMatchObject({ from: 0 });
     expect(back.log).toEqual(b.pages[0]!.log);
+    // (once: asking on and on brings nothing)
+    back.say({ t: "whole", have: 0 });
+    b.run(100);
+    expect(back.got.filter((m) => m.t === "ev" && m.from === 0)).toHaveLength(1);
   });
 
   it("a page left far behind may have it, one that isn't may not", () => {
@@ -512,6 +516,10 @@ describe("copies of the battle", () => {
     run(100, [ann!]);
     expect(bo!.last("copy")).toMatchObject({ tick: 300, h: "bb", n: 1 });
     expect(bo!.log).toEqual(ann!.log);
+    // (each copy once: asking on and on brings nothing)
+    bo!.say({ t: "jump" }, { t: "jump" });
+    run(100, [ann!]);
+    expect(bo!.count("copy")).toBe(1);
   });
 
   it("kept only once the worlds are settled", () => {

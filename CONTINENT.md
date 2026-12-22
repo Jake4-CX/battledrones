@@ -80,7 +80,5 @@ down, since a side could lose with its base standing.
 
 ## Known limits
 
-- **Reloading the page late in an online battle is slow.** A page that only lost its
-  connection carries on at once, but a fresh one plays the whole match again from the start:
-  at 45:00 about 3 minutes on a desktop PC, more on a phone. An AI plays the side meanwhile.
-  Sending the state of the match instead of its history would fix it, on every map.
+- **Coming back late to an online battle** took minutes: the page played the whole match
+  again. It opens from a copy now ([REJOIN.md](REJOIN.md)).

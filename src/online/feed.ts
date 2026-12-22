@@ -202,7 +202,7 @@ export class OnlineFeed implements MatchFeed {
   afterTick(w: World): void {
     const hash = this.match.afterStep(w);
     if (hash !== null) this.client.check(w.tick, hash);
-    if (w.tick === this.client.keepAt) this.client.sendCopy(w.tick, this.match.copy(this.scene?.memory() ?? null));
+    if (w.tick === this.client.keepAt && !w.winner) this.client.sendCopy(w.tick, this.match.copy(this.scene?.memory() ?? null));
     const ctrl = this.scene?.ctrl;
     ctrl?.landed(this.stepping.filter((c) => c.faction === this.local));
     ctrl?.settled(w.tick - 1 - SETTLE_TICKS);

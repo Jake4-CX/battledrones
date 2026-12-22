@@ -27,8 +27,10 @@ the battle ended for everyone. And online battles had no teams.
 - An AI plays for anyone who drops, until they're back.
 - One server runs many battles at once, up to a set limit.
 
-**Not in this step:** quick rejoining of a long battle (a page that reloads
-replays the battle from the start, at up to 60× speed), a public list,
+**Since then:** a page that comes back opens the battle from a recent copy
+([REJOIN.md](REJOIN.md)).
+
+**Not in this step:** a public list,
 accounts, watching a battle, chat, changing the map in the lobby, hosting it
 on the internet.
 
@@ -135,7 +137,7 @@ its end.
   battle starts without them, an AI plays for them until they press Rematch.
 - **Out of step.** Pages send a check number of their world every 10 s of play.
   One that differs from the majority is put out ("OUT OF SYNC") and an AI plays
-  its seat; opening the link again replays the battle and gets it back. If there
+  its seat; opening the link again gets it back. If there
   is no majority (two players), the battle ends for both with no result.
 
 ### Leaving

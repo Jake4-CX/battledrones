@@ -116,6 +116,9 @@ interface Person {
   asked: number;
   /** The copy on its way to them, and its next part (the log waits behind it). */
   parcel: { of: Kept; next: number } | null;
+  /** The last copy given to this page, and whether it may still say that it's no use (once). */
+  given: Kept | null;
+  mayRefuse: boolean;
   /** An AI plays their seat. */
   standIn: boolean;
   lagSince: number | null;
@@ -221,14 +224,14 @@ export class Room {
       p = {
         key: hello.key, name: "", side, pick: "industry", link: null, heard: 0, inLobby: false,
         ready: false, left: false, sent: 0, tick: 0, page: hello.page, seq: 0, seqs: new Map(), queue: [], spare: ORDERS_SAVED, spareAt: this.now(),
-        copies: false, asked: -1, parcel: null, standIn: false, lagSince: null, lagWaived: false, over: null, waiting: false
+        copies: false, asked: -1, parcel: null, given: null, mayRefuse: false, standIn: false, lagSince: null, lagWaived: false, over: null, waiting: false
       };
       this.people.push(p);
     }
     if (p.link && p.link !== link) p.link.close(CLOSE.replaced, "opened again elsewhere");
     this.turnTo(p, hello.page);
     // (whatever was on its way to or from the page they had is lost)
-    p.parcel = null;
+    p.parcel = p.given = null;
     if (this.due?.from === p) this.due = null;
     p.link = link;
     p.heard = this.now();
@@ -417,7 +420,7 @@ export class Room {
     this.settled.clear();
     this.kept = this.due = null;
     for (const p of this.people) {
-      Object.assign(p, { inLobby: false, ready: false, left: false, sent: 0, tick: 0, seq: 0, queue: [], copies: false, asked: -1, parcel: null, standIn: false, lagSince: null, lagWaived: false, over: null, waiting: false });
+      Object.assign(p, { inLobby: false, ready: false, left: false, sent: 0, tick: 0, seq: 0, queue: [], copies: false, asked: -1, parcel: null, given: null, mayRefuse: false, standIn: false, lagSince: null, lagWaived: false, over: null, waiting: false });
       p.seqs.clear();
       this.tell(p, { t: "start", you: p.side, setup: this.setup, from: 0 });
       if (!p.link) this.hand(p, true);
@@ -452,10 +455,12 @@ export class Room {
       case "copy":
         return this.takePart(p, m);
       case "jump":
-        if (!this.kept || p.parcel || this.kept.tick <= p.tick + CHECK_EVERY) return;
+        if (!this.kept || p.parcel || p.given === this.kept || this.kept.tick <= p.tick + CHECK_EVERY) return;
         p.sent = Math.max(p.sent, this.kept.have);
         return this.sendCopy(p, this.kept);
       case "whole":
+        if (!p.mayRefuse) return;
+        p.mayRefuse = false;
         p.parcel = null;
         p.sent = Math.min(m.have, this.log.length);
         return;
@@ -646,6 +651,8 @@ export class Room {
   private sendCopy(p: Person, of: Kept): void {
     this.tell(p, { t: "copy", tick: of.tick, have: of.have, h: of.h, n: of.parts.length });
     p.parcel = { of, next: 0 };
+    p.given = of;
+    p.mayRefuse = true;
   }
 
   private hand(p: Person, toAi: boolean): void {

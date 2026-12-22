@@ -228,7 +228,7 @@ export class BattleMatch {
       const c = readData(text) as BattleCopy;
       const mine = this.world as unknown as Record<string, unknown>;
       const theirs = c.world as unknown as Record<string, unknown>;
-      if (c.tick !== at.tick || theirs.tick !== at.tick || at.tick <= this.world.tick) return null;
+      if (c.tick !== at.tick || theirs.tick !== at.tick || at.tick <= this.world.tick || c.world.winner) return null;
       for (const k of ["mapId", "biome", "seed", "width", "height"]) if (theirs[k] !== mine[k]) return null;
       for (const k of ["sides", "teams", "rules"]) if (JSON.stringify(theirs[k]) !== JSON.stringify(mine[k])) return null;
       // (what this world has, that one has, and grids of the same size)
