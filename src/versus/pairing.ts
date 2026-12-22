@@ -38,7 +38,7 @@
  *   nonce 16 (1…65535; 0: none)  heard 16 (the peer nonce this phone hears; 0: none)  rxq 3
  *   ping 8 (link clock at the start of the packet carrying it, 10 ms units, mod 256)
  *   echo 8 (the newest peer ping heard)  hold 7 (10 ms units from hearing it to this packet's start; 127: too old, or none)
- *   hasConfig 1 (host only), then: map 4 (0–7: DUEL_MAPS index; 8–12: random map of BIOMES[map − 8], then seed 32)
+ *   hasConfig 1 (host only), then: map 4 (0–7: DUEL_MAPS index; 8–12: random map of BIOMES[map − 8], then seed 32; 13–15: DUEL_MAPS 8 to 10)
  *     mutators 16 (MUTATOR_IDS order, first mutator first)  delay 3 (D − 3)  hostSide 1 (0: the host plays blue)  fast 1
  *   confHash 16 (0: none yet)  pick 2 (OPENER_IDS index; 3: none)  picked 1  go 1, then theirs 2 (the peer's pick as held here)
  *
@@ -231,6 +231,8 @@ const PERIOD_GUESS_MS = 200;
 const SLOTS_KEPT = 6;
 /** Map codes 8… are random maps, BIOMES order. */
 const MAP_RANDOM = 8;
+/** …and the codes past the random ones: built-in maps again, from the ninth. */
+const MAP_MORE = MAP_RANDOM + BIOMES.length;
 const MUTATOR_BITS = 16;
 /** type, role, proto and build: the part every protocol version shares. */
 const HEADER_BITS = 2 + 1 + 4 + 16;
@@ -312,10 +314,11 @@ const PICK_NONE = 3;
 const pickCode = (p: OpenerId | null): number => (p === null ? PICK_NONE : OPENER_IDS.indexOf(p));
 const pickOf = (code: number): OpenerId | null => OPENER_IDS[code] ?? null;
 
-/** A map's code in the frame (and a random map's seed). Throws RangeError for a map no frame can name (a ninth built-in map needs a wider field, and a new LOBBY_PROTO). */
+/** A map's code in the frame (and a random map's seed). Throws RangeError for a map no frame can name (a twelfth built-in map needs a wider field, and a new LOBBY_PROTO). */
 function mapCode(mapId: string): { code: number; seed: number | null } {
   const i = DUEL_MAPS.findIndex((m) => m.id === mapId);
   if (i >= 0 && i < MAP_RANDOM) return { code: i, seed: null };
+  if (i >= 0 && i - MAP_RANDOM + MAP_MORE < 16) return { code: i - MAP_RANDOM + MAP_MORE, seed: null };
   const r = parseRandomMapId(mapId);
   const b = r ? BIOMES.indexOf(r.biome) : -1;
   if (r && b >= 0 && MAP_RANDOM + b < 16) return { code: MAP_RANDOM + b, seed: r.seed };
@@ -400,8 +403,9 @@ export function readLobbyFrame(bits: Uint8Array, nbits: number): LobbyFrame {
     if (head.role !== "host") throw new CodecError("a config from the guest");
     const code = rd.bits(4);
     let mapId: string;
-    if (code < DUEL_MAPS.length) mapId = DUEL_MAPS[code]!.id;
-    else if (code >= MAP_RANDOM && code < MAP_RANDOM + BIOMES.length) mapId = randomMapId(BIOMES[code - MAP_RANDOM]!, rd.bits(32));
+    const built = DUEL_MAPS[code < MAP_RANDOM ? code : code >= MAP_MORE ? code - MAP_MORE + MAP_RANDOM : -1];
+    if (built) mapId = built.id;
+    else if (code >= MAP_RANDOM && code < MAP_MORE) mapId = randomMapId(BIOMES[code - MAP_RANDOM]!, rd.bits(32));
     else throw new CodecError(`map code ${code}`);
     const mutators: MutatorId[] = [];
     for (let i = 0; i < MUTATOR_BITS; i++) {

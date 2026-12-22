@@ -164,12 +164,14 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
   airlift it, each one costs 25% more for every Goliath you already have,
   and a side is beaten only when its HQ and every Goliath are gone. A dead
   one topples and scatters its scrap in piles across the battlefield.
-- **11 maps in 5 biomes** — the classic Proving Grounds, Riverlands, Dune
+- **13 maps in 5 biomes** — the classic Proving Grounds, Riverlands, Dune
   Sea, Frostbite, Ashlands, the big tropical **Archipelago**, the four-player
   **Compass Rose** and **Ring of Fire** (a lake of lava with riches on its
-  island), and two bigger duels (NEW-MAPS.md): **Blackwood**, where tanks keep
+  island), two bigger duels (NEW-MAPS.md): **Blackwood**, where tanks keep
   to the roads and squads come through the trees, and **Highgate**, walled bases
-  with two gates each — with
+  with two gates each, and two with **high ground** (HIGH-GROUND.md):
+  **Whitecliff**, bases up on the cliffs, and **Tableland**, a great mesa with
+  the riches on top. Only ramps lead up; aircraft fly over — with
   terrain that matters: roads, mud, woods (only infantry get in), fords, bridges,
   water/lava that only hover and air units cross, open sea that only
   aircraft cross, and rich crystal fields. On a phone the map row fades and

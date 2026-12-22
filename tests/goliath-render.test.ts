@@ -23,7 +23,7 @@ interface Rig {
 }
 
 /** A renderer for blue that sees only x < 20, and draws enemy units it's shown by `shown` (default: tile in sight). */
-function setup(o: { shown?: (u: Unit) => boolean } = {}): Rig {
+function setup(o: { shown?: (u: Unit) => boolean; climb?: number } = {}): Rig {
   const w = createWorld(64, 64);
   w.tick = 50;
   const fxCalls = new Map<string, number>();
@@ -33,7 +33,7 @@ function setup(o: { shown?: (u: Unit) => boolean } = {}): Rig {
   });
   const view = {
     scene: new THREE.Scene(),
-    terrain: { groundAt: () => 0, surfaceAt: () => 0, heightAt: () => 0, thinCanopy: () => {} },
+    terrain: { groundAt: () => 0, surfaceAt: () => 0, flyAt: () => 1.35, climbAt: () => o.climb ?? 0, heightAt: () => 0, thinCanopy: () => {} },
     tweens: { add: () => {}, after: () => {} },
     rig: { zoom: 45, pitchFor: () => 1, onScreen: () => true, near: () => true, shake: () => fxCalls.set("shake", (fxCalls.get("shake") ?? 0) + 1) }
   };
@@ -310,6 +310,43 @@ describe("final review regressions", () => {
     expect(toppling(r)).toHaveLength(0);
     sync(Math.round(3000 / FRAME));
     expect(fx.get("slam")).toBeUndefined();
+  });
+
+  it("beside a cliff it rises clear of the top at an even pace, is set down gently, and falls all of the way when dropped", () => {
+    for (const end of ["set down", "dropped"] as const) {
+      const { r, w, sync } = setup({ climb: 2.2 });
+      const g = spawnUnit(w, "goliath", "blue", 10, 10);
+      const a = spawnUnit(w, "condor", "blue", 9, 10), b = spawnUnit(w, "condor", "blue", 11, 10);
+      sync(2);
+      const h = () => views(r).get(g.id)!.goliath!.root.position.y;
+      const low = h();
+      carry(g, a, b);
+      const run = (frames: number) => {
+        let last = h(), up = 0, down = 0;
+        for (let i = 0; i < frames; i++) {
+          sync();
+          up = Math.max(up, (h() - last) * 60);
+          down = Math.max(down, (last - h()) * 60);
+          last = h();
+        }
+        return { up, down };
+      };
+      expect(run(240).up).toBeLessThan(4.5); // (tiles/s)
+      const top = h();
+      expect(top - low).toBeGreaterThan(2.6);
+      g.goliath!.lift = null;
+      if (end === "set down") expect(run(300).down).toBeLessThan(4.5);
+      else {
+        views(r).get(g.id)!.goliath!.onFx({ type: "goliathLift", state: "dropped" } as FxEvent);
+        let frames = 0;
+        while (h() > low + 0.01 && frames < 200) sync(), frames++;
+        // (free fall over that height, neither hanging in the air first nor quicker)
+        expect(frames / 60).toBeGreaterThan(Math.sqrt((2 * (top - low)) / 9.8) - 0.1);
+        expect(frames / 60).toBeLessThan(Math.sqrt((2 * (top - low)) / 9.8) + 0.1);
+      }
+      sync(200);
+      expect(h()).toBeCloseTo(low, 1);
+    }
   });
 
   it("an enemy lift in the fog: the cables rise to where its hidden Condors fly, drawn clear of the fog", () => {

@@ -897,7 +897,7 @@ export class Fx {
       const g0 = t.surfaceAt(p.sx, p.sy);
       const g1 = t.surfaceAt(p.tx, p.ty);
       let h: number;
-      if (p.fromAir) h = g0 + AIR_H * (1 - k) * (1 - k * 0.2) + (g1 - g0) * k;
+      if (p.fromAir) h = g0 + (AIR_H + t.climbAt(p.sx, p.sy)) * (1 - k) * (1 - k * 0.2) + (g1 - g0) * k;
       else h = g0 + (m.userData.lift as number) * (1 - k) + (g1 - g0) * k + 4 * k * (1 - k) * Math.min(2.2, total * 0.32);
       x += (m.userData.dx as number) * (1 - k);
       y += (m.userData.dy as number) * (1 - k);

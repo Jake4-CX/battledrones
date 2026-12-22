@@ -118,7 +118,7 @@ export class CombatJuice {
       const c = new THREE.Color(TEAM[ev.faction]);
       const ground = this.v.terrain.surfaceAt(ev.x, ev.y);
       this.v.particles.spawn({
-        x: ev.x, y: (ev.air ? ground + AIR_H : ground) + 0.07, z: ev.y, life: 480, tex: TEX.select, flat: true,
+        x: ev.x, y: (ev.air ? ground + AIR_H + this.v.terrain.climbAt(ev.x, ev.y) : ground) + 0.07, z: ev.y, life: 480, tex: TEX.select, flat: true,
         size0: Math.max(r * 2.6, 0.7), size1: Math.max(r * 2.6, 0.7) * 2.1, alpha0: 0.95, alpha1: 0, r: c.r, g: c.g, b: c.b
       });
     }

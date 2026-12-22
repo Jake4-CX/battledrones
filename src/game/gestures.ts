@@ -26,7 +26,8 @@ export interface GestureCallbacks {
    */
   onBoxEnd(x: number, y: number, released: boolean): void;
   /** Screen-space camera pan delta. */
-  onPan(dx: number, dy: number): void;
+  /** Dragged by (dx, dy), to (sx, sy): the finger, or the middle of two. */
+  onPan(dx: number, dy: number, sx: number, sy: number): void;
   /** A pan gesture ended (finger/button lifted) — for momentum. */
   onPanEnd?(): void;
   /** Relative zoom factor since the previous pinch event, centred on (cx, cy). */
@@ -159,7 +160,7 @@ export class GestureRecognizer {
           this.cb.onBoxMove(p.x, p.y);
         } else {
           this.mode = "pan";
-          this.cb.onPan(p.x - this.downX, p.y - this.downY);
+          this.cb.onPan(p.x - this.downX, p.y - this.downY, p.x, p.y);
         }
         this.lastX = p.x;
         this.lastY = p.y;
@@ -167,7 +168,7 @@ export class GestureRecognizer {
       }
       case "pan":
       case "mousepan":
-        this.cb.onPan(p.x - this.lastX, p.y - this.lastY);
+        this.cb.onPan(p.x - this.lastX, p.y - this.lastY, p.x, p.y);
         this.lastX = p.x;
         this.lastY = p.y;
         break;
@@ -182,7 +183,7 @@ export class GestureRecognizer {
         const cx = (a.x + b.x) / 2;
         const cy = (a.y + b.y) / 2;
         const dist = Math.hypot(a.x - b.x, a.y - b.y);
-        this.cb.onPan(cx - this.lastX, cy - this.lastY);
+        this.cb.onPan(cx - this.lastX, cy - this.lastY, cx, cy);
         if (!this.pinchActive && Math.abs(dist - this.pinchStartDist) > PINCH_ACTIVATE_PX)
           this.pinchActive = true;
         if (this.pinchActive && this.pinchDist > 0 && dist > 0)

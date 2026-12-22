@@ -53,6 +53,8 @@ export interface GoliathHost {
 const TEAM: Record<Faction, number> = { blue: 0x3d8bff, red: 0xff4a3a, green: 0x34d058, purple: 0xa860ff };
 /** A carried Goliath hangs this high (tiles, its feet clear of the ground). */
 export const LIFT_H = 0.55;
+/** Seconds a lift takes to rise clear of the cliffs around it, or to come back down among them. */
+const CLEAR_S = 1.2;
 /** A Condor carrying a Goliath flies this far above the top of it (tiles). */
 export const CARRY_CLEAR = 0.5;
 /** The topple: staggering, falling, lying there smouldering, sinking away (ms of render time). */
@@ -176,6 +178,8 @@ export class GoliathView {
   private shellSet = false;
   /** Hanging height under a lift (tiles) and its fall speed when dropped. */
   private hangH = 0;
+  /** How far it is into clearing the cliffs around it on a lift, 0 to 1. */
+  private clear = 0;
   private vy = 0;
   private dropping = false;
   /** Walking off its Gantry's cradle: the offset from its spawn point, eased away. */
@@ -198,6 +202,18 @@ export class GoliathView {
     dt: 0, speed: 0, lower: 0, spikes: 0, unfold: 0, yaw: 0, pitch: 0, droop: 0, pods: 0, eye: 1, hang: 0, crane: 0, look: 0
   };
   private ground = (x: number, z: number) => this.host.v.terrain.groundAt(x, z);
+  /** What it stands on at (x, z), or hangs over: off the ground it keeps clear of cliffs, as its Condors do. */
+  private under(x: number, z: number): number {
+    const t = this.host.v.terrain;
+    return t.groundAt(x, z) + t.climbAt(x, z) * smooth(0, 1, this.clear);
+  }
+  /** Off its cables: from here on it falls, all of the way down. */
+  private drop(): void {
+    this.hangH += this.host.v.terrain.climbAt(this.gx, this.gy) * smooth(0, 1, this.clear);
+    this.clear = 0;
+    this.vy = 0;
+    this.dropping = true;
+  }
   /** Robot Love: walking to meet the one it fell for (render-driven: the sim has stopped at the draw). */
   private script: { t: number; x0: number; y0: number; x1: number; y1: number; f0: number; f1: number; heartT: number } | null = null;
 
@@ -288,8 +304,7 @@ export class GoliathView {
   onFx(ev: FxEvent): void {
     if (ev.type === "goliathLift" && ev.state === "dropped") {
       // a Condor went down: it falls off its cables
-      this.dropping = true;
-      this.vy = 0;
+      this.drop();
     }
     if (!this.visible) return;
     const fx = this.host.fx;
@@ -549,12 +564,13 @@ export class GoliathView {
     } else {
       const target = carrying ? LIFT_H : 0;
       this.hangH += (target - this.hangH) * (1 - Math.exp(-sec * (target > this.hangH ? 1.8 : 2.4)));
+      this.clear = clamp01(this.clear + ((carrying ? 1 : -1) * sec) / CLEAR_S);
     }
     const hang = clamp01(this.hangH / 0.25);
 
     // ---- place it: on the ground (tilted to it), or hanging
     const t = this.host.v.terrain;
-    const ground = t.groundAt(gx, gy);
+    const ground = this.under(gx, gy);
     const fx = Math.sin(this.face);
     const fz = -Math.cos(this.face);
     const L = 0.7;
@@ -698,7 +714,7 @@ export class GoliathView {
     const pivot = d.clone().multiplyScalar(0.6).applyQuaternion(own);
     this.fall = { t: 0, axis, sign, pivot, slammed: false, liquid: false, smokeT: 0 };
     for (const c of this.cables) c.visible = false;
-    if (this.hangH > 0.05) this.dropping = true;
+    if (this.hangH > 0.05 && !this.dropping) this.drop();
   }
 
   /** Topple and sink: true once it has gone (remove and dispose it then). */
@@ -706,7 +722,6 @@ export class GoliathView {
     const f = this.fall!;
     const fx = this.host.fx;
     const sec = dtMs / 1000;
-    const t = this.host.v.terrain;
     // still dropping off a lift: down it comes first
     if (this.dropping) {
       this.vy -= 9.8 * sec;
@@ -716,7 +731,7 @@ export class GoliathView {
         f.liquid = fx.liquid(this.gx, this.gy);
         if (f.liquid && this.visible) fx.splash(this.gx, this.gy, 14);
       }
-      this.bh = t.groundAt(this.gx, this.gy) + this.hangH;
+      this.bh = this.under(this.gx, this.gy) + this.hangH;
       this.place(this.gx, this.gy);
       this.rig.update(this.deadPose(dtMs, 1, 1));
       return false;

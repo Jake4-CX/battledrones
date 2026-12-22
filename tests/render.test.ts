@@ -43,7 +43,7 @@ function setup(o: { shown?: (u: Unit) => boolean; friendly?: (f: string) => bool
     scene: new THREE.Scene(),
     terrain: {
       groundAt: () => 0,
-      surfaceAt: () => 0,
+      surfaceAt: () => 0, flyAt: () => 1.35, climbAt: () => 0,
       heightAt: () => 0,
       thinCanopy: (pts: ArrayLike<number>, n: number) => (out.thinned = Array.from(pts).slice(0, n * 2))
     },

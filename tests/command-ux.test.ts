@@ -789,7 +789,7 @@ describe("review fixes: place-first construction", () => {
     const w = field();
     const c = new Controller(w);
     w.factions.blue.scrap = BUILDINGS.turret.cost * 2;
-    const view = { screen: { label: () => ({}) }, rig: { ground: (x: number, y: number) => ({ x, y }), worldPerPx: () => 0.01 } };
+    const view = { screen: { label: () => ({}) }, rig: { spot: (x: number, y: number) => ({ x, y }), worldPerPx: () => 0.01 } };
     const pv = new PlacementView({ view, world: w, ctrl: c } as never);
     c.placing = "turret";
     c.movePlacement(9, 5);
@@ -808,7 +808,7 @@ describe("review fixes: place-first construction", () => {
     const w = field();
     const c = new Controller(w);
     w.factions.blue.scrap = 1000;
-    const view = { screen: { label: () => ({}) }, rig: { ground: (x: number, y: number) => ({ x: x / 10, y: y / 10 }), worldPerPx: () => 0.1 } };
+    const view = { screen: { label: () => ({}) }, rig: { spot: (x: number, y: number) => ({ x: x / 10, y: y / 10 }), worldPerPx: () => 0.1 } };
     const glides: { x: number; y: number }[] = [];
     const pv = new PlacementView({
       view, world: w, ctrl: c, viewCentre: () => ({ x: 10, y: 6 }), inView: () => false,
@@ -827,7 +827,7 @@ describe("review fixes: place-first construction", () => {
     const any: unknown = new Proxy(function () {}, { get: () => any, apply: () => any });
     const view = {
       screen: { label: () => ({}) }, over: any, top: any, scene: new THREE.Scene(), terrain: { heightAt: () => 0, surfaceAt: () => 0 },
-      rig: { ground: (x: number, y: number) => ({ x: x / 10, y: y / 10 }), worldPerPx: () => 0.1 }
+      rig: { spot: (x: number, y: number) => ({ x: x / 10, y: y / 10 }), worldPerPx: () => 0.1 }
     };
     const pv = new PlacementView({ view, world: w, ctrl: c, viewCentre: () => ({ x: 10, y: 6 }), inView: () => true, glideTo: () => {}, hint: () => {}, handoff: () => {} } as never);
     const ghost = () => (pv as unknown as { ghost: { def: unknown } }).ghost.def;

@@ -93,7 +93,7 @@ function setup(sees: () => boolean = () => true): { w: World; r: EntityRenderer;
   });
   const view = {
     scene: new THREE.Scene(),
-    terrain: { groundAt: () => (ground.calls++, 0), surfaceAt: () => 0, heightAt: () => 0, thinCanopy: () => {} },
+    terrain: { groundAt: () => (ground.calls++, 0), surfaceAt: () => 0, flyAt: () => 1.35, climbAt: () => 0, heightAt: () => 0, thinCanopy: () => {} },
     tweens: { add: () => {} },
     rig: { zoom: 45, pitchFor: () => 1, near: (x: number, _y: number, _h: number, r: number) => x < edge.x + r }
   };
@@ -212,5 +212,18 @@ describe("a building", () => {
     s.w.buildings.delete(b.id);
     s.sync();
     expect(o.userData.still).toBe(false);
+  });
+});
+
+describe("over high ground", () => {
+  it("an aircraft flies as high as the terrain says it should there, not a fixed height over what's under it", () => {
+    const s = setup();
+    const t = (s.r as unknown as { v: { terrain: { flyAt: (x: number, y: number) => number } } }).v.terrain;
+    t.flyAt = (x) => (x < 12 ? 3 : 1.35);
+    const near = spawnUnit(s.w, "wasp", "blue", 10, 10);
+    const far = spawnUnit(s.w, "wasp", "blue", 14, 10);
+    s.sync();
+    expect(Math.abs(root(s.r, near.id).position.y - 3)).toBeLessThan(0.07);
+    expect(Math.abs(root(s.r, far.id).position.y - 1.35)).toBeLessThan(0.07);
   });
 });

@@ -28,7 +28,7 @@ tiles across and only Compass Rose had four players.
 - Every side's land is the same: turned half round, or a quarter on a four-player map.
 - Vehicles reach the enemy HQ and every Uplink.
 - The Daily Op's maps are frozen (src/game/daily.ts): these aren't in it.
-- A duel's lobby has room for 8 two-player maps: these two fill it.
+- A duel's lobby had room for 8 two-player maps, and these two filled it (it holds 11 since HIGH-GROUND.md).
 
 ## Measured
 

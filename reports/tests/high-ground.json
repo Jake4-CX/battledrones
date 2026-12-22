@@ -1,0 +1,19 @@
+[
+  {
+    "run": "2026-12-22T20-28-04-check",
+    "feature": "high-ground",
+    "date": "2026-12-22",
+    "title": "check --full",
+    "asks": "Is this ready to merge?",
+    "answer": "yes",
+    "rules": [],
+    "jobs": "6 done",
+    "secs": 133,
+    "commit": "fe89a33",
+    "lines": [
+      "Tests: 2,265 passed, 117 of 117 files",
+      "The types cover src, tests, and of the tools only what the tests import.",
+      "The rules or the AI changed: ask quick, and beatable, styles or sides where they could tell."
+    ]
+  }
+]

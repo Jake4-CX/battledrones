@@ -50,8 +50,8 @@ describe("touch gestures", () => {
     g.up(touch(1, 160, 100), 200);
     expect(cb.onPan).toHaveBeenCalled();
     // first pan delta covers the distance from the down point
-    expect(cb.onPan.mock.calls[0]).toEqual([30, 0]);
-    expect(cb.onPan.mock.calls[1]).toEqual([30, 0]);
+    expect(cb.onPan.mock.calls[0]).toEqual([30, 0, 130, 100]); // (by how much, and where the finger is)
+    expect(cb.onPan.mock.calls[1]).toEqual([30, 0, 160, 100]);
     expect(cb.onTap).not.toHaveBeenCalled();
     expect(cb.onBoxStart).not.toHaveBeenCalled();
   });
@@ -269,7 +269,7 @@ describe("mouse gestures", () => {
   it("middle drag pans", () => {
     g.down(mouse(80, 90, 1), 0);
     g.move({ ...mouse(120, 90, 1) }, 50);
-    expect(cb.onPan).toHaveBeenCalledWith(40, 0);
+    expect(cb.onPan).toHaveBeenCalledWith(40, 0, 120, 90);
   });
 
   it("wheel zooms", () => {

@@ -336,7 +336,7 @@ export class Awareness {
   }
 
   private toWorld(sx: number, sy: number): { x: number; y: number } {
-    return this.h.rig.ground(sx, sy);
+    return this.h.rig.spot(sx, sy);
   }
 
   /** Edge arrows for the off-screen hotspots: capped, merged by direction, clear of the HUD. */

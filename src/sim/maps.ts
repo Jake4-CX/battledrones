@@ -75,6 +75,8 @@ export interface MapDef {
   finalAssault?: number;
   /** Offered for Last Stand? (default yes) */
   lastStand?: boolean;
+  /** Some of it stands a storey up, behind cliffs, with ramps to it (HIGH-GROUND.md). */
+  high?: true;
   /** Career ★★ "win within" time on this map, in seconds (default STAR_SECS). */
   starSecs?: number;
   /** A generated map (mapgen.ts): its seed, layout and finished terrain grid. */
@@ -125,10 +127,82 @@ export function valueNoise(x: number, y: number, seed: number): number {
 
 type Pt = [number, number];
 
+/** High land this near (tiles, centre to centre) to land well below it is cliff. */
+const CLIFF = 1.5;
+/** ...well below: under this level (a ramp's top runs into the high ground, no cliff between). */
+const CLIFF_UNDER = 0.7;
+
 /** Paints terrain shapes, always mirrored through the map centre (on a four-player map, copied a quarter turn at a time). */
 export class Painter {
   /** `quarters`: a four-player map, every tile goes down four times, turned. */
   constructor(public w: World, public seed: number, private readonly quarters = false) {}
+
+  /** How high each tile stands, 0 (the low land) to 1 (a storey up), in between on ramps; null while there's no high ground. */
+  levels: Float32Array | null = null;
+  /** The ramps' tiles: they're never cliff. */
+  private ramps = new Set<number>();
+
+  /** Set a tile's level, and its mirror's. */
+  private level(tx: number, ty: number, v: number, ramp = false): void {
+    const { width: W, height: H } = this.w;
+    const L = (this.levels ??= new Float32Array(W * H));
+    for (let q = 0; q < 4; q += this.quarters ? 1 : 2) {
+      const [x, y] = turnTile(q, W, H, tx, ty);
+      if (!inBounds(this.w, x, y)) continue;
+      L[y * W + x] = v;
+      if (ramp) this.ramps.add(y * W + x);
+    }
+  }
+
+  /** High ground (HIGH-GROUND.md): a disc of land a storey up, its edge wobbling like a blob's. */
+  raise(cx: number, cy: number, r: number, wobble = 0.15): void {
+    const R = Math.ceil(r * (1 + wobble) + 1);
+    for (let ty = Math.floor(cy - R); ty <= cy + R; ty++)
+      for (let tx = Math.floor(cx - R); tx <= cx + R; tx++)
+        if (hypot(tx + 0.5 - cx, ty + 0.5 - cy) <= r * (1 + wobble * 2 * this.n(tx, ty, 0.17))) this.level(tx, ty, 1);
+  }
+
+  /**
+   * A straight ramp cut into high ground, from its foot at `low` (on the edge) up to its head at `high`:
+   * a road up the middle, and rough ground beside it, which nothing can be built on. Raise the land first.
+   */
+  ramp(low: Pt, high: Pt, width: number): void {
+    const len = hypot(high[0] - low[0], high[1] - low[1]);
+    const ux = (high[0] - low[0]) / len;
+    const uy = (high[1] - low[1]) / len;
+    const R = Math.ceil(len + width);
+    for (let ty = Math.floor(low[1] - R); ty <= low[1] + R; ty++)
+      for (let tx = Math.floor(low[0] - R); tx <= low[0] + R; tx++) {
+        const dx = tx + 0.5 - low[0];
+        const dy = ty + 0.5 - low[1];
+        const along = dx * ux + dy * uy;
+        const aside = Math.abs(dy * ux - dx * uy);
+        // (shoulders beside it from near the foot up, so its sides are cliffs even where the edge falls short)
+        if (aside > width / 2 && aside <= width / 2 + CLIFF && along >= len / 8 && along <= len + 1 && !this.ramps.has(ty * this.w.width + tx)) this.level(tx, ty, 1);
+        // (its foot opens onto low land, whatever the edge does there)
+        if (aside > width / 2 || along < -3 || along > len) continue;
+        this.level(tx, ty, Math.max(0, along / len), along >= 0);
+        if (along >= 0) this.set(tx, ty, aside <= 1 ? Terrain.Road : Terrain.Rough);
+      }
+  }
+
+  /** The cliffs: high land near land well below it turns to rock. Call it once, after everything else is painted. */
+  cliffs(): void {
+    const L = this.levels;
+    if (!L) return;
+    const { width: W, height: H } = this.w;
+    const R = Math.ceil(CLIFF);
+    for (let ty = 0; ty < H; ty++)
+      for (let tx = 0; tx < W; tx++) {
+        const i = ty * W + tx;
+        if (L[i]! < 1 || this.ramps.has(i)) continue;
+        let edge = false;
+        for (let dy = -R; dy <= R && !edge; dy++)
+          for (let dx = -R; dx <= R && !edge; dx++)
+            edge = hypot(dx, dy) <= CLIFF && inBounds(this.w, tx + dx, ty + dy) && L[(ty + dy) * W + tx + dx]! < CLIFF_UNDER;
+        if (edge) setTerrain(this.w, tx, ty, Terrain.Rock);
+      }
+  }
 
   private n(x: number, y: number, scale = 0.35): number {
     return valueNoise(x * scale, y * scale, this.seed) - 0.5;
@@ -445,6 +519,104 @@ export const MAPS: MapDef[] = [
       p.blob(36, 48, 1.9, Terrain.Crystal, 0.2, LAND);
       p.blob(20, 14, 1.8, Terrain.Crystal, 0.2, LAND);
       p.scatter(24, 20, 50, 34, 4, 1.5, Terrain.Rough, [G]);
+    }
+  },
+  {
+    id: "whitecliff",
+    name: "Whitecliff",
+    biome: "arctic",
+    size: 80,
+    hq: [6, 70],
+    high: true,
+    seed: 211,
+    starSecs: 720,
+    blurb: "Bases up on the cliffs, two ramps each. The riches lie down in the valley.",
+    uplinks: [[40, 40], [21, 24]],
+    dropSites: [[33.5, 46.5], [12.5, 35.5], [45.5, 65.5]],
+    paint(p) {
+      // the base's cliff top, and a shelf of high ground in the corner that's nobody's
+      p.raise(9, 71, 26, 0.12);
+      p.raise(11, 11, 10.5, 0.14);
+      // two ways down from the base, one from the shelf
+      p.ramp([13, 43.5], [13, 52.5], 7);
+      p.ramp([36.5, 67], [27.5, 67], 7);
+      p.ramp([19.5, 19.5], [13.5, 13.5], 6);
+      // a frozen stream winds down the valley, forded in the middle and bridged on the way to each shelf
+      const stream: Pt[] = [[-2, 27], [8, 28], [17, 31], [25, 32.5], [32, 36], [40, 40]];
+      p.stroke(stream, 5.6, Terrain.Rough, 0.35, [G]);
+      p.stroke(stream, 2.8, Terrain.Water, 0.2, [G, Terrain.Rough]);
+      p.blob(40, 40, 5.5, G, 0.12, [Terrain.Rough, Terrain.Water]);
+      p.stroke([[29, 38], [33, 33]], 3.4, Terrain.Shallows, 0.1, [Terrain.Water]);
+      p.stroke([[16, 26], [15, 36]], 2.4, Terrain.Bridge, 0, [Terrain.Water]);
+      // pines and stones down in the valley, a few pines up on the tops
+      p.blob(24, 40, 2.8, Terrain.Forest, 0.45, OPEN);
+      p.blob(5, 36, 2.4, Terrain.Forest, 0.45, OPEN);
+      p.blob(43, 55, 2.6, Terrain.Forest, 0.45, OPEN);
+      p.blob(52, 74, 2.8, Terrain.Forest, 0.45, OPEN);
+      p.blob(3, 57, 2.2, Terrain.Forest, 0.4, [G]);
+      p.blob(22, 76, 2, Terrain.Forest, 0.4, [G]);
+      p.blob(34, 24, 2, Terrain.Rock, 0.4, OPEN);
+      p.blob(32, 52, 1.8, Terrain.Rock, 0.4, OPEN);
+      p.blob(46, 68, 1.7, Terrain.Rock, 0.35, OPEN);
+      // roads: down each ramp and on to the middle; to the shelf over the bridge
+      p.stroke([[9, 68], [13, 60], [13, 52]], 2, Terrain.Road, 0, [G]);
+      p.stroke([[11, 71], [20, 68], [28, 67]], 2, Terrain.Road, 0, [G]);
+      p.stroke([[13, 44], [14.5, 37], [16, 26], [19.5, 19.5]], 2, Terrain.Road, 0, OPEN);
+      p.stroke([[14, 39], [22, 45], [31, 44], [40, 40]], 2, Terrain.Road, 0, OPEN);
+      p.stroke([[36, 67], [41, 62], [39, 52], [40, 40]], 2, Terrain.Road, 0, OPEN);
+      // a home field and a smaller one up top; the shelf's; the rest, and the crystals, down below
+      p.blob(16, 77, 2.2, Terrain.Scrap, 0.25);
+      p.blob(5, 61, 1.8, Terrain.Scrap, 0.25);
+      p.blob(8, 8, 2, Terrain.Scrap, 0.25);
+      p.blob(26, 48, 2, Terrain.Scrap, 0.25);
+      p.blob(50, 63, 1.8, Terrain.Scrap, 0.25);
+      p.blob(30, 40.5, 1.8, Terrain.Crystal, 0.2, LAND);
+    }
+  },
+  {
+    id: "tableland",
+    name: "Tableland",
+    biome: "desert",
+    size: 80,
+    hq: [6, 70],
+    high: true,
+    seed: 223,
+    starSecs: 720,
+    blurb: "One great mesa between you. Hold the top, or go the long way round.",
+    uplinks: [[40, 40], [11, 12]],
+    dropSites: [[35.5, 44.5], [10.5, 30.5], [28.5, 60.5]],
+    paint(p) {
+      // the mesa: long across the way between the bases
+      p.raise(40, 40, 15, 0.14);
+      p.raise(29, 29, 9.5, 0.16);
+      p.raise(23.5, 24.5, 6.5, 0.18);
+      // two ramps up it for each side
+      p.ramp([21, 41], [30.5, 38], 7);
+      p.ramp([37.5, 58], [39, 48], 7);
+      // scree at its foot and lone rocks out in the sands
+      p.scatter(8, 38, 34, 62, 5, 1.6, Terrain.Rough, [G]);
+      for (const [x, y, r] of [[14, 40, 2.2], [27, 53, 2.6], [45, 67, 2.2], [6, 24, 2], [24, 8, 2.4]] as const) {
+        p.blob(x, y, r + 1.2, Terrain.Rough, 0.3, [G]);
+        p.blob(x, y, r, Terrain.Rock, 0.3, [G, Terrain.Rough]);
+      }
+      // palms round a spring by each base, a few on the far flank
+      p.blob(27, 73, 3.2, Terrain.Forest, 0.35, [G]);
+      p.blob(28, 74, 1.7, Terrain.Water, 0.3, [G, Terrain.Forest]);
+      p.blob(3, 47, 2.4, Terrain.Forest, 0.4, [G]);
+      p.blob(14, 5, 2.2, Terrain.Forest, 0.4, [G]);
+      // roads: up each ramp to the middle, and round the mesa's end
+      p.stroke([[9, 68], [12, 57], [16, 46], [21, 41]], 2, Terrain.Road, 0, OPEN);
+      p.stroke([[11, 71], [22, 67], [33, 63], [37.5, 58]], 2, Terrain.Road, 0, OPEN);
+      p.stroke([[30, 38], [35, 38.5], [40, 40]], 2, Terrain.Road, 0, [G]);
+      p.stroke([[39, 48.5], [39.5, 44], [40, 40]], 2, Terrain.Road, 0, [G]);
+      p.stroke([[14, 51], [9, 40], [10, 26], [11, 12], [22, 13], [36, 9], [48, 10.5], [58, 10], [68, 8]], 2, Terrain.Road, 0, OPEN);
+      // a home field, one more near the base, one out on the flank; the crystals up on the mesa
+      p.blob(17, 66, 2.2, Terrain.Scrap, 0.25);
+      p.blob(19, 76, 1.9, Terrain.Scrap, 0.25);
+      p.blob(5, 34, 2, Terrain.Scrap, 0.25);
+      p.blob(44, 74, 2, Terrain.Scrap, 0.25);
+      p.blob(33, 32, 1.9, Terrain.Crystal, 0.2, LAND);
+      p.blob(44, 36, 1.5, Terrain.Scrap, 0.2, LAND);
     }
   },
   {
@@ -790,6 +962,30 @@ export interface MatchOptions {
   teams?: Teams;
 }
 
+/** Paint a map's terrain; returns the levels of its high ground, if it has any. */
+function paintMap(w: World, def: MapDef): Float32Array | null {
+  const p = new Painter(w, def.seed, def.players === 4);
+  def.paint(p);
+  clearBase(w, def);
+  p.cliffs();
+  closePockets(w);
+  return p.levels;
+}
+
+const highCache = new Map<string, Float32Array | null>();
+
+/**
+ * How high each tile of a map stands (HIGH-GROUND.md): row by row, 0 the low land to 1 a storey up, in
+ * between on ramps; null for a flat map. For drawing only: no rule asks, so it isn't part of the World.
+ */
+export function highGround(id: string): Float32Array | null {
+  const def = MAPS.find((m) => m.id === id);
+  if (!def?.high) return null;
+  let l = highCache.get(id);
+  if (l === undefined) highCache.set(id, (l = paintMap(createWorld(def.size, def.size), def)));
+  return l;
+}
+
 /**
  * Build a ready-to-play world for a map: terrain, HQs, a starting harvester
  * and a starting Trooper Squad per side.
@@ -814,11 +1010,7 @@ export function createMapWorld(id: string, opts: MatchOptions = {}): World {
     const g = def.random.terrain;
     for (let i = 0; i < g.length; i++) setTerrain(w, i % def.size, Math.floor(i / def.size), g[i] as Terrain);
   }
-  else {
-    def.paint(new Painter(w, def.seed, def.players === 4));
-    clearBase(w, def);
-    closePockets(w);
-  }
+  else paintMap(w, def);
   const [hx, hy] = def.hq;
   const hs = BUILDINGS.hq.size;
   if (four) return setupFourCorners(w, def, opts);
