@@ -43,6 +43,7 @@ import { CombatJuice } from "./render/juice-view";
 import { WreckRenderer } from "./render/wrecks";
 import { PowerRenderer } from "./render/powers";
 import { BorderView } from "./render/border";
+import { tellFinalAssault } from "./render/final-assault";
 import { ObjectiveRenderer } from "./render/objectives";
 import { createHud, type DuelHud, type EndOpts, type Hud, researchedNote } from "../ui/hud";
 import { PlacementView } from "./placement-view";
@@ -1176,6 +1177,7 @@ export class GameScene {
       this.objFx.onFx(ev);
     }
     this.border.tick();
+    tellFinalAssault(this.world);
     this.juice.events(this.world.fx);
     this.mood.events(this.world.fx, this.simSeconds);
     this.radio.events(this.world.fx, this.simSeconds);

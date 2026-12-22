@@ -295,6 +295,12 @@ export interface TerrainInfo {
   buildable: boolean;
 }
 
+/**
+ * The Final Assault (CONTINENT.md): from the map's own time on, attacks do this much more damage to
+ * buildings for each minute that passes; and the warnings before it starts (s).
+ */
+export const FINAL_ASSAULT = { perMinute: 0.5, warnings: [300, 60, 10] };
+
 /** The Ceasefire mutator (MATCH-OPTIONS.md): how long it lasts (s), and the warnings before it ends. */
 export const CEASEFIRE = { secs: 300, warnings: [60, 10] };
 

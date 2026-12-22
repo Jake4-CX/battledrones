@@ -65,6 +65,11 @@ attacks as its personality always does.
 One or the other, not both. Either mixes with Ceasefire, Gold Rush and the
 rest. Harvester upgrades count on top.
 
+**Both are switched off on Continent** (CONTINENT.md). Its fields hold less on purpose, so
+that they run dry about when its Final Assault starts and its long matches end; 3 or 10
+times the scrap would undo that. The menu greys them out there and says why, and a match
+started with them anyway plays without them.
+
 ## Where they work
 
 Skirmish, AI vs AI, duels, four-player battles and agent battles: wherever

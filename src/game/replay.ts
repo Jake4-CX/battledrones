@@ -123,7 +123,7 @@ export class ReplayFeed implements MatchFeed {
     if (!this.follow && !knownToMatch(this.record)) this.checkAhead();
   }
 
-  /** Play the whole record through in a worker (a few seconds at most), to find where this build drifts from it, if anywhere. */
+  /** Play the whole record through in a worker (seconds; minutes for an hour-long match), to find where this build drifts from it, if anywhere. */
   private checkAhead(): void {
     const worker = new Worker(new URL("./replay-check.worker.ts", import.meta.url), { type: "module" });
     worker.onmessage = (e: MessageEvent<number | null>) => {

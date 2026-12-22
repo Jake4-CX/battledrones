@@ -65,6 +65,14 @@ export interface MapDef {
   bannedMutators?: MutatorId[];
   /** Why they're banned, for the menu ("island Uplinks need Condors and infantry"). */
   banReason?: string;
+  /** …or one for each, where they differ. */
+  banReasons?: Partial<Record<MutatorId, string>>;
+  /** Scrap and crystal in every field here, as a multiple of the usual. */
+  fieldMult?: number;
+  /** Multiplier on the army limit here (TROOP-LIMIT.md). */
+  armyMult?: number;
+  /** The Final Assault starts at this time, in seconds (final-assault.ts, CONTINENT.md). Default: never. */
+  finalAssault?: number;
   /** Offered for Last Stand? (default yes) */
   lastStand?: boolean;
   /** Career ★★ "win within" time on this map, in seconds (default STAR_SECS). */
@@ -86,7 +94,7 @@ export interface RandomMapInfo {
 
 /** Why a mutator can't be played on this map (null: it can). */
 export function mapBansMutator(def: MapDef, id: MutatorId): string | null {
-  return def.bannedMutators?.includes(id) ? `Not on ${def.name}: ${def.banReason ?? "island Uplinks need Condors and infantry"}` : null;
+  return def.bannedMutators?.includes(id) ? `Not on ${def.name}: ${def.banReasons?.[id] ?? def.banReason ?? "island Uplinks need Condors and infantry"}` : null;
 }
 
 // ---------------------------------------------------------------- noise ---
@@ -546,6 +554,58 @@ export const MAPS: MapDef[] = [
     }
   },
   {
+    id: "continent",
+    name: "Continent",
+    biome: "temperate",
+    size: 250,
+    hq: [22, 222],
+    players: 4,
+    seed: 211,
+    starSecs: 3000,
+    blurb: "Four nations, a long march apart. From 40:00 the Final Assault: attacks hit buildings harder every minute.",
+    uplinks: [[125, 125], [52, 125]],
+    dropSites: [[90.5, 160.5], [50.5, 160.5], [90.5, 205.5]],
+    lastStand: false,
+    // (what makes its matches end, in 45 to 60 minutes: CONTINENT.md)
+    fieldMult: 0.3,
+    armyMult: 2,
+    finalAssault: 2400,
+    bannedMutators: ["robotlove", "richfields", "ludicrous"],
+    banReasons: {
+      robotlove: "Robot Love needs exactly two sides",
+      richfields: "its fields are set so that long matches end",
+      ludicrous: "its fields are set so that long matches end"
+    },
+    paint(p) {
+      // a great river in from each edge's middle, with three crossings
+      const river: Pt[] = [[-2, 120], [18, 126], [40, 121], [62, 128], [84, 122], [98, 126]];
+      p.stroke(river, 8, Terrain.Water, 0.25);
+      p.stroke(river, 13, Terrain.Rough, 0.35, [G]);
+      for (const x of [30, 74]) { p.stroke([[x, 112], [x, 138]], 3, Terrain.Bridge, 0, [Terrain.Water]); p.stroke([[x, 110], [x, 140]], 2.4, Terrain.Road, 0, OPEN); }
+      p.stroke([[52, 112], [52, 138]], 8, Terrain.Shallows, 0.1, [Terrain.Water]);
+      // the heartland: a ring of mountains broken by four passes, riches inside
+      p.blob(125, 125, 34, Terrain.Rough, 0.2, [G]); p.blob(125, 125, 30, Terrain.Rock, 0.16, OPEN); p.blob(125, 125, 22, G, 0.15, [Terrain.Rock]);
+      p.stroke([[88, 162], [108, 142], [118, 132]], 9, G, 0.1, LAND);
+      // mountain ridges and great woods break up each nation's land
+      p.stroke([[4, 176], [24, 180], [42, 176]], 7, Terrain.Rock, 0.35, OPEN);
+      p.stroke([[74, 246], [70, 226], [74, 208]], 7, Terrain.Rock, 0.35, OPEN);
+      p.stroke([[56, 176], [63, 168], [71, 170]], 5, Terrain.Rock, 0.35, OPEN);
+      for (const [x, y, r] of [[16, 152, 9], [44, 150, 7], [98, 188, 10], [104, 232, 8], [60, 200, 7], [30, 198, 5], [88, 150, 6], [110, 168, 5], [12, 204, 4]] as const)
+        p.blob(x, y, r, Terrain.Forest, 0.45, OPEN);
+      for (const [x, y, r] of [[92, 218, 5], [36, 164, 4], [114, 206, 4]] as const) { p.blob(x, y, r, Terrain.Water, 0.3, OPEN); p.blob(x, y, r + 2, Terrain.Rough, 0.3, [G]); }
+      p.scatter(10, 140, 118, 240, 16, 3, Terrain.Rough, [G]);
+      // highways: to both bridges, to the pass
+      p.stroke([[28, 220], [34, 206], [50, 190], [50, 170], [32, 152], [30, 138]], 2.4, Terrain.Road, 0, LAND);
+      p.stroke([[50, 186], [66, 188], [78, 190], [86, 172], [98, 152], [112, 138]], 2.4, Terrain.Road, 0, LAND);
+      p.stroke([[78, 182], [78, 160], [74, 140]], 2.4, Terrain.Road, 0, LAND);
+      // eleven fields each: two at home, then farther and farther out
+      for (const [x, y, r] of [[36, 228, 3], [20, 210, 2.6], [54, 234, 2.8], [12, 188, 2.6], [58, 214, 2.4], [20, 164, 2.8], [88, 234, 2.8], [62, 156, 2.6], [104, 212, 2.6]] as const)
+        p.blob(x, y, r, Terrain.Scrap, 0.25, LAND);
+      for (const [x, y, r] of [[94, 170, 2.4], [112, 130, 2.6]] as const)
+        p.blob(x, y, r, Terrain.Crystal, 0.2, LAND);
+    }
+  },
+  {
     id: "archipelago",
     name: "Archipelago",
     biome: "tropical",
@@ -779,10 +839,10 @@ export function createMapWorld(id: string, opts: MatchOptions = {}): World {
   });
   const mutators = (opts.mutators ?? []).filter((m) => !mapBansMutator(def, m));
   if (mutators.length) applyMutators(w, mutators);
-  fillFields(w);
   const skirmish = !opts.survival && !opts.op;
   if (rulesOf(w).ceasefire) w.rules!.homes = { blue: [hx + hs / 2, hy + hs / 2], red: [rx + hs / 2, ry + hs / 2] };
   if (skirmish) applyMapRules(w, def);
+  fillFields(w);
   if (rulesOf(w).islands) {
     // home land outlives the HQ (it falls, or Nomads never builds one): world.ts onHomeLand
     const tile = (x: number, y: number): [number, number] => [x + (hs >> 1), y + (hs >> 1)];
@@ -850,13 +910,13 @@ function setupFourCorners(w: World, def: MapDef, opts: MatchOptions): World {
   });
   const mutators = (opts.mutators ?? []).filter((m) => !mapBansMutator(def, m));
   if (mutators.length) applyMutators(w, mutators);
-  fillFields(w);
   if (rulesOf(w).ceasefire)
     w.rules!.homes = perSide((f) => {
       const p = turned(f, hx + hs / 2, hy + hs / 2);
       return [p.x, p.y];
     });
   applyMapRules(w, def);
+  fillFields(w);
   if (rulesOf(w).nomads) nomadStart(w);
   const armada = !!rulesOf(w).armada;
   if (armada) armadaStart(w);
@@ -872,20 +932,24 @@ function setupFourCorners(w: World, def: MapDef, opts: MatchOptions): World {
   return w;
 }
 
-/** The map's own match rules (skirmish): its start units, HQ trickle and free Condors. */
+/** The map's own match rules (skirmish): its start units, HQ trickle, free Condors, fields, army limit and Final Assault. */
 function applyMapRules(w: World, def: MapDef): void {
-  if (!def.startUnits?.length && def.hqTrickle === undefined && !def.lifeline && !def.islands) return;
+  const own = [def.hqTrickle, def.fieldMult, def.armyMult, def.finalAssault].some((v) => v !== undefined);
+  if (!def.startUnits?.length && !own && !def.lifeline && !def.islands) return;
   const r = w.rules ? { ...w.rules } : makeRules([]);
   w.rules = r;
   // (Goliath Armada: the Goliaths' Condors are all a side starts with)
   const extra = r.armada ? [] : (def.startUnits ?? []).filter((k) => !bannedBy(w, k));
   r.startUnits = [...r.startUnits, ...extra.filter((k) => !r.startUnits.includes(k))];
   if (def.hqTrickle !== undefined) r.hqTrickle = def.hqTrickle;
+  r.fieldMult *= def.fieldMult ?? 1;
+  r.armyMult *= def.armyMult ?? 1;
+  if (def.finalAssault !== undefined) r.finalAssault = def.finalAssault;
   if (def.lifeline && !bannedBy(w, "condor")) r.lifeline = true;
   if (def.islands) r.islands = true;
 }
 
-/** Rich and Ludicrous Fields: every tile that holds anything holds that many times as much. */
+/** Rich and Ludicrous Fields, and a map's own amount: every tile that holds anything holds that many times as much. */
 function fillFields(w: World): void {
   const k = rulesOf(w).fieldMult;
   if (k !== 1) for (let i = 0; i < w.scrap.length; i++) w.scrap[i] = w.scrap[i]! * k;

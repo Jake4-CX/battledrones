@@ -4,7 +4,7 @@ import type { Building, Faction, Unit, World, Wreck } from "./types";
 import { incomeOf } from "./rules";
 import { worldRandom } from "./rand";
 import { buildingAtTile, buildingCenter, domainOf, groundPassable, passable, sideFrame } from "./world";
-import { otherSide, perSide } from "./sides";
+import { QUARTER, otherSide, perSide } from "./sides";
 import { cos, hypot, sin } from "./fmath";
 
 /**
@@ -152,8 +152,8 @@ export function scatterGantry(w: World, b: Building): Wreck[] {
   const value = Math.round((head.paid ?? UNITS.goliath.cost) * progress * S.share);
   const count = Math.max(1, Math.round(S.piles * progress));
   const c = buildingCenter(b);
-  // (the Gantry's own facing turns red's scatter as the mirror of blue's)
-  return scatterPiles(w, b.faction, c.x, c.y, value, count, S.spread + BUILDINGS.gantry.size / 2, b.faction === "red" ? Math.PI : 0, "gantry-salvage");
+  // (turned with the side's own frame: every side's scatter is blue's, turned)
+  return scatterPiles(w, b.faction, c.x, c.y, value, count, S.spread + BUILDINGS.gantry.size / 2, QUARTER[b.faction] * (Math.PI / 2), "gantry-salvage");
 }
 
 /** Leave a wreck where unit `u` died (called from cleanupDeaths); a Goliath scatters scrap piles instead (and returns the first). */

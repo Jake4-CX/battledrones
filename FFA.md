@@ -2,7 +2,7 @@
 
 ## Status
 
-Built. **Compass Rose** and **Ring of Fire** (NEW-MAPS.md) are four-player maps
+Built. **Compass Rose**, **Ring of Fire** (NEW-MAPS.md) and **Continent** (CONTINENT.md) are four-player maps
 with four-way rotational symmetry. On them you can:
 
 - play a free-for-all against two or three AI commanders (**▶ Play**; a corner can be left empty, OPPONENTS.md), or a duel against one;

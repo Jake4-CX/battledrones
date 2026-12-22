@@ -29,12 +29,12 @@ reconnects to its seat and the match carries on.
 
 ## Battle up to three friends online
 
-**Compass Rose** and **Ring of Fire** are four-player maps: four bases, one in
+**Compass Rose**, **Ring of Fire** and **Continent** are four-player maps: four bases, one in
 each corner, the same corner turned four ways. Play them against one to three AI
 commanders (🤖 Opponents on the menu: each one's difficulty, style and team), with AI allies if you
 like (2v2, or any split: TEAMS.md), watch four AIs fight it out, or bring friends:
 
-1. On the **Skirmish** tab, pick **Compass Rose** or **Ring of Fire** and tap
+1. On the **Skirmish** tab, pick **Compass Rose**, **Ring of Fire** or **Continent** and tap
    **🌐 Battle friends online (up to 4)**.
 2. Each seat in the lobby has its own invite link
    (`…/battledrones/#ffa=<code>-<seat>`, with Share, Copy and a QR code).
@@ -76,7 +76,7 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
   also duel with no network at all. They talk through their speakers and
   microphones (🔊 Duel a friend (sound), SOUND-DUEL.md), but the link is a
   constant high-pitched noise that many people find unpleasant.
-- **Four-player free-for-all** on [Compass Rose](#battle-up-to-three-friends-online) and Ring of Fire:
+- **Four-player free-for-all** on [Compass Rose](#battle-up-to-three-friends-online), Ring of Fire and Continent:
   against one to three AIs (each with its own difficulty and style), or in teams with AI allies that
   share your sight and come to your aid (TEAMS.md), a live
   scoreboard under the minimap (SCOREBOARD.md), four AIs to watch, or up to four people online with AI
@@ -135,7 +135,7 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
   makes your whole base tougher, and the HQ itself taller.
 - **Troop limit** (TROOP-LIMIT.md): your HQ's level sets how big an army you
   can have (15, 35, then 60) and how many Harvesters (3, 5, then 7). Heavy units
-  take more room, and Ludicrous Fields doubles the army.
+  take more room, and Ludicrous Fields doubles the army, as Continent does.
 - **Recyclers** (RECYCLER.md): fields run dry, a Recycler doesn't. Up to
   three (they need a Tech Lab) make scrap for ever, more with each upgrade, but they are lightly
   built and pay whoever wrecks one: guard yours, raid theirs.
@@ -164,7 +164,7 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
   airlift it, each one costs 25% more for every Goliath you already have,
   and a side is beaten only when its HQ and every Goliath are gone. A dead
   one topples and scatters its scrap in piles across the battlefield.
-- **10 maps in 5 biomes** — the classic Proving Grounds, Riverlands, Dune
+- **11 maps in 5 biomes** — the classic Proving Grounds, Riverlands, Dune
   Sea, Frostbite, Ashlands, the big tropical **Archipelago**, the four-player
   **Compass Rose** and **Ring of Fire** (a lake of lava with riches on its
   island), and two bigger duels (NEW-MAPS.md): **Blackwood**, where tanks keep
@@ -174,6 +174,12 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
   water/lava that only hover and air units cross, open sea that only
   aircraft cross, and rich crystal fields. On a phone the map row fades and
   shows a chevron where more maps wait off screen.
+- **Continent** (250×250, CONTINENT.md): a giant four-player map for matches of 45 to 60
+  minutes, with a river from every side and riches inside a ring of mountains. Fields
+  hold less there, armies can be twice as big, and from 40:00 the **Final Assault** 🔥
+  makes attacks do more damage to buildings every minute, everyone's alike, so
+  a long war ends. **Rich Fields and Ludicrous Fields are switched off
+  on this map**: that much scrap would undo what makes its matches end.
 - **The Archipelago** (108×108, nearly four times Riverlands): every 📡
   Uplink sits on an island only robot infantry flown in by Condor can take
   — aircraft, the Condor and tanks count for nothing there — and an island
@@ -223,7 +229,8 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
   the battle ends in a draw), Goliath Armada 🚁 (each side starts with
   nothing but four Goliaths in the air, two Condors carrying each),
   Ceasefire 🕊️ (nobody can attack or cross the halfway line for five
-  minutes), and Rich ⛏️ or Ludicrous 💎 Fields (3 or 10 times the scrap).
+  minutes), and Rich ⛏️ or Ludicrous 💎 Fields (3 or 10 times the scrap;
+  switched off on Continent).
 - **Ops**: a campaign of eight short missions with a twist and three stars
   each — hold the Riverlands bridge against a Rush, deliver 10,000 scrap under
   Air Swarm raids, decapitate a base with a fixed strike group, win on a

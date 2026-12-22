@@ -6,9 +6,9 @@ import { MAPS, createMapWorld } from "../src/sim/maps";
 import { findPath } from "../src/sim/movement";
 import type { OpenerId } from "../src/sim/openers";
 import { step } from "../src/sim/sim";
-import type { World } from "../src/sim/types";
+import type { Faction, World } from "../src/sim/types";
 import { goliathsOf } from "../src/sim/goliath";
-import { groundPassable, hqOf, spawnUnit } from "../src/sim/world";
+import { groundPassable, hqOf, sideFrame, spawnUnit } from "../src/sim/world";
 
 /**
  * Every map is point-symmetric and red plays it rotated 180°, so every rule
@@ -33,7 +33,8 @@ describe("mirror symmetry under the 180° map turn", () => {
   for (const def of MAPS) {
     it(`resource searches pick mirror-image fields on ${def.name}`, () => {
       const w = createMapWorld(def.id);
-      for (const t of samples(w)) {
+      // (about as many on the 250-tile Continent as on the others)
+      for (const t of samples(w, Math.max(5, Math.round(w.width / 16)))) {
         const p = { x: t.x + 0.5, y: t.y + 0.5 };
         const m = ptMirror(w, p);
         const b = nearestReachableResource(w, p.x, p.y, "blue");
@@ -64,6 +65,36 @@ describe("mirror symmetry under the 180° map turn", () => {
       expect(n).toBeGreaterThan(5);
     });
   }
+
+  // (green's and purple's once rolled out as if they sat where blue does: green's toward the enemy)
+  for (const def of MAPS.filter((m) => m.players === 4))
+    it(`units of every kind roll out on the same side of the base for all four on ${def.name}`, () => {
+      const sides = ["blue", "green", "red", "purple"] as const;
+      const w = createMapWorld(def.id, { openers: { blue: "blitz", red: "blitz", green: "blitz", purple: "blitz" } });
+      const before = new Set(w.units.keys());
+      const plant = (f: Faction) => [...w.buildings.values()].find((b) => b.faction === f && b.kind === "fab-plant")!.id;
+      for (const f of sides) w.factions[f].scrap = 5000;
+      step(
+        w,
+        sides.flatMap((f) => [
+          { type: "produce" as const, faction: f, buildingId: hqOf(w, f)!.id, unit: "harvester" as const },
+          { type: "produce" as const, faction: f, buildingId: plant(f), unit: "stinger" as const }
+        ])
+      );
+      const out = new Map<string, { x: number; y: number }>();
+      for (let i = 0; i < 30 * TICK_RATE && out.size < 8; i++) {
+        step(w, []);
+        for (const u of w.units.values())
+          if (!before.has(u.id) && !out.has(`${u.faction} ${u.kind}`)) out.set(`${u.faction} ${u.kind}`, sideFrame(w, u.faction).toFrame(u));
+      }
+      expect(out.size).toBe(8);
+      for (const kind of ["harvester", "stinger"])
+        for (const f of sides) {
+          const p = out.get(`${f} ${kind}`)!;
+          const b = out.get(`blue ${kind}`)!;
+          expect([f, kind, p.x.toFixed(6), p.y.toFixed(6)]).toEqual([f, kind, b.x.toFixed(6), b.y.toFixed(6)]);
+        }
+    });
 
   it("units roll out of mirror-image sides of each HQ and factory", () => {
     const w = createMapWorld("ashlands", { openers: { blue: "blitz", red: "blitz" } });

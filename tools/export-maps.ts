@@ -5,6 +5,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { TERRAIN_PX, terrainPaint } from "../src/game/map-art";
 import { BUILDINGS } from "../src/sim/balance";
 import { MAPS, createMapWorld, isKnownMapId, mapById } from "../src/sim/maps";
 
@@ -30,9 +31,12 @@ for (const def of ids.length ? ids.map(mapById) : MAPS) {
     rows.push(row);
   }
   const hqs = [...w.buildings.values()].map((b) => ({ faction: b.faction, tx: b.tx, ty: b.ty, size: BUILDINGS[b.kind].size }));
+  // (only where it isn't the painter's usual)
+  const paint = terrainPaint(def.id);
+  const own = paint.px === TERRAIN_PX ? {} : paint;
   writeFileSync(
     join(OUT, `${def.id}.json`),
-    JSON.stringify({ id: def.id, name: def.name, biome: def.biome, width: w.width, height: w.height, seed: def.seed, hqs, terrain: rows }, null, 1)
+    JSON.stringify({ id: def.id, name: def.name, biome: def.biome, width: w.width, height: w.height, seed: def.seed, ...own, hqs, terrain: rows }, null, 1)
   );
   console.log(`${def.id}: ${w.width}x${w.height} ${def.biome}`);
   if (ascii) {

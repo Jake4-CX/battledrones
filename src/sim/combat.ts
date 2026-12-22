@@ -13,6 +13,7 @@ import { rulesOf } from "./rules";
 import { buildingCenter, canGetWithin, distToBuilding, domainOf, hqOf, moveClassOf, removeBuilding, terrainAt } from "./world";
 import { atan2, hypot } from "./fmath";
 import { allied, isMulti, otherSide, sidesOf } from "./sides";
+import { assaultMult } from "./final-assault";
 import { damageBonus, repairMult, toughness } from "./upgrades";
 
 type Attacker = { unit: Unit } | { building: Building };
@@ -154,12 +155,14 @@ interface Incident {
   attackerId: number;
 }
 
+/** `assault`: how many times that a building loses (units' and defences' attacks: assaultMult; calldowns: once). */
 function applyDamage(
   w: World,
   id: number,
   damage: number,
   attackerId: number,
-  incidents: Incident[]
+  incidents: Incident[],
+  assault = 1
 ): void {
   if (ceasefireLeft(w) > 0) return; // (whatever it comes from: a Mastodon's tracks, say)
   const u = w.units.get(id);
@@ -173,7 +176,7 @@ function applyDamage(
   }
   const b = w.buildings.get(id);
   if (b) {
-    b.hp -= damage / toughness(w, b.faction, b.kind);
+    b.hp -= (damage * assault) / toughness(w, b.faction, b.kind);
     b.damagedTick = w.tick;
     b.lastAttackerId = attackerId;
     incidents.push({ victimId: id, attackerId });
@@ -193,7 +196,8 @@ function splash(
   dmgType: keyof typeof DAMAGE_VS,
   targets: TargetDomain,
   attackerId: number,
-  incidents: Incident[]
+  incidents: Incident[],
+  assault = 1
 ): void {
   for (const u of w.units.values()) {
     if (allied(w, u.faction, faction) || !canHit(targets, unitDomain(u))) continue;
@@ -206,7 +210,7 @@ function splash(
       if (allied(w, b.faction, faction)) continue;
       const d = distToBuilding(b, x, y);
       if (d > radius) continue;
-      applyDamage(w, b.id, damage * (1 - 0.5 * (d / radius)) * damageMult(w, b.id, dmgType), attackerId, incidents);
+      applyDamage(w, b.id, damage * (1 - 0.5 * (d / radius)) * damageMult(w, b.id, dmgType), attackerId, incidents, assault);
     }
 }
 
@@ -296,10 +300,10 @@ function fire(w: World, attacker: Attacker, targetId: number, incidents: Inciden
     return;
   }
   if (stats.splash) {
-    splash(w, holder.faction, t.x, t.y, stats.splash, damage, dmgType, stats.targets, holder.id, incidents);
+    splash(w, holder.faction, t.x, t.y, stats.splash, damage, dmgType, stats.targets, holder.id, incidents, assaultMult(w));
     return;
   }
-  applyDamage(w, targetId, damage * vsAir * damageMult(w, targetId, dmgType), holder.id, incidents);
+  applyDamage(w, targetId, damage * vsAir * damageMult(w, targetId, dmgType), holder.id, incidents, assaultMult(w));
 }
 
 /** Advance in-flight projectiles; detonate on arrival. */
@@ -313,7 +317,7 @@ function tickProjectiles(w: World, incidents: Incident[]): void {
       keep.push(p);
       continue;
     }
-    splash(w, p.faction, p.tx, p.ty, p.splash, p.damage, p.dmgType, p.targets, p.sourceId, incidents);
+    splash(w, p.faction, p.tx, p.ty, p.splash, p.damage, p.dmgType, p.targets, p.sourceId, incidents, assaultMult(w));
     w.fx.push({ type: "explosion", x: p.tx, y: p.ty, size: p.splash, air: false, kind: "impact" });
   }
   w.projectiles = keep;
