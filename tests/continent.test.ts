@@ -130,8 +130,28 @@ describe("the Final Assault", () => {
     expect(early.hq).toBeGreaterThan(0);
     expect(late.hq / early.hq).toBeGreaterThan(5.9);
     expect(late.hq / early.hq).toBeLessThan(6.2);
+    expect(early.prey).toBeGreaterThan(0);
     expect(late.prey).toBe(early.prey);
   });
+
+  // (at six times, one Sky Hammer would wipe out an HQ at full health, with no army near it)
+  for (const kind of ["hammer", "barrage"] as const)
+    it(`leaves the ${kind} as it was: calldowns do their usual damage`, () => {
+      const lost = (tick: number) => {
+        const w = at(tick);
+        const hq = hqOf(w, "red")!;
+        w.units.clear();
+        const was = hq.hp;
+        w.fog.blue.vis.fill(2);
+        w.powers.meter.blue = 100;
+        step(w, [{ type: "calldown", faction: "blue", power: kind, x: hq.tx + 1.5, y: hq.ty + 1.5 }]);
+        for (let i = 0; i < 8 * TICK_RATE; i++) step(w, []);
+        return was - (hqOf(w, "red")?.hp ?? 0);
+      };
+      const usual = lost(START - 60 * TICK_RATE);
+      expect(usual).toBeGreaterThan(0);
+      expect(lost(START + 14 * MIN)).toBe(usual);
+    });
 
   it("wears nothing down by itself", () => {
     const w = at(START + 10 * MIN);

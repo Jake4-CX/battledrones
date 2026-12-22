@@ -16,7 +16,8 @@ to end by itself: on a first draft, wars between AIs never did.
   each edge, with two bridges and a ford. In the centre a ring of mountains, broken by
   four passes, round the richest crystals and an Uplink. Four more Uplinks, one on each
   river's ford.
-- Nine scrap fields and two crystal fields a side, two of them at home.
+- Nine scrap fields and two crystal fields a side. Two of the scrap fields are at home, and
+  the crystals are at the pass and in the centre.
 - Not in the Daily Op (its maps are frozen), and not for Last Stand or 1v1 online.
 
 ## Its own rules (on this map only)
@@ -27,7 +28,8 @@ to end by itself: on a first draft, wars between AIs never did.
 - **Final Assault.** A warning at 35:00. From 40:00, attacks do more damage to buildings,
   every side's alike: half as much again for each minute that passes (twice at 42:00, six
   times at 50:00). Nothing crumbles by itself: only attacks hurt. Units take the usual
-  damage, Goliaths dug in too. A countdown by the clock from the warning on, then how many
+  damage, Goliaths dug in too. Calldowns do their usual damage as well: at 50:00 one Sky
+  Hammer would otherwise destroy an HQ with no army near it (found in review). A countdown by the clock from the warning on, then how many
   times the damage is.
 - **Rich Fields and Ludicrous Fields are switched off here.** Three or ten times the scrap
   (and, for Ludicrous, armies twice as big again) would undo the tuning that ends its

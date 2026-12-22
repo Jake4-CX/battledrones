@@ -1,7 +1,8 @@
 /**
  * The Final Assault (CONTINENT.md): on a map that has one, attacks do ever
  * more damage to buildings from a set time on, every side's alike, so a long
- * match ends. Nothing wears down by itself, and units take the usual damage.
+ * match ends. Calldowns do their usual: it takes an army, not a Sky Hammer.
+ * Nothing wears down by itself, and units take the usual damage.
  * Worked out from the world's tick alone: there is no state to keep.
  */
 import { FINAL_ASSAULT, TICK_RATE } from "./balance";

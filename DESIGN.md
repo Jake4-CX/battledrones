@@ -153,8 +153,8 @@ What makes them end is in its `MapDef`, applied by `maps.ts applyMapRules`:
 - `finalAssault: 2400`: from 40:00 attacks do half the usual damage more to buildings for
   each minute that passes, every side's alike (`sim/final-assault.ts`, used by
   `combat.ts applyDamage`; `FINAL_ASSAULT` in `balance.ts`). Worked out from the tick, so
-  there is nothing to keep in step. Units take the usual damage, and nothing wears down by
-  itself. `render/final-assault.ts` warns at 35:00, 39:00 and 39:50, and the clock's pill
+  there is nothing to keep in step. Units take the usual damage, calldowns do theirs, and
+  nothing wears down by itself. `render/final-assault.ts` warns at 35:00, 39:00 and 39:50, and the clock's pill
   counts down, then says how many times the damage is.
 - `bannedMutators`: **Rich Fields and Ludicrous Fields are switched off here**, since that
   much scrap would undo the above, and Robot Love, as on every four-player map. Each has
@@ -2174,8 +2174,8 @@ Reasons to come back between matches. Spectated games never count.
   +25 per medal, +100 for the day's first Daily Op win. Ten
   ranks — Cadet, Private, Corporal, Sergeant, Lieutenant, Captain, Major,
   Colonel, General, Marshal (100 … 6,000 XP) — with chevron / bar / star
-  insignia. Three **stars** per map × difficulty: win, win under 8:00, win
-  without losing a building (classic rules only). Wins/losses, medal counts,
+  insignia. Three **stars** per map × difficulty: win, win under 8:00 (or
+  the map's own `starSecs`), win without losing a building (classic rules only). Wins/losses, medal counts,
   Last Stand totals (bests stay in `battledrones.laststand`) and the Daily
   streak. Banked once when the match is decided (`game/meta.ts
   settleCareer`).
