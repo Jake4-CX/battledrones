@@ -104,7 +104,7 @@ function seatHtml(v: SeatView, l: LobbyState): string {
       ? `<span class="on-name">${esc(v.name)}${me ? " (you)" : ""}</span><small>${[
           v.side === l.leader ? "starts the battle" : "", v.pick ? OPENERS[v.pick].name : "", me ? "" : v.online ? `<em class="on">● here</em>` : `<em class="off">● away</em>`
         ].filter(Boolean).join(" · ")}</small>`
-      : `<span class="on-name on-free">${v.fill ? "Free" : "Empty"}</span><small>${v.fill ? `a ${DIFFICULTY[v.fill.difficulty].label} AI plays if nobody comes` : "nobody plays it"}</small>`;
+      : `<span class="on-name on-free">${v.fill ? "Free" : "Empty"}</span><small>${v.fill ? `an AI plays if nobody comes (${DIFFICULTY[v.fill.difficulty].label})` : "nobody plays it"}</small>`;
   const fill =
     v.name === null && leads
       ? `<select data-k="fill" aria-label="Who plays ${name}">${DIFFS.map((d) => option(d, `${DIFFICULTY[d].label} AI`, v.fill?.difficulty === d)).join("")}${mayEmpty ? option("", "Nobody", !v.fill) : ""}</select>`
@@ -170,6 +170,11 @@ export function openBattle(o: LobbyOptions): void {
   const keep = () => {
     if (client?.code && client.phase !== "ended") remember(client.code, client.key, stores);
   };
+  /** (a reload, and so a rematch, comes back through it: also in a battle entered from the menu's button) */
+  const showLink = () => {
+    const hash = `#play=${client!.code}`;
+    if (client!.code && location.hash !== hash) history.replaceState(history.state, "", location.pathname + location.search + hash);
+  };
   addEventListener("pagehide", () => {
     if (client?.code) letGo(stores);
   });
@@ -215,7 +220,7 @@ export function openBattle(o: LobbyOptions): void {
       row.innerHTML = picks;
     }
     const teams = teamsText(l.seats);
-    $("#on-teams").textContent = teams && `🤝 ${teams}`;
+    $("#on-teams").textContent = teams && `${teams.includes(" vs ") ? "🤝" : "⚔"} ${teams}`;
     const leads = l.you === l.leader;
     goBtn.hidden = false;
     goBtn.disabled = !leads;
@@ -237,10 +242,7 @@ export function openBattle(o: LobbyOptions): void {
       }
     } else if (c.waiting) says("The others are still finishing the last battle…");
     else if (c.phase === "lobby") {
-      if (c.lobby && c.code) {
-        const hash = `#play=${c.code}`;
-        if (location.hash !== hash) history.replaceState(history.state, "", location.pathname + location.search + hash);
-      }
+      showLink();
       keep();
       showLobby(c.lobby!);
     }
@@ -286,6 +288,7 @@ export function openBattle(o: LobbyOptions): void {
     c.onStart = () => {
       if (done) return;
       keep();
+      showLink();
       finish();
       c.onChange = null;
       o.start(new OnlineFeed({ client: c }));

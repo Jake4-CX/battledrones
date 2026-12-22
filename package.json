@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:server": "node tools/build-server.mjs",
+    "serve": "npm run build:server && node dist-server/server.mjs",
     "build:pages": "node tools/build-pages.mjs",
     "preview": "vite preview",
     "test": "vitest run && node --test tools/pages-archive.test.mjs",

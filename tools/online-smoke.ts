@@ -1,0 +1,281 @@
+// Online battles in real browsers, through our own game server (ONLINE.md): this script runs the server
+// over dist/, and three pages of the built game, one browser each, play through it.
+//
+//   1. The lobby: the host makes a two against two on Compass Rose from the menu; Ann and Bo open the link, give
+//      their names, choose corners, teams and starting builds, and an AI is left the last corner.
+//   2. The battle: every page plays the same world; allies share sight; Bo reloads and is back in the same
+//      seat; Ann leaves for the menu and comes back with "Back to your battle"; the host goes offline for a while.
+//   3. The end: the host and Ann resign, so Bo and the AI win. Every page shows its report.
+//   4. Rematch: the host and Ann are back in one lobby under the same link. Both leave.
+//   5. A duel of two on Riverlands, to a resignation.
+//
+// Fails on any console error. Prints "ONLINE SMOKE OK".
+// Usage: npm run build && npx vite-node tools/online-smoke.ts [--shots] [--url=http://localhost:8080/]
+// (PW_CHANNEL=chrome for the installed Chrome, PW_GPU=1 to draw with the graphics card; SMOKE_SHOT_DIR for --shots)
+import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join as path } from "node:path";
+import { chromium, type Page } from "playwright-core";
+import { gameServer } from "../server/serve";
+// @ts-ignore (plain JavaScript)
+import { GL_ARGS } from "./gl.mjs";
+
+const ROOT = path(import.meta.dirname ?? "tools", "../dist");
+const SHOT_DIR = process.env.SMOKE_SHOT_DIR ?? tmpdir();
+const shots = process.argv.includes("--shots");
+/** A frame this often: the pages are stepped by hand, and only drawn for a picture. */
+const RAF_MS = 250;
+const STUCK_MS = 30_000;
+
+interface Someone { name: string; page: Page; errors: string[]; offline(on: boolean): Promise<void>; }
+
+const T0 = Date.now();
+const log = (msg: string) => console.log(`[${((Date.now() - T0) / 1000).toFixed(1)} s] ${msg}`);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let failed = false;
+const fail = (msg: string) => { console.error(`FAIL: ${msg}`); failed = true; process.exitCode = 1; };
+const check = (ok: unknown, msg: string) => { if (!ok) fail(msg); return !!ok; };
+
+/** A server that already runs (the Docker image, say), instead of one of our own. */
+const url = process.argv.find((a) => a.startsWith("--url="))?.slice(6);
+if (!url && !existsSync(path(ROOT, "index.html"))) throw new Error("no dist/index.html: run `npm run build` first");
+const server = url ? null : await gameServer({ root: ROOT, port: 0, max: 20, origins: [] });
+const BASE = url ? new URL(url).href : `http://localhost:${server!.port}/`;
+const browser = await chromium.launch({ ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}), args: [...GL_ARGS, "--autoplay-policy=no-user-gesture-required"] });
+
+async function someone(name: string, map: string, width: number, height: number): Promise<Someone> {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: true, serviceWorkers: "block", permissions: ["clipboard-read", "clipboard-write"] });
+  await context.addInitScript(([ms, settings]) => {
+    window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), ms as number) as unknown as number;
+    window.cancelAnimationFrame = (id) => clearTimeout(id);
+    try {
+      localStorage.getItem("battledrones.settings") ?? localStorage.setItem("battledrones.settings", settings as string);
+    } catch { /* about:blank */ }
+  }, [RAF_MS, JSON.stringify({ mapId: map, difficulty: "normal", mode: "skirmish", mutators: [] })] as const);
+  const page = await context.newPage();
+  const errors: string[] = [];
+  let off = false;
+  // (a page offline on purpose says so in the console)
+  page.on("console", (m) => { if (m.type() === "error" && !off && !/ERR_INTERNET_DISCONNECTED/.test(m.text())) errors.push(`${name}: ${m.text()}`); });
+  page.on("pageerror", (e) => errors.push(`${name}: ${String(e)}`));
+  return { name, page, errors, offline: async (on) => { off = on; await context.setOffline(on); } };
+}
+
+const text = (p: Someone, sel: string) => p.page.evaluate((q) => document.querySelector<HTMLElement>(q)?.innerText ?? "", sel).catch(() => "");
+const shot = async (p: Someone, label: string) => {
+  if (!shots) return;
+  await p.page.evaluate(() => (window as any).__bd?.scene?.step(0, 1)).catch(() => undefined);
+  await p.page.screenshot({ path: path(SHOT_DIR, `online-${label}-${p.name}.png`), animations: "disabled" });
+};
+const all = <T>(ps: Someone[], fn: (p: Someone) => Promise<T>) => Promise.all(ps.map(fn));
+/** Two undrawn frames of 100 ms on each page in a battle. */
+const stepAll = (ps: Someone[]) =>
+  all(ps, (p) =>
+    p.page.evaluate(() => {
+      const w = window as any;
+      if (w.__bd?.scene && w.__online) for (let i = 0; i < 2; i++) w.__bd.scene.step(100, 1, false);
+    }).catch(() => undefined)
+  );
+const tick = (p: Someone): Promise<number> => p.page.evaluate(() => (window as any).__online?.tick ?? -1).catch(() => -1);
+async function run(ps: Someone[], ms: number, until: () => Promise<unknown>): Promise<boolean> {
+  for (const t = Date.now(); Date.now() - t < ms; await sleep(30)) {
+    await stepAll(ps);
+    if (await until()) return true;
+  }
+  return false;
+}
+async function goTo(ps: Someone[], what: string, to: number): Promise<void> {
+  const t = Date.now();
+  let last = await all(ps, tick);
+  const held = ps.map(() => Date.now());
+  for (;;) {
+    await stepAll(ps);
+    const now = await all(ps, tick);
+    if (now.every((n) => n >= to)) return log(`${what}: ticks ${now.join(" / ")} after ${((Date.now() - t) / 1000).toFixed(1)} s`);
+    for (const [i, p] of ps.entries()) {
+      if (now[i] !== last[i]) held[i] = Date.now();
+      else if (now[i]! < to && Date.now() - held[i]! > STUCK_MS) return fail(`${what}: ${p.name} was held on tick ${now[i]} for ${STUCK_MS / 1000} s`);
+    }
+    last = now;
+    await sleep(30);
+  }
+}
+/** Tap a button in a sheet: scrolled to the middle first (Playwright scrolls it to the edge, under the sheet's sticky buttons). */
+async function tap(p: Someone, sel: string): Promise<void> {
+  const l = p.page.locator(sel);
+  await l.waitFor({ timeout: 30_000 });
+  await l.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await l.tap();
+}
+/** The page is in its battle, drawn once, and from here stepped by hand. */
+async function inBattle(p: Someone): Promise<void> {
+  await p.page.waitForFunction(() => (window as any).__bd?.scene && (window as any).__online, null, { timeout: 120_000, polling: 250 });
+  await p.page.evaluate(() => cancelAnimationFrame((window as any).__bd.scene.raf));
+}
+async function sameWorld(ps: Someone[], least: number): Promise<void> {
+  const trails = await all(ps, (p) => p.page.evaluate(() => (window as any).__online.trail() as [number, string][]));
+  const first = new Map(trails[0]);
+  let compared = 0;
+  for (const [i, t] of trails.slice(1).entries())
+    for (const [at, hash] of t)
+      if (first.has(at)) {
+        compared++;
+        check(first.get(at) === hash, `${ps[i + 1]!.name}'s world differs from ${ps[0]!.name}'s at tick ${at}`);
+      }
+  check(compared >= least, `only ${compared} check numbers to compare`);
+  log(`the worlds agree at ${compared} checks`);
+}
+/** Every page's list of seats an AI is playing for somebody. */
+const standIns = (p: Someone): Promise<string[]> => p.page.evaluate(() => [...(window as any).__online.feed.standIns] as string[]).catch(() => ["?"]);
+async function makeBattle(p: Someone, name: string): Promise<string> {
+  await p.page.goto(BASE, { waitUntil: "networkidle" });
+  await tap(p, "#play-online");
+  await p.page.waitForSelector("#on-seats .on-seat", { timeout: 30_000 });
+  await p.page.locator("#on-name").fill(name);
+  await p.page.locator("#on-name").press("Enter");
+  await tap(p, "#on-copy");
+  await sleep(200);
+  const link = await p.page.evaluate(() => navigator.clipboard.readText());
+  check(new RegExp(`^${BASE}#play=[0-9A-HJKMNP-TV-Z]{8}$`).test(link), `the link to send: "${link}"`);
+  return link;
+}
+async function join(p: Someone, link: string, name: string): Promise<void> {
+  await p.page.goto(link, { waitUntil: "networkidle" });
+  await p.page.waitForSelector("#on-join", { timeout: 30_000 });
+  await p.page.locator("#on-name").fill(name);
+  await shot(p, "0-invited");
+  await tap(p, "#on-join");
+  await p.page.waitForSelector("#on-seats .on-seat", { timeout: 30_000 });
+}
+async function resign(ps: Someone[], p: Someone, side: string): Promise<void> {
+  await p.page.locator("#btn-menu").tap();
+  await p.page.locator("#p-resign").tap();
+  await p.page.locator("#p-yes").tap();
+  const out = (q: Someone) => q.page.evaluate((s) => { const w = (window as any).__bd.world; return w.winner !== null || (w.out ?? []).some((o: any) => o.faction === s); }, side).catch(() => false);
+  check(await run(ps, 30_000, async () => (await all(ps, out)).every(Boolean)), `${side} resigned and isn't out on every page`);
+}
+const reported = (ps: Someone[]) => run(ps, 60_000, async () => (await all(ps, (p) => p.page.locator("#again").isVisible())).every(Boolean));
+
+const host = await someone("host", "compass-rose", 1280, 720);
+const ann = await someone("ann", "compass-rose", 390, 844);
+const bo = await someone("bo", "compass-rose", 844, 390);
+const three = [host, ann, bo];
+try {
+  log("1. the lobby");
+  const link = await makeBattle(host, "Jo");
+  await shot(host, "1-alone");
+  await join(ann, link, "Ann");
+  await join(bo, link, "Bo");
+  const seat = (side: string) => `.on-seat[data-side="${side}"]`;
+  // (they were given red and green: Ann takes purple, and Bo the red corner she left)
+  await tap(ann, `${seat("purple")} [data-sit]`);
+  await ann.page.waitForSelector(`${seat("purple")}.me`, { timeout: 10_000 });
+  await tap(bo, `${seat("red")} [data-sit]`);
+  await bo.page.waitForSelector(`${seat("red")}.me`, { timeout: 10_000 });
+  await host.page.locator(`${seat("blue")} [data-k="team"]`).selectOption("a");
+  await ann.page.locator(`${seat("purple")} [data-k="team"]`).selectOption("a");
+  await bo.page.locator(`${seat("red")} [data-k="team"]`).selectOption("b");
+  await host.page.locator(`${seat("green")} [data-k="team"]`).selectOption("b");
+  await host.page.locator(`${seat("green")} [data-k="fill"]`).selectOption("easy");
+  await tap(bo, `[data-pick="blitz"]`);
+  await sleep(700);
+  const teams = await text(host, "#on-teams"), go = await text(host, "#on-go");
+  log(`${teams} | ${go}`);
+  check(/Jo \+ Ann vs Bo \+ Green|Jo \+ Ann vs Bo/.test(teams), `the teams line: "${teams}"`);
+  check(/3 players/.test(go) && /1 AI/.test(go), `Start: "${go}"`);
+  check(/Waiting for Jo/.test(await text(ann, "#on-go")), `Ann's button: "${await text(ann, "#on-go")}"`);
+  await all(three, (p) => shot(p, "1-lobby"));
+
+  log("2. the battle");
+  await tap(host, "#on-go");
+  await all(three, inBattle);
+  const sides = await all(three, (p) => p.page.evaluate(() => (window as any).__bd.player));
+  check(sides.join() === "blue,purple,red", `the sides: ${sides.join()}`);
+  await goTo(three, "it starts", 40);
+  await all(three, (p) => shot(p, "2-battle"));
+  for (const p of three)
+    await p.page.evaluate(() => {
+      const { world: w, ctrl, player: me } = (window as any).__bd;
+      const ids = [...w.units.values()].filter((u: any) => u.faction === me && u.kind !== "harvester").map((u: any) => u.id);
+      if (ids.length) ctrl.enqueue({ type: "attackMove", faction: me, unitIds: ids, x: w.width / 2, y: w.height / 2 });
+    });
+  await goTo(three, "on to 120", 120);
+  await sameWorld(three, 2);
+
+  await bo.page.reload({ waitUntil: "networkidle" });
+  await inBattle(bo);
+  check((await bo.page.evaluate(() => (window as any).__bd.player)) === "red", "Bo came back in another seat");
+  await goTo(three, "Bo reloaded the page and is back", (await tick(host)) + 60);
+  check(await run(three, 20_000, async () => (await all(three, standIns)).every((s) => !s.length)), "an AI still plays for Bo");
+
+  await ann.page.locator("#btn-menu").tap();
+  await shot(ann, "2-pause");
+  await ann.page.locator("#p-leave").tap();
+  await ann.page.locator("#p-yes").tap();
+  await ann.page.waitForSelector("#play-back:not([hidden])", { timeout: 30_000 });
+  await shot(ann, "2-menu");
+  check(await run([host, bo], 30_000, async () => (await standIns(host)).includes("purple")), "no AI took over for Ann");
+  log("Ann left, and an AI plays for her");
+  await tap(ann, "#play-back");
+  await inBattle(ann);
+  await goTo(three, "Ann came back from the menu", (await tick(host)) + 40);
+  check(await run(three, 20_000, async () => (await all(three, standIns)).every((s) => !s.length)), "an AI still plays for Ann");
+
+  await host.offline(true);
+  check(await run(three, 40_000, async () => (await standIns(bo)).includes("blue")), "no AI took over for the host, who is offline");
+  log("the host is offline, and an AI plays for them");
+  await shot(host, "2-offline");
+  await host.offline(false);
+  check(await run(three, 40_000, async () => (await all(three, standIns)).every((s) => !s.length)), "the host's seat isn't theirs again");
+  await goTo(three, "the host is back online", (await tick(bo)) + 40);
+  await sameWorld(three, 6);
+
+  log("3. the end");
+  await resign(three, host, "blue");
+  await resign(three, ann, "purple");
+  check(await reported(three), "the report didn't show on every page");
+  const heads = (await all(three, (p) => text(p, ".aar-head"))).map((h) => h.replace(/\s+/g, " "));
+  log(heads.map((h) => JSON.stringify(h)).join(" | "));
+  check(/DEFEAT/.test(heads[0]!) && /DEFEAT/.test(heads[1]!) && /VICTORY/.test(heads[2]!), "the reports");
+  await all(three, (p) => shot(p, "3-report"));
+
+  log("4. rematch");
+  await host.page.locator("#again").tap();
+  await host.page.waitForSelector("#on-seats .on-seat", { timeout: 60_000 });
+  await ann.page.locator("#again").tap();
+  await ann.page.waitForSelector("#on-seats .on-seat", { timeout: 60_000 });
+  check(await run([], 20_000, async () => /Ann/.test(await text(host, "#on-seats"))), `the rematch's lobby doesn't show Ann: "${await text(host, "#on-seats")}"`);
+  check(host.page.url() === link, `the rematch has another link: ${host.page.url()}`);
+  check((await text(host, ".on-seat.me")).includes("Jo"), "the rematch's lobby forgot the host's name");
+  await shot(host, "4-rematch");
+  await tap(host, "#on-leave");
+  await tap(ann, "#on-leave");
+  check(!(await host.page.locator(".on-wrap").count()) && host.page.url() === BASE, `Leave: ${host.page.url()}`);
+  check(await host.page.locator("#play-back").isHidden(), "the menu offers a battle the host left in its lobby");
+
+  log("5. a duel");
+  await all(three, (p) => p.page.context().close());
+  const cy = await someone("cy", "riverlands", 360, 740), di = await someone("di", "riverlands", 844, 390);
+  three.push(cy, di);
+  await join(di, await makeBattle(cy, "Cy"), "Di");
+  await sleep(500);
+  check((await cy.page.locator(".on-seat").count()) === 2, "a duel has two seats");
+  await all([cy, di], (p) => shot(p, "5-lobby"));
+  await tap(cy, "#on-go");
+  await all([cy, di], inBattle);
+  await goTo([cy, di], "it starts", 110);
+  await sameWorld([cy, di], 1);
+  await resign([cy, di], di, "red");
+  check(await reported([cy, di]), "the duel's report didn't show");
+  const ends = (await all([cy, di], (p) => text(p, ".aar-head"))).map((h) => h.replace(/\s+/g, " "));
+  check(/VICTORY/.test(ends[0]!) && /DEFEAT/.test(ends[1]!), `the duel's reports: ${ends.join(" | ")}`);
+  await all([cy, di], (p) => shot(p, "5-report"));
+} catch (e) {
+  fail(e instanceof Error ? e.stack ?? e.message : String(e));
+  await all(three, (p) => shot(p, "9-failed").catch(() => undefined));
+}
+for (const e of three.flatMap((p) => p.errors)) fail(`console: ${e}`);
+await browser.close();
+await server?.close();
+if (!failed) console.log("ONLINE SMOKE OK");
+process.exit();

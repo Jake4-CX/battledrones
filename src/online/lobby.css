@@ -19,6 +19,12 @@
 }
 .on-link input { font-size: 14px; font-weight: 600; }
 .on-link .cta, .on-acts .cta { margin: 0; padding: 0 12px; min-height: 40px; font-size: 14px; width: auto; flex: none; }
+.on-sheet .cta:disabled { opacity: 0.55; box-shadow: none; }
+@media (max-width: 520px) {
+  .on-link input { flex-basis: 100%; }
+  .on-link .cta { flex: 1 1 0; }
+}
+#on-join { width: 100%; }
 .on-qr {
   width: min(56vw, 220px);
   margin: 8px auto;
@@ -47,7 +53,7 @@
 .on-who b small { display: block; }
 .on-name { font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
 .on-free { color: var(--dim); }
-.on-who em { font-style: normal; font-weight: 800; }
+.on-who em { font-style: normal; font-weight: 800; white-space: nowrap; }
 .on-who em.on { color: var(--green); }
 .on-who em.off { color: var(--gold); }
 .on-acts { display: flex; flex: 0 1 auto; gap: 6px; align-items: center; margin-left: auto; }

@@ -63,12 +63,31 @@ export class Battles {
         this.strangers.delete(link);
         link.close(CLOSE.ended, "said nothing");
       }
-    for (const [code, room] of this.rooms) {
-      room.pump();
+    for (const room of this.rooms.values()) {
+      if (!this.safely(room, () => room.pump())) continue;
       const empty = room.emptySince !== null && now - room.emptySince > EMPTY_MS;
-      if (!empty && now - room.since <= LONGEST_MS) continue;
-      room.end("gone");
-      this.rooms.delete(code);
+      if (empty || now - room.since > LONGEST_MS) this.drop(room);
+    }
+  }
+
+  private drop(room: Room): void {
+    this.rooms.delete(room.code);
+    room.end("gone");
+  }
+
+  /** A fault in one battle ends that battle, not the server and everybody else's. False: it did. */
+  private safely(room: Room, act: () => void): boolean {
+    try {
+      act();
+      return true;
+    } catch (e) {
+      console.error(`battle ${room.code}:`, e);
+      try {
+        this.drop(room);
+      } catch {
+        /* (it is off the list either way) */
+      }
+      return false;
     }
   }
 
@@ -85,11 +104,15 @@ export class Battles {
     let tokens = BURST;
     let at = this.now();
     this.strangers.set(link, at);
+    const leave = () => {
+      const mine = room;
+      if (mine) this.safely(mine, () => mine.lost(link));
+    };
     const shut = (code: number, why: string) => {
       over = true;
       this.strangers.delete(link);
       link.close(code, why);
-      room?.lost(link);
+      leave();
     };
     const refuse = (why: EndWhy) => {
       link.send(JSON.stringify({ t: "end", why }));
@@ -104,7 +127,11 @@ export class Battles {
         if (tokens < 0 || text.length > MAX_IN) return shut(CLOSE.flood, "too much at once");
         const m = readClientMsg(text);
         if (!m) return;
-        if (room) return m.t === "create" || m.t === "hello" ? undefined : room.receive(link, m);
+        if (room) {
+          const mine = room;
+          if (m.t !== "create" && m.t !== "hello") this.safely(mine, () => mine.receive(link, m));
+          return;
+        }
         if (m.t !== "create" && m.t !== "hello") return;
         if (m.proto !== PROTO) return refuse("version");
         let into: Room | undefined;
@@ -119,15 +146,18 @@ export class Battles {
           into = new Room({ code, build: m.build, plan: m.plan, now: this.now, random: Math.random });
           this.rooms.set(code, into);
         }
-        const why = into.enter(link, { name: m.name, key: m.key, match: m.t === "hello" ? m.match : null, have: m.t === "hello" ? m.have : -1 });
+        const there = into;
+        let why: EndWhy | null = null;
+        const who = { name: m.name, key: m.key, match: m.t === "hello" ? m.match : null, have: m.t === "hello" ? m.have : -1 };
+        if (!this.safely(there, () => void (why = there.enter(link, who)))) return refuse("gone");
         if (why) return refuse(why);
-        room = into;
+        room = there;
         this.strangers.delete(link);
       },
       closed: () => {
         over = true;
         this.strangers.delete(link);
-        room?.lost(link);
+        leave();
       }
     };
   }

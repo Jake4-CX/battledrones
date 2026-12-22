@@ -1478,8 +1478,8 @@ export function createHud(api: HudApi): Hud {
       : ops ? ops.pauseLine() : surv ? surv.pauseLine() : api.strategies ? "AI vs AI" : `vs ${api.enemy.strategy} AI · ${api.enemy.difficulty}${api.enemy.allies ? ` · with ${api.enemy.allies}` : ""}`;
     pauseEl.innerHTML = `
       <div class="panel">
-        <h1>PAUSED</h1>
-        <p class="time">${line}</p>
+        <h1>${duel?.online ? "MENU" : "PAUSED"}</h1>
+        <p class="time">${line}${duel?.online ? "<br/>The battle goes on" : ""}</p>
         ${ops ? ops.pauseHtml() : ""}
         ${pauseRulesHtml(w)}
         <button class="cta" id="p-resume">▶ Resume</button>

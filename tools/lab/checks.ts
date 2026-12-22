@@ -9,7 +9,7 @@ export interface Check {
   after: string[];
 }
 
-const VITEST = "node_modules/vitest/vitest.mjs", TSC = "node_modules/typescript/bin/tsc", VITE = "node_modules/vite/bin/vite.js";
+const VITEST = "node_modules/vitest/vitest.mjs", TSC = "node_modules/typescript/bin/tsc", VITE = "node_modules/vite/bin/vite.js", TS = "node_modules/vite-node/vite-node.mjs";
 const OF_THE_RULES = /^src\/sim\//;
 const OF_THE_TOOLS = /^(tools\/.*\.ts|vite\.config\.ts)$/;
 /** Its test packs with a zip program, which Windows lacks. */
@@ -36,7 +36,8 @@ export function checks(full: boolean, changed: readonly string[], base: string, 
       job("build", "Types and build", ["-e", `for (const a of [[${JSON.stringify(TSC)}, "--noEmit"], [${JSON.stringify(VITE)}, "build"]]) { const r = require("node:child_process").spawnSync(process.execPath, a, { stdio: "inherit" }); if (r.status !== 0) process.exit(r.status ?? 1); }`]),
       job("tests", "All tests", tests, { slots: workers }),
       ...(changed.some((f) => OF_THE_PAGES.test(f)) ? [job("pages", "Pages archive", ["--test", "tools/pages-archive.test.mjs"])] : []),
-      inBrowser("duel", "An online duel in two browsers", ["tools/duel-smoke.mjs"]),
+      inBrowser("duel", "A sound duel in two browsers", ["tools/duel-smoke.mjs"]),
+      inBrowser("online", "Online battles in three browsers", [TS, "tools/online-smoke.ts"]),
       ...["390x844", "844x390", "1280x720"].map((size) => inBrowser(`smoke-${size}`, `A match in the browser, ${size}`, ["tools/smoke.mjs", ...size.split("x")]))
     ]
   };

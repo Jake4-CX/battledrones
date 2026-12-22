@@ -1,8 +1,8 @@
 /** Many battles on one server (ONLINE.md "Limits"): codes, who may come in, floods, and what is forgotten. */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Battles, EMPTY_MS, LONGEST_MS, SILENT_MS } from "../src/online/battles";
 import { MAX_IN, isCode, readServerMsg, type ServerMsg } from "../src/online/protocol";
-import type { Link } from "../src/online/room";
+import { Room, type Link } from "../src/online/room";
 
 const key = (n: string) => n.toLowerCase().padEnd(16, "k");
 
@@ -44,6 +44,22 @@ describe("battles on one server", () => {
     a.say({ t: "start" });
     expect(battles.status(a.code)).toBe("battle");
     expect(battles.status("00000000")).toBeNull();
+  });
+
+  it("one that breaks ends for its own people, and the others go on", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { battles, connect, wait } = server();
+    const a = connect(), b = connect(), c = connect();
+    a.create();
+    b.create("Di");
+    c.create("Cy");
+    vi.spyOn(Room.prototype, "pump").mockImplementationOnce(() => { throw new Error("broken"); });
+    expect(() => wait(1000)).not.toThrow();
+    expect([a.why, b.why, c.why, battles.count]).toEqual(["gone", undefined, undefined, 2]);
+    vi.spyOn(Room.prototype, "receive").mockImplementationOnce(() => { throw new Error("broken"); });
+    expect(() => b.say({ t: "start" })).not.toThrow();
+    expect([b.why, c.why, battles.count]).toEqual(["gone", undefined, 1]);
+    vi.restoreAllMocks();
   });
 
   it("says why a page can't come in, and closes for good", () => {
