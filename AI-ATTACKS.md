@@ -37,7 +37,7 @@ Rose; "person" is the scripted player of tools/scripted-player.ts):
 |---|---|---|---|
 | Person with an AI ally wins | 11 of 60 | 11 of 60 | within 5 points |
 | New team beats old | | 60% of 120 | at most 60% |
-| Free-for-alls undecided at 35:00 | 19 of 24 | 14 of 24 | no more than before |
+| Free-for-alls undecided at 35:00 | 19 of 24 | 15 of 24 | no more than before |
 | 2v2s undecided at 35:00 | 3 of 24 | 1 of 24 | no more than before |
 
 Alone against three AIs the scripted person won none of 24, before or with the first
