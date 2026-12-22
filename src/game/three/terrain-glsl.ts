@@ -141,7 +141,7 @@ const SHEET = /* glsl */ `
 const BANK_GLOW = /* glsl */ `#include <emissivemap_fragment>
       if ( uDetailOn > 0.5 ) {
         float breath = 0.85 + 0.3 * texture2D( uTNoise, vFowW.xz * 0.05 + uTime * 0.02 ).r;
-        totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.5, 0.62, 0.12 ) * vGlow * vGlow * breath * ( 1.0 - smoothstep( 0.0, 1.0, bdOutside( vFowW.xz ) ) );
+        totalEmissiveRadiance += diffuseColor.rgb * vec3( 0.8, 0.36, 0.07 ) * vGlow * vGlow * breath * ( 1.0 - smoothstep( 0.0, 1.0, bdOutside( vFowW.xz ) ) );
       }`;
 
 /**
@@ -331,7 +331,8 @@ export function patchLiquid(s: Shader, u: LiquidUniforms): void {
       float alpha;
       if ( uLiq > 0.5 && ( uMode < 0.5 || uMode > 1.5 ) ) {
         // big waves and small ones across them, both before the wind and with the current
-        float turn = uWT * 0.4 + texture2D( uTNoise, vXZ * 0.05 ).g;
+        // (out of step from place to place, or the whole river would breathe at once; slowly, or it would comb the waves)
+        float turn = uWT * 0.4 + texture2D( uTNoise, vXZ * 0.02, 2.0 ).g * 1.2;
         vec4 big = bdCarry( uWaves, vXZ * 0.15 - vec2( 0.012, 0.009 ) * uWT, vFlow * 0.15 * 1.6, turn, 0.4 );
         vec4 small = bdCarry( uWaves, mat2( 0.8, 0.6, -0.6, 0.8 ) * vXZ * 0.39 - vec2( 0.03, 0.012 ) * uWT, mat2( 0.8, 0.6, -0.6, 0.8 ) * vFlow * 0.39 * 1.6, turn + 0.25, 0.4 );
         bdSlope = ( big.rg - 0.5 ) * 0.75 + mat2( 0.8, -0.6, 0.6, 0.8 ) * ( small.rg - 0.5 ) * 0.6;
@@ -424,7 +425,7 @@ export function patchLiquid(s: Shader, u: LiquidUniforms): void {
         alpha = 1.0;
         if ( uCrustOn > 0.5 ) {
           // real cooled rock riding the flow, white-hot in its cracks; where it runs hot the plates are gone
-          float turn = uWT * 0.07 + h1 * 1.5;
+          float turn = uWT * 0.07 + texture2D( uTNoise, vXZ * 0.016, 2.0 ).g * 1.2;
           vec2 at = vXZ * 0.15 + ( h2 - 0.5 ) * 0.02;
           vec3 rock = bdCarry( uCrust, at - flow * 0.3, vFlow * 0.15 * 2.4, turn, 0.16 ).rgb;
           float crack = smoothstep( 0.12, 0.62, rock.r - rock.b * 1.6 );
