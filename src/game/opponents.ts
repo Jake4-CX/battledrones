@@ -10,6 +10,8 @@ import { allied, cleanTeams, teamOf } from "../sim/sides";
 import type { Faction, TeamId, Teams, World } from "../sim/types";
 
 export type Rival = "red" | "green" | "purple";
+/** Where each side sits on a four-player map. */
+export const CORNER: Readonly<Record<Faction, string>> = { blue: "bottom left", red: "top right", green: "top left", purple: "bottom right" };
 export const RIVALS: readonly Rival[] = ["red", "green", "purple"];
 
 export interface Seat {
@@ -69,6 +71,12 @@ export function teamsLine(def: MapDef, o: Opponents): string {
 
 /** The difficulty this AI plays at. */
 export const seatDifficulty = (s: Seat, menu: Difficulty): Difficulty => (s.difficulty === "match" ? menu : s.difficulty);
+
+/** The menu's opponents as an online battle's corners start with them (online/protocol.ts Plan.seats): what plays each if nobody sits there. */
+export function onlineSeats(o: Opponents, menu: Difficulty): Record<Faction, { fill: { difficulty: Difficulty; style: Seat["style"] } | null; team: TeamId | null }> {
+  const seat = (r: Rival) => ({ fill: r === "red" || o[r].on ? { difficulty: seatDifficulty(o[r], menu), style: o[r].style } : null, team: o[r].team });
+  return { blue: { fill: { difficulty: menu, style: "any" }, team: o.you }, red: seat("red"), green: seat("green"), purple: seat("purple") };
+}
 
 /** What the career files a match under: its easiest enemy's difficulty. */
 export const careerDifficulty = (def: MapDef, o: Opponents, menu: Difficulty): Difficulty =>

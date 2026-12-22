@@ -32,7 +32,7 @@ class Page implements Link {
     return this;
   }
   last<T extends ServerMsg["t"]>(t: T): Extract<ServerMsg, { t: T }> {
-    const m = this.got.findLast((x) => x.t === t);
+    const m = this.got.filter((x) => x.t === t).at(-1);
     if (!m) throw new Error(`${this.name} was never told ${t}`);
     return m as Extract<ServerMsg, { t: T }>;
   }
@@ -212,7 +212,7 @@ describe("the clock", () => {
   it("puts each order in the next tick, stamped with its seat's side, once each", () => {
     const { pages: [ann, bo], run } = started(FOUR, "Ann", "Bo");
     run(1000, [ann!, bo!]);
-    const stop = (id: number) => ({ type: "stop", faction: "blue", unitIds: [id] }) as const;
+    const stop = (id: number) => ({ type: "stop" as const, faction: "blue" as const, unitIds: [id] });
     bo!.say({ t: "cmd", seq: 0, c: [stop(1), stop(2)] });
     bo!.say({ t: "cmd", seq: 1, c: [stop(2), stop(3)] }); // (sent again, with one more)
     bo!.say({ t: "cmd", seq: 9, c: [stop(9)] }); // (past a gap: nothing)

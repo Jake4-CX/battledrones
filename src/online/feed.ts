@@ -59,7 +59,7 @@ export interface FeedEnv {
   /** Take the battle's link out of the address bar (on the way to the menu). */
   leaveLink(): void;
   /** Done with this battle: the menu doesn't offer it again. */
-  forget(): void;
+  forget(code: string): void;
   setTimeout(fn: () => void, ms: number): unknown;
   now(): number;
 }
@@ -75,7 +75,7 @@ function browserEnv(): FeedEnv {
     document: typeof document === "undefined" ? null : document,
     reload: () => fullscreen.reload(),
     leaveLink: () => history.replaceState(history.state, "", location.pathname + location.search),
-    forget: () => forget(browserStores()),
+    forget: (code) => forget(code, browserStores()),
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     now: () => performance.now()
   };
@@ -292,7 +292,7 @@ export class OnlineFeed implements MatchFeed {
       this.client.leave();
       env.leaveLink();
       // (a battle left half way stays on offer: the menu's "Back to your battle")
-      if (done) env.forget();
+      if (done && this.client.code) env.forget(this.client.code);
     }
     env.setTimeout(() => env.reload(), 400);
   }

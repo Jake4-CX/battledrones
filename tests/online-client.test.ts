@@ -18,7 +18,7 @@ import type { NetTimers, SocketLike } from "../src/online/socket";
 import { createAiState, tickAi, type AiState } from "../src/sim/ai/commander";
 import { worldHash } from "../src/sim/checksum";
 import { step } from "../src/sim/sim";
-import type { Command, Faction } from "../src/sim/types";
+import type { Command } from "../src/sim/types";
 
 // ------------------------------------------------------------ fakes ---
 
@@ -82,7 +82,7 @@ class FakeWs implements SocketLike {
   onmessage: SocketLike["onmessage"] = null;
   onerror: SocketLike["onerror"] = null;
   private session: ReturnType<Battles["connect"]> | null = null;
-  constructor(private readonly net: Net, private readonly who: string) {
+  constructor(private readonly net: Net, who: string) {
     this.later(() => {
       if (this.readyState !== 0) return;
       if (net.down.has(who)) return this.closeBy(1006);
@@ -281,7 +281,7 @@ describe("whole battles", () => {
     net.cut("Bo");
     bo!.ctrl!.enqueue({ type: "stop", faction: "red", unitIds: [harv] });
     run(1000);
-    expect(bo!.ctrl!.inFlight.length).toBeGreaterThan(0);
+    expect(bo!.ctrl!.inFlight!.length).toBeGreaterThan(0);
     net.mend("Bo");
     run(5000);
     expect(stops()).toBe(2);
@@ -426,7 +426,9 @@ describe("the seat this browser keeps", () => {
     remember("K7QM2XP4", "k".repeat(20), s);
     letGo(s);
     expect(unfinished(s)?.code).toBe("K7QM2XP4");
-    forget(s);
+    forget("00000000", s); // (another battle's link, tried and closed)
+    expect(unfinished(s)?.code).toBe("K7QM2XP4");
+    forget("K7QM2XP4", s);
     expect(unfinished(s)).toBeNull();
     const none: Stores = { session: null, local: null, now: () => 0 };
     expect(myKey("K7QM2XP4", none)).toMatch(/^[a-z0-9]{16,40}$/);

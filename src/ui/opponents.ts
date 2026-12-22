@@ -8,12 +8,11 @@ import { DIFFICULTY, STRATEGIES, type Difficulty, type StrategyName } from "../s
 import { mapById } from "../sim/maps";
 import { sfx } from "../game/audio";
 import { gameMode } from "../game/mode";
-import { DEFAULT_OPPONENTS, RIVALS, opponentsLine, teamsLine, type Rival, type Seat } from "../game/opponents";
+import { CORNER, DEFAULT_OPPONENTS, RIVALS, opponentsLine, teamsLine, type Rival, type Seat } from "../game/opponents";
 import type { TeamId } from "../sim/types";
 import { openDialog } from "./dialog";
 
 const NAMES: Record<Rival, string> = { red: "Red", green: "Green", purple: "Purple" };
-const CORNER: Record<Rival | "blue", string> = { blue: "bottom left", red: "top right", green: "top left", purple: "bottom right" };
 const DIFFS = Object.keys(DIFFICULTY) as Difficulty[];
 const STYLES = Object.keys(STRATEGIES) as StrategyName[];
 

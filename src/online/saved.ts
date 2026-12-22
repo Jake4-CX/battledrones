@@ -83,13 +83,16 @@ export function letGo(s: Stores): void {
 /** The battle this browser last held a seat in. */
 export const unfinished = (s: Stores): Saved | null => read(s.local);
 
-/** Done with it. */
-export function forget(s: Stores): void {
+/** Done with this battle (another one left half way stays, and so does another tab's seat in this one). */
+export function forget(code: string, s: Stores): void {
   const mine = read(s.session);
-  for (const x of [s.session, s.local])
+  for (const x of [s.session, s.local]) {
+    const v = read(x);
+    if (v?.code !== code || (mine && mine.key !== v.key)) continue;
     try {
-      if (!mine || read(x)?.key === mine.key) x?.removeItem(NAME);
+      x?.removeItem(NAME);
     } catch {
       /* blocked */
     }
+  }
 }
