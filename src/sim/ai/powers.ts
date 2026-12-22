@@ -6,6 +6,7 @@ import type { BuildingKind, Calldown, Command, Faction, PowerKind, Unit, World }
 import { dist, domainOf, hqOf, moveClassOf, passable, regionAt } from "../world";
 import type { AiMode, AiState, Difficulty } from "./commander";
 import { seenEnemies } from "./intel";
+import { sideMemory } from "./memory";
 import { cos, hypot, sin } from "../fmath";
 import { QUARTER, allied, turnVec } from "../sides";
 
@@ -37,7 +38,7 @@ interface Memo {
 }
 
 /** Per-commander reflex memory, kept beside (not inside) AiState. */
-const memos = new WeakMap<AiState, Memo>();
+const memos = sideMemory<Memo>("powers");
 function memo(s: AiState): Memo {
   let m = memos.get(s);
   if (!m) {

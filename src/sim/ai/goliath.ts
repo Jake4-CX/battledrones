@@ -41,6 +41,7 @@ import { airliftBusy } from "./airlift";
 import type { AiMode, AiState, Difficulty, StrategyName } from "./commander";
 import { dropCondorId, inMap, route } from "./condor";
 import { AA_COVER, USELESS, aaSources, aaStrengthAt, aaWeight, effectivenessVs, type Sighting } from "./intel";
+import { sideMemory } from "./memory";
 import { cos, sin } from "../fmath";
 
 /**
@@ -324,7 +325,7 @@ interface Memo {
   avoid: (P & { until: number })[];
 }
 
-const memos = new WeakMap<AiState, Memo>();
+const memos = sideMemory<Memo>("goliath");
 function memo(s: AiState): Memo {
   let m = memos.get(s);
   if (!m) {

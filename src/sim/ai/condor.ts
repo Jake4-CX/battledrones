@@ -8,6 +8,7 @@ import type { Command, Faction, Unit, World } from "../types";
 import { buildingCenter, dist } from "../world";
 import type { AiState } from "./commander";
 import { AA_COVER, aaSources, aaStrengthAt, aaWeight, seenEnemies, type Sighting } from "./intel";
+import { sideMemory } from "./memory";
 import { cos, sin } from "../fmath";
 
 /**
@@ -111,7 +112,7 @@ interface Memo {
 /** Airborne: every side starts with a Condor (and drops are the mutator's point). */
 const airborne = (w: World) => rulesOf(w).startUnits.includes("condor");
 
-const memos = new WeakMap<AiState, Memo>();
+const memos = sideMemory<Memo>("condor");
 function memo(s: AiState): Memo {
   let m = memos.get(s);
   if (!m) {

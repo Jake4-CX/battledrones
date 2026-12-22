@@ -9,6 +9,7 @@ import { hypot } from "../fmath";
 import type { Faction, World } from "../types";
 import { hqOf, isResource } from "../world";
 import type { AiState } from "./commander";
+import { sideMemory } from "./memory";
 
 export const RECYCLER_AI = {
   /** Game times (s) from which it wants its first, second and third. */
@@ -23,7 +24,7 @@ export const RECYCLER_AI = {
 };
 
 /** What each commander's home field held when it first looked. */
-const fields = new WeakMap<AiState, number>();
+const fields = sideMemory<number>("recycler");
 
 /** Scrap left round `f`'s HQ (0 without one). */
 function homeField(w: World, f: Faction): number {
