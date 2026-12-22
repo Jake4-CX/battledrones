@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Test lab</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        --bg: #f3f5f8; --card: #fff; --line: #dbe1e9; --text: #17202b; --soft: #586675; --track: #e3e8ef;
+        --blue: #1668d6; --good: #14794a; --bad: #c02c2c; --warn: #915a00;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0a0e15; --card: #131a24; --line: #243040; --text: #e7edf5; --soft: #9aa9ba; --track: #243040;
+          --blue: #5ea6ff; --good: #56cf90; --bad: #ff8080; --warn: #f1b455;
+        }
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, sans-serif; }
+      main { max-width: 760px; margin: 0 auto; padding: 16px 16px 48px; }
+      h1 { font-size: 1rem; margin: 0 0 12px; color: var(--soft); font-weight: 600; }
+      h2 { font-size: 1.3rem; line-height: 1.25; margin: 0 0 4px; text-wrap: balance; }
+      h3 { font-size: 0.95rem; margin: 24px 0 8px; }
+      p { margin: 0; }
+      .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+      .soft { color: var(--soft); }
+      .small { font-size: 0.875rem; }
+      .num { font-variant-numeric: tabular-nums; }
+      .yes { color: var(--good); } .no { color: var(--bad); } .warn { color: var(--warn); }
+      .bar { height: 10px; border-radius: 5px; background: var(--track); overflow: hidden; }
+      .bar > i { display: block; height: 100%; background: var(--blue); border-radius: 5px; transition: width 0.6s; }
+      .bar.thin { height: 4px; margin-top: 4px; }
+      .bar.over > i { background: var(--soft); }
+      .big { margin: 16px 0 6px; }
+      .row { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+      .row > :last-child { text-align: right; flex: none; max-width: 60%; }
+      ul { list-style: none; margin: 0; padding: 0; }
+      li { padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+      li:first-child { border-top: 0; }
+      summary { cursor: pointer; padding: 6px 0; min-height: 32px; }
+      details li { padding-left: 14px; }
+      #lost { margin-bottom: 12px; }
+      @media (prefers-reduced-motion: reduce) { .bar > i { transition: none; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Battle Drones test lab</h1>
+      <p id="lost" class="warn" role="status" hidden>Can't reach the computer. Trying again.</p>
+      <div id="page"></div>
+    </main>
+    <script type="module">
+      /** An element: its tag and classes ("p.soft.small"), then text or more elements. */
+      const h = (what, ...inside) => {
+        const [tag, ...classes] = what.split(".");
+        const e = document.createElement(tag);
+        e.className = classes.join(" ");
+        for (const x of inside) {
+          if (x === null || x === undefined || x === "") continue;
+          if (x instanceof Node) e.append(x);
+          else e.append(Object.assign(document.createElement("span"), { textContent: String(x) }));
+        }
+        return e;
+      };
+      const bar = (part, kind = "") => {
+        const e = h(`div.bar${kind}`, h("i"));
+        e.firstChild.style.width = `${Math.round(100 * Math.min(1, Math.max(0, part)))}%`;
+        return e;
+      };
+      const span = (secs) => (secs < 90 ? `${Math.round(secs)} s` : secs < 5400 ? `${Math.round(secs / 60)} min` : `${(secs / 3600).toFixed(1)} h`);
+      const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const day = (ms, now) => (new Date(ms).toDateString() === new Date(now).toDateString() ? "today" : new Date(ms).toLocaleDateString([], { day: "numeric", month: "short" }));
+      const ANSWERS = { yes: ["Yes", "yes"], no: ["No", "no"], unclear: ["No clear answer", "warn"], broken: ["Something crashed", "no"], stopped: ["Stopped by hand", "warn"] };
+      const answer = (r) => {
+        const [text, kind] = r.is === "live" ? ["Going on", "soft"] : r.is === "silent" ? ["Stopped before it was done", "warn"] : ANSWERS[r.answer] ?? ["No clear answer", "warn"];
+        return h(`strong.${kind}`, text);
+      };
+      const want = (r) => [r.min === undefined ? "" : `at least ${r.min}`, r.max === undefined ? "" : `at most ${r.max}`].filter(Boolean).join(", ");
+      const rule = (r) => h("li", h("div.row", h("span", r.what), h("span.num", r.count, h("span.soft", ` (${want(r)})`))));
+      const job = (j) =>
+        h("li",
+          h("div.row", h("span", j.label), h("span.soft.small.num", j.secs ? span(j.secs) : "")),
+          j.note ? h(`div.small.${j.state === "failed" ? "no" : "soft"}`, j.note) : null,
+          j.state === "playing" && j.part !== undefined ? bar(j.part, ".thin") : null
+        );
+
+      /** Folds the reader opened stay open as the page is drawn again. */
+      const open = new Set();
+      const fold = (id, title, items) => {
+        if (!items.length) return null;
+        const d = h("details", h("summary", title), h("ul", ...items));
+        d.open = open.has(id);
+        d.addEventListener("toggle", () => (d.open ? open.add(id) : open.delete(id)));
+        return d;
+      };
+      const group = (title, items) => (items.length ? [h("h3", title), h("ul", ...items)] : []);
+
+      const newest = (r, now) => {
+        const by = (...s) => r.jobs.filter((j) => s.includes(j.state));
+        const took = span(((r.ended ?? (r.is === "live" ? now : r.beat)) - r.started) / 1000);
+        const left = r.is !== "live" ? `${r.is === "silent" ? "ran" : "took"} ${took}` : r.due ? `about ${span(Math.max(1, (r.due - now) / 1000))} left, done by ${clock(r.due)}` : "working out how long it takes";
+        // (a job part done counts for its part)
+        const part = (r.done + by("playing").reduce((n, j) => n + (j.part ?? 0), 0)) / Math.max(1, r.of);
+        return h("section.card",
+          h("p.soft.small", `${r.title}, for ${r.feature}, ${day(r.started, now)} ${clock(r.started)}`),
+          h("h2", r.asks),
+          h("p", answer(r)),
+          h("div.big", bar(r.is === "over" ? 1 : part, r.is === "live" ? "" : ".over")),
+          h("div.row.num", h("span", `${r.done} of ${r.of}`), h("span.soft", left)),
+          ...group("What decides it", r.rules.map(rule)),
+          ...group("Failed", by("failed").map(job)),
+          ...group("Now", r.is === "live" ? by("playing").map(job) : []),
+          ...(r.lines.length ? group("Worth knowing", r.lines.map((l) => h("li", l))) : []),
+          h("h3", "The rest"),
+          fold("done", `Done: ${by("done").length}`, by("done").map(job)),
+          fold("reused", `Played before, not again: ${by("reused").length}`, by("reused").map(job)),
+          fold("waiting", `${r.is === "live" ? "Waiting" : "Never started"}: ${by("waiting").length}`, by("waiting").map(job)),
+          fold("skipped", `Not needed: ${by("stopped", "skipped").length}`, by("stopped", "skipped").map(job))
+        );
+      };
+      const earlier = (r, now) =>
+        h("li",
+          h("div.row", h("span", r.asks), answer(r)),
+          h("p.soft.small", `${r.title}, for ${r.feature}, ${day(r.started, now)} ${clock(r.started)}: ${r.tally} in ${span(((r.ended ?? r.beat) - r.started) / 1000)}`),
+          ...r.jobs.map((j) => h("p.no.small", `${j.label}: ${j.note ?? "failed"}`))
+        );
+      const kept = (s) =>
+        h("li",
+          h("div.row", h("span", s.asks), h(`strong.${ANSWERS[s.answer]?.[1] ?? "warn"}`, ANSWERS[s.answer]?.[0] ?? s.answer)),
+          h("p.soft.small", `${s.date}: ${s.jobs} in ${span(s.secs)}`),
+          ...[...s.rules, ...s.lines].map((l) => h("p.soft.small", l))
+        );
+
+      const draw = ({ now, runs, saved }) => {
+        const [first, ...rest] = runs, features = [...new Set(saved.map((s) => s.feature))].reverse();
+        const live = first?.is === "live";
+        document.title = live ? `${first.done} of ${first.of} | Test lab` : "Test lab";
+        document.querySelector("#page").replaceChildren(
+          ...[
+            live ? null : h("p.soft", first ? "Nothing is running. The last run:" : "Nothing has run yet. Runs show here as they go."),
+            first ? newest(first, now) : null,
+            ...group("Earlier", rest.map((r) => earlier(r, now))),
+            ...(features.length ? [h("h3", "Kept with the project")] : []),
+            ...features.map((f) => fold(`kept ${f}`, f, saved.filter((s) => s.feature === f).reverse().map(kept)))
+          ].filter(Boolean)
+        );
+        return live;
+      };
+
+      let last = "";
+      const lost = document.querySelector("#lost");
+      const look = async () => {
+        let live = false;
+        try {
+          const r = await fetch("/lab/state.json", { cache: "no-store" });
+          if (!r.ok) throw new Error(r.status);
+          const data = await r.json(), same = JSON.stringify({ ...data, now: 0 });
+          lost.hidden = true;
+          // (drawn again only when something changed: a reader's place and selection stay)
+          if (same !== last) live = draw(data);
+          else live = data.runs[0]?.is === "live";
+          last = same;
+        } catch {
+          lost.hidden = false;
+        }
+        setTimeout(look, document.hidden ? 5000 : live ? 1000 : 3000);
+      };
+      look();
+    </script>
+  </body>
+</html>

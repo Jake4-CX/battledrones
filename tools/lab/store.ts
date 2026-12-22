@@ -13,6 +13,7 @@ export interface Files {
 /** One result kept with the project (reports/tests/<feature>.json). */
 export interface Saved {
   run: string;
+  feature: string;
   date: string;
   title: string;
   asks: string;
@@ -96,7 +97,7 @@ export class Store {
     const path = `${KEPT}/${r.feature}.json`, text = this.files.read(path), was = text === null ? [] : this.json(path);
     if (!Array.isArray(was)) throw new Error(`${path} can't be read: mend it first`);
     const mine: Saved = {
-      run: r.id, date: new Date(r.started).toISOString().slice(0, 10), title: r.title, asks: r.asks, answer: r.answer,
+      run: r.id, feature: r.feature, date: new Date(r.started).toISOString().slice(0, 10), title: r.title, asks: r.asks, answer: r.answer,
       rules: r.rules.map(ruleText), jobs: tally(r), secs: Math.round((r.ended - r.started) / 1000), commit: r.commit, lines: r.lines
     };
     const all = was as Saved[], i = all.findIndex((s) => s.run === r.id);

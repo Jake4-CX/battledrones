@@ -14,3 +14,5 @@ battles/*
 *.egg-info/
 .pytest_cache/
 llm-tools-battledrones/uv.lock
+# the test lab: matches played, runs, logs (TEST-LAB.md); results worth keeping are in reports/tests/
+.lab/

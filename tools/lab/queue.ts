@@ -80,6 +80,27 @@ export function runQueue(
   });
 }
 
+/** What is known of a job's time, in seconds: what it took, or has spent so far and how far along it is, and what it took last time. */
+export interface Known {
+  /** Jobs of one kind take about as long as each other. */
+  like: string;
+  last: number | null;
+  took?: number;
+  spent?: number;
+  part?: number;
+}
+
+/** The seconds each of these should take from start to end; null while there is nothing to go by. */
+export function guess(jobs: readonly Known[]): (number | null)[] {
+  const own = (j: Known): number | null => j.took ?? (j.spent && j.part ? j.spent / j.part : null);
+  return jobs.map((j) => {
+    const mine = j.took ?? j.last ?? own(j);
+    if (mine !== null) return mine;
+    const same = jobs.filter((x) => x.like === j.like).map(own).filter((s): s is number => s !== null);
+    return same.length ? same.reduce((a, b) => a + b, 0) / same.length : null;
+  });
+}
+
 export interface Ahead {
   id: string;
   /** Seconds it still needs. */

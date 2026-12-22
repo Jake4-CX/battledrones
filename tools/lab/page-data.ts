@@ -1,5 +1,5 @@
 /** What the page is told of the runs (page.html shows it). */
-import type { Saved } from "./store";
+import { tally, type Saved } from "./store";
 import type { RunView } from "./types";
 
 /** A run writes once a second: this long without a word, and it was ended from outside. */
@@ -10,6 +10,8 @@ export interface PageRun extends RunView {
   /** Jobs with nothing more to come. */
   done: number;
   of: number;
+  /** "12 done, 4 reused" */
+  tally: string;
 }
 export interface PageData {
   now: number;
@@ -21,8 +23,11 @@ export function forPage(runs: readonly RunView[], now: number, saved: readonly S
   return {
     now,
     saved: [...saved],
-    runs: runs.map((r) => ({
+    runs: runs.map((r, i) => ({
       ...r,
+      // (30 runs of hundreds of matches, once a second to a phone: the older ones in short)
+      jobs: i ? r.jobs.filter((j) => j.state === "failed") : r.jobs,
+      tally: tally(r),
       is: r.ended ? "over" : now - r.beat > SILENT_MS ? "silent" : "live",
       done: r.jobs.filter((j) => j.state !== "waiting" && j.state !== "playing").length,
       of: r.jobs.length

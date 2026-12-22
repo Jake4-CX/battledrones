@@ -6,13 +6,25 @@ import { checks } from "../tools/lab/checks";
 import { forPage, liveRun } from "../tools/lab/page-data";
 import { play, playAll, winners } from "../tools/lab/players";
 import { QUESTIONS, ask, type Asked } from "../tools/lab/questions";
-import { forecast, runQueue, type Job, type Outcome, type Status } from "../tools/lab/queue";
+import { forecast, guess, runQueue, type Job, type Outcome, type Status } from "../tools/lab/queue";
 import { settle, type Rule } from "../tools/lab/rules";
 import { Store, keyOf, type Files, type Saved } from "../tools/lab/store";
 import type { Result, RunView, Spec } from "../tools/lab/types";
 import { applyTune } from "../tools/tune";
 
 /** The test lab's own rules (TEST-LAB.md): when a run is settled, what plays when, what is reused. */
+
+/** The page and the Vite configuration, as written. */
+const pageSources = () => {
+  const src = {
+    ...import.meta.glob("../tools/lab/page.html", { query: "?raw", import: "default", eager: true }),
+    ...import.meta.glob("../vite.config.ts", { query: "?raw", import: "default", eager: true })
+  } as Record<string, string>;
+  return { html: src["../tools/lab/page.html"]!, config: src["../vite.config.ts"]! };
+};
+// (tools/lab/page.ts is Node code, outside the browser-typed tsconfig: loaded untyped)
+const pageModule = "../tools/lab/page";
+const { labPage } = (await import(/* @vite-ignore */ pageModule)) as { labPage(): { apply: string } };
 
 const yes = (n: number) => Array<boolean>(n).fill(true);
 const no = (n: number) => Array<boolean>(n).fill(false);
@@ -130,6 +142,14 @@ describe("the queue", () => {
 });
 
 describe("the expected finish", () => {
+  it("goes by last time, then by how far along a job is, then by jobs like it, those still going too", () => {
+    expect(guess([{ like: "a", last: 50, spent: 10, part: 0.5 }])).toEqual([50]);
+    expect(guess([{ like: "a", last: null, spent: 10, part: 0.25 }])).toEqual([40]);
+    // (one short match done says little of the long ones that go on)
+    expect(guess([{ like: "a", last: null, took: 30 }, { like: "a", last: null, spent: 45, part: 0.5 }, { like: "a", last: null }, { like: "b", last: null }])).toEqual([30, 90, 60, null]);
+    expect(guess([{ like: "a", last: null, spent: 5 }])).toEqual([null]);
+  });
+
   const j = (id: string, secs: number, more: Partial<{ slots: number; after: string[]; playing: boolean }> = {}) => ({ id, secs, slots: 1, after: [], playing: false, ...more });
 
   it("spreads what is left over the slots", () => {
@@ -349,12 +369,31 @@ describe("the checks", () => {
   });
 });
 
+describe("the page", () => {
+  const { html, config } = pageSources();
+  it("shows words as words: nothing from a run is read as HTML", () => {
+    expect(html).toContain("textContent");
+    expect(html).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
+  });
+  it("only reads, and is served by the dev server alone", () => {
+    expect(html).not.toMatch(/method:|<form|<button/);
+    expect(labPage().apply).toBe("serve");
+    expect(config).toContain("labPage()");
+  });
+});
+
 describe("the page is told", () => {
   it("whether a run goes on, has gone silent, or is over, and how much is done", () => {
     const now = 100_000;
     const [live, gone, over] = forPage([run("c", { ended: undefined, answer: undefined, beat: 95_000 }), run("b", { ended: undefined, answer: undefined, beat: 80_000 }), run("a", { beat: 0 })], now).runs;
     expect([live!.is, gone!.is, over!.is]).toEqual(["live", "silent", "over"]);
     expect(live).toMatchObject({ id: "c", done: 2, of: 2 });
+  });
+  it("every job of the newest run, and of the others only what failed", () => {
+    const jobs: RunView["jobs"] = [{ label: "a", state: "done" }, { label: "b", state: "failed", note: "crashed" }];
+    const [newest, older] = forPage([run("b", { jobs }), run("a", { jobs })], 0).runs;
+    expect(newest!.jobs).toEqual(jobs);
+    expect(older).toMatchObject({ jobs: [jobs[1]], done: 2, of: 2, tally: "1 done, 1 failed" });
   });
   it("only one live run at most is what the lab allows", () => {
     expect(liveRun([run("b", { ended: undefined, beat: 95_000 })], 100_000)?.id).toBe("b");
