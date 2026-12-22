@@ -30,7 +30,7 @@ function army(w: World, staged: number, out: number) {
   const stage = { x: c.x + ((far.x - c.x) / len) * 9, y: c.y + ((far.y - c.y) / len) * 9 };
   for (let i = 0; i < staged; i++) spawnUnit(w, "stinger", "red", stage.x + (i % 5) * 0.7 - 1.4, stage.y + Math.floor(i / 5) * 0.7 - 1.4);
   // guards at home, so the economy guard takes nobody from the wave
-  for (let i = 0; i < 8; i++) spawnUnit(w, "stinger", "red", c.x + 2.2 + (i % 2) * 0.7, c.y + 0.5 + Math.floor(i / 2) * 0.7);
+  for (let i = 0; i < 12; i++) spawnUnit(w, "stinger", "red", c.x + 2.2 + (i % 2) * 0.7, c.y + 0.5 + Math.floor(i / 2) * 0.7);
   for (let i = 0; i < out; i++) {
     const u = spawnUnit(w, "stinger", "red", w.width / 2 + (i % 5) * 0.7, w.height / 2 + Math.floor(i / 5) * 0.7);
     u.order = { type: "move", x: w.width / 2 + 20, y: w.height / 2 + 20 };
@@ -63,7 +63,7 @@ describe("the size of a wave", () => {
     const n = atBar("normal");
     const { far } = army(w, n, 26);
     const s = commander("normal");
-    const total = (n + 34) * per;
+    const total = (n + 38) * per;
     expect(n * per).toBeLessThan(total * DIFFICULTY.normal.waveShare); // (short of its share…)
     expect(n * per).toBeGreaterThan(total * DIFFICULTY.normal.waveShare * 0.5); // (…and over half of it)
     expect(waveSize(tickAi(w, "red", s), far)).toBe(0);
@@ -82,6 +82,21 @@ describe("the size of a wave", () => {
     w.tick += 65 * TICK_RATE;
     tickAi(w, "red", s);
     expect(s.gatheredAt).toBeUndefined();
+  });
+
+  it("keeps counting the wait when a few units are called away for a moment", () => {
+    const w = field();
+    const n = atBar("normal");
+    const { far } = army(w, n, 26);
+    const s = commander("normal");
+    tickAi(w, "red", s);
+    const staged = [...w.units.values()].filter((u) => u.faction === "red").slice(0, 2);
+    for (const u of staged) w.units.delete(u.id);
+    w.tick += 40 * TICK_RATE;
+    expect(waveSize(tickAi(w, "red", s), far)).toBe(0); // (under the old bar now)
+    for (const u of staged) w.units.set(u.id, u);
+    w.tick += 25 * TICK_RATE;
+    expect(waveSize(tickAi(w, "red", s), far)).toBe(n);
   });
 
   it("doesn't count the wait from an attack it called off", () => {
@@ -109,7 +124,7 @@ describe("the size of a wave", () => {
 
   it("is what it always was on Easy, however big the army", () => {
     const w = field();
-    const { far } = army(w, atBar("easy"), 26);
+    const { far } = army(w, atBar("easy"), 45);
     expect(waveSize(tickAi(w, "red", commander("easy")), far)).toBe(atBar("easy"));
   });
 });

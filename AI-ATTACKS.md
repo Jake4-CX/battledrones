@@ -20,11 +20,11 @@ difficulty chosen.
 
 ## Rules
 
-- **In a four-sided match a wave is a share of the army.** It leaves when what has
+- **With more than two sides, a wave is a share of the army.** It leaves when what has
   gathered reaches the old bar *and* a quarter of the whole army. Small armies attack as
-  before.
+  before. A Goliath waiting to walk with the wave counts toward it.
 - **It doesn't wait for ever.** Once the old bar has been met for 60 s, half that share
-  will do.
+  will do. A few units called away for a moment don't start the wait over.
 - **1v1s, the campaign and Easy play exactly as before.**
 - No new income, sight or reactions for the AI at any level.
 

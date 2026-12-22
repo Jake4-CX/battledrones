@@ -202,7 +202,7 @@ export const DIFFICULTY: Record<
   Difficulty,
   {
     label: string; interval: number; incomeMult: number; extraHarvesters: number; assaultMult: number; harass: boolean;
-    /** Four-sided matches: share of the whole army that must gather before a wave goes (0: the assault threshold alone decides, AI-ATTACKS.md). */
+    /** With more than two sides: share of the whole army that must gather before a wave goes (0: the assault threshold alone decides, AI-ATTACKS.md). */
     waveShare: number;
     /** Personalities this difficulty picks from at random. */
     pool: StrategyName[];
@@ -1077,8 +1077,7 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
     // (a full army goes with most of what it has, however cheap: no more is coming, TROOP-LIMIT.md)
     const full = armyFull(spare) ? armyValue * FULL_LAUNCH : Infinity;
     const small = Math.min(airWar ? assaultAt : Math.max(450, assaultAt * WAVE_LAUNCH), full);
-    if (stagedValue < small) s.gatheredAt = undefined;
-    else s.gatheredAt ??= w.tick;
+    if (stagedValue >= small) s.gatheredAt ??= w.tick; // (a few called away for a moment don't start the wait over)
     const waited = (w.tick - (s.gatheredAt ?? w.tick)) / TICK_RATE;
     // (a 1v1 keeps its steady waves: rare big ones left more of them undecided, AI-ATTACKS.md)
     const launchAt = Math.min(waveBar(small, armyValue, multi ? diff.waveShare : 0, waited), full);
