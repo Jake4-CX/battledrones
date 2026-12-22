@@ -24,18 +24,12 @@
 // vehicles), Condor drops by destination, island Uplink captures, retakes and
 // crewed time, deaths near Uplinks, and the cost.
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
-import * as balance from "../src/sim/balance";
 import { STRATEGIES, type StrategyName } from "../src/sim/ai/commander";
-import { CONDOR_AI } from "../src/sim/ai/condor";
-import { GOLIATH_AI } from "../src/sim/ai/goliath";
-import { MENDER_AI } from "../src/sim/ai/menders";
-import { AIRLIFT } from "../src/sim/ai/airlift";
-import { RECYCLER_AI } from "../src/sim/ai/recycler";
-import { RESEARCH_AI } from "../src/sim/ai/research";
 import { MAPS } from "../src/sim/maps";
 import type { Faction } from "../src/sim/types";
 import { isMutatorId } from "../src/sim/rules";
 import { playMatch, type Match, type UnitGroup } from "./pacing-match";
+import { applyTune, tuneOf } from "./tune";
 import type { Difficulty } from "../src/sim/ai/commander";
 
 const SIDES: Faction[] = ["blue", "red"];
@@ -45,23 +39,10 @@ function arg(name: string): string | undefined {
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
 
-function applyTune(json: string | undefined): void {
-  if (!json) return;
-  const roots: Record<string, unknown> = { ...balance, STRATEGIES, RESEARCH_AI, RECYCLER_AI, CONDOR_AI, GOLIATH_AI, MENDER_AI, AIRLIFT, MAP: Object.fromEntries(MAPS.map((m) => [m.id, m])) };
-  for (const [path, v] of Object.entries(JSON.parse(json) as Record<string, unknown>)) {
-    const parts = path.split(".");
-    let o = roots as Record<string, unknown>;
-    for (const p of parts.slice(0, -1)) o = o[p] as Record<string, unknown>;
-    const last = parts[parts.length - 1]!;
-    if (!o || !(last in o)) throw new Error(`no such tunable: ${path}`);
-    o[last] = v;
-  }
-}
-
 function run(): void {
   const out = process.argv[3];
   if (!out) throw new Error("usage: pacing.ts run <out.jsonl> [--seeds N] [--shard i/n] [--maps a,b] [--tune JSON]");
-  applyTune(arg("--tune"));
+  applyTune(tuneOf(process.argv));
   const seeds = Number(arg("--seeds") ?? 1);
   const skip = Number(arg("--skip") ?? 0);
   const [shard, shards] = (arg("--shard") ?? "0/1").split("/").map(Number) as [number, number];

@@ -311,6 +311,10 @@ npm run build          # typecheck + production build into dist/
 npm run smoke          # headless Playwright test of the real touch flow (against dist/)
 npm run smoke -- --side=red   # the same flow playing red against a blue AI (SOUND-DUEL.md)
 npm run build:pages    # build current game + all version tags into _site/
+npm run lab -- check   # while building: types and the tests a change touches (--full: all that a merge needs)
+npm run lab -- ask <question>   # put a question to AI matches, half of the computer at the lowest priority;
+                       #   matches already played on the same code aren't played again (TEST-LAB.md).
+                       #   Watch it at /lab on the dev server, from a phone too
 npm run balance duels  # cost-equal unit duel matrix
 npm run balance matches [map]   # AI-vs-AI round robin (openers + objectives; --classic / --no-objectives),
                        # with the Goliath numbers (--no-goliath bans it, for an A/B run)

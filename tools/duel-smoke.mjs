@@ -101,6 +101,7 @@
 //    the slowed frames don't hold them) and takes the screenshot with any
 //    finite one left fast-forwarded, so nothing is caught mid-way.
 import { chromium } from "playwright-core";
+import { GL_ARGS } from "./gl.mjs";
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { join, extname, dirname } from "node:path";
@@ -165,9 +166,9 @@ if (!urlArg) {
     res.writeHead(200, { "content-type": MIME[extname(file)] ?? "application/octet-stream" });
     res.end(readFileSync(file));
   });
-  await new Promise((r) => server.listen(8897, r));
+  await new Promise((r) => server.listen(0, r));
 }
-const base = new URL(urlArg ?? "http://localhost:8897/");
+const base = new URL(urlArg ?? `http://localhost:${server.address().port}/`);
 const urlFor = (seat) => {
   const u = new URL(base);
   u.searchParams.set("duel", "relay");
@@ -275,7 +276,7 @@ const browser = await chromium.launch({
   executablePath: exe,
   // (no bundled Chromium here, e.g. on a Windows or Mac dev machine: PW_CHANNEL=chrome uses the installed one)
   ...(!exe && process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}),
-  args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"]
+  args: [...GL_ARGS, "--autoplay-policy=no-user-gesture-required"]
 });
 /** Each phone's menu: the host offers its map and mutators; the guest's own picks must not matter. */
 const SETTINGS = {

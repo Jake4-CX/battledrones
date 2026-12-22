@@ -6,6 +6,7 @@ import { defineConfig, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { MAP_ART, MAP_ART_MAX } from "./src/game/map-art";
 import { duelHash, ffaHash, simHash } from "./tools/arena/files";
+import { labPage } from "./tools/lab/page";
 
 /**
  * Each map's terrain revision: a hash of its painted chunks (art/terrain.py
@@ -47,7 +48,8 @@ function showcaseBattles(): Plugin {
 export default defineConfig({
   // Local builds are portable; Pages supplies an absolute base for each version.
   base: "./",
-  server: { host: true },
+  // (.lab: the test lab writes there once a second)
+  server: { host: true, watch: { ignored: ["**/.lab/**"] } },
   define: {
     __TERRAIN_REVS__: JSON.stringify(terrainRevisions()),
     // the sim this build plays: the battle viewer checks a record played by other code before it vouches for it
@@ -79,6 +81,7 @@ export default defineConfig({
   },
   plugins: [
     showcaseBattles(),
+    labPage(),
     VitePWA({
       registerType: "autoUpdate",
       // precache the shell, icons and menu art; painted map terrain

@@ -13,15 +13,7 @@ import { allBandTables, bandKey } from "../src/link/modem/tables";
 import { Tracker } from "../src/link/modem/tracker";
 import type { ModemMode } from "../src/link/transport";
 import { hash32 } from "../src/sim/rand";
-
-function rng(seed: number) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+import { garbage, rng } from "./garbage";
 
 const bitsOf = (s: string) => {
   const b: number[] = [];
@@ -116,38 +108,8 @@ describe("convolutional code and Viterbi", () => {
     expect(gated).toBeLessThan(5);
   });
 
-  // a million garbage packets in four parts (each part well inside its timeout on a slow machine)
-  for (const part of [0, 1, 2, 3]) {
-    it(
-      `with the gate and the CRC, accepts none of a million garbage packets (part ${part + 1} of 4)`,
-      () => {
-        const r = rng(4 + part * 1000);
-        const cap = 188;
-        let gateStops = 0;
-        let accepted = 0;
-        let closest = 1;
-        for (let n = 0; n < 250_000; n++) {
-          // garbage: what a receiver makes of noise, soft values of random sign and size
-          for (let i = 0; i < 2 * steps; i++) soft[i] = (r() - 0.5) * 8;
-          v.decode(soft, steps, out);
-          const errs = gateErrors(out, steps, soft);
-          closest = Math.min(closest, errs / (2 * steps));
-          if (!gatePasses(errs, steps)) {
-            gateStops++;
-            continue;
-          }
-          let got = 0;
-          for (let i = 0; i < 16; i++) got = (got << 1) | out[cap + i]!;
-          if (crc16(out, cap, CRC_INIT) === got) accepted++;
-        }
-        expect(accepted).toBe(0);
-        // the gate alone stops every one of them, and none comes within a point of it (11.4% at the least in the million)
-        expect(gateStops).toBe(250_000);
-        expect(closest).toBeGreaterThan(GATE_LIMIT + 0.01);
-      },
-      180_000
-    );
-  }
+  // (parts 3 and 4: link-fec-b.test.ts)
+  garbage([0, 1]);
 
   it(
     "a real stream decoded wrongly (in the other mode, a symbol off, with another packet's scrambler) never passes the gate either",

@@ -1,0 +1,51 @@
+[
+  {
+    "run": "2026-12-22T18-27-55-continent",
+    "feature": "test-lab",
+    "date": "2026-12-22",
+    "title": "continent",
+    "asks": "Do Continent's wars end by themselves, without either team favoured?",
+    "answer": "yes",
+    "rules": [
+      "matches ended within 65 minutes: 14 (at least 13)",
+      "won by blue and green: 8 (at most 10)",
+      "won by red and purple: 4 (at most 10)"
+    ],
+    "jobs": "16 done",
+    "secs": 491,
+    "commit": "4dd01d1+",
+    "lines": []
+  },
+  {
+    "run": "2026-12-22T19-22-56-beatable",
+    "feature": "test-lab",
+    "date": "2026-12-22",
+    "title": "beatable",
+    "asks": "Does a patient beginner beat the Easy AI?",
+    "answer": "yes",
+    "rules": [
+      "won by the beginner: 65 (at least 62)"
+    ],
+    "jobs": "63 reused, 2 stopped, 6 done, 1 skipped",
+    "secs": 5,
+    "commit": "1e9c910+",
+    "lines": []
+  },
+  {
+    "run": "2026-12-22T19-30-41-check",
+    "feature": "test-lab",
+    "date": "2026-12-22",
+    "title": "check --full",
+    "asks": "Is this ready to merge?",
+    "answer": "yes",
+    "rules": [],
+    "jobs": "6 done",
+    "secs": 128,
+    "commit": "7619d7a",
+    "lines": [
+      "Tests: 2,206 passed, 116 of 116 files",
+      "The types cover src, tests, and of the tools only what the tests import.",
+      "The rules and the AI are as they were: no AI matches needed."
+    ]
+  }
+]

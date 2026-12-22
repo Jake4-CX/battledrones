@@ -9,27 +9,11 @@
 // decent   = the beginner's macro, looking every second and attacking with 8+ units.
 // None touches calldowns, Uplinks or crates (tools/scripted-player.ts).
 // Every map × every personality the difficulty draws × each of the three openers.
-import * as balance from "../src/sim/balance";
-import { DIFFICULTY, STRATEGIES, type Difficulty } from "../src/sim/ai/commander";
-import { CONDOR_AI } from "../src/sim/ai/condor";
-import { GOLIATH_AI } from "../src/sim/ai/goliath";
-import { MENDER_AI } from "../src/sim/ai/menders";
+import { DIFFICULTY, type Difficulty } from "../src/sim/ai/commander";
 import { MAPS } from "../src/sim/maps";
 import { OPENER_IDS } from "../src/sim/openers";
 import { PROFILES, playerMatch, type PlayerMatch } from "./scripted-player";
-
-function applyTune(json: string | undefined): void {
-  if (!json) return;
-  const roots: Record<string, unknown> = { ...balance, STRATEGIES, DIFFICULTY, CONDOR_AI, GOLIATH_AI, MENDER_AI };
-  for (const [path, v] of Object.entries(JSON.parse(json) as Record<string, unknown>)) {
-    const parts = path.split(".");
-    let o = roots as Record<string, unknown>;
-    for (const p of parts.slice(0, -1)) o = o[p] as Record<string, unknown>;
-    const last = parts[parts.length - 1]!;
-    if (!o || !(last in o)) throw new Error(`no such tunable: ${path}`);
-    o[last] = v;
-  }
-}
+import { applyTune, tuneOf } from "./tune";
 
 function main(): void {
   const arg = (n: string) => { const i = process.argv.indexOf(n); return i >= 0 ? process.argv[i + 1] : undefined; };
@@ -37,7 +21,7 @@ function main(): void {
   const profile = PROFILES[pos[0] ?? "beginner"]!;
   const diff = (pos[1] ?? "easy") as Difficulty;
   const seeds = Number(pos[2] ?? 1);
-  applyTune(arg("--tune"));
+  applyTune(tuneOf(process.argv));
   const maps = arg("--maps")?.split(",") ?? MAPS.map((m) => m.id);
   const [shard, shards] = (arg("--shard") ?? "0/1").split("/").map(Number) as [number, number];
   const rows: PlayerMatch[] = [];

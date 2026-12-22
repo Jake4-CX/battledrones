@@ -8,6 +8,7 @@
 // "Playing red"); every check asks the page which side it plays (window.__bd.player).
 // Usage: node tools/smoke.mjs [width] [height] [--shots] [url] [--side=red]
 import { chromium } from "playwright-core";
+import { GL_ARGS } from "./gl.mjs";
 import { createServer } from "node:http";
 import { readFileSync, existsSync, writeFileSync } from "node:fs";
 import { join, extname, dirname } from "node:path";
@@ -36,9 +37,9 @@ if (!urlArg) {
     res.writeHead(200, { "content-type": MIME[extname(file)] ?? "application/octet-stream" });
     res.end(readFileSync(file));
   });
-  await new Promise((r) => server.listen(8899, r));
+  await new Promise((r) => server.listen(0, r)); // (any free port: several sizes can run beside each other)
 }
-const target = new URL(urlArg ?? "http://localhost:8899/");
+const target = new URL(urlArg ?? `http://localhost:${server.address().port}/`);
 if (side === "red") target.searchParams.set("side", "red");
 const url = target.href;
 
@@ -47,7 +48,7 @@ const browser = await chromium.launch({
   executablePath: exe,
   // (no bundled Chromium here, e.g. on a Windows or Mac dev machine: PW_CHANNEL=chrome uses the installed one)
   ...(!exe && process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}),
-  args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
+  args: GL_ARGS
 });
 const page = await browser.newPage({ viewport: { width: +w, height: +h }, deviceScaleFactor: 2, hasTouch: true });
 const errors = [];
