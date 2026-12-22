@@ -92,6 +92,8 @@ chevron (`ui/hscroll.ts`).
 | Ashlands | 64² | Volcanic | Lava rivers carve three plateaus joined by bridges; air rules |
 | Blackwood | 84² | Temperate | Woods over half the map, which no vehicle crosses: tanks keep to three roads and their glades, squads come through the trees (NEW-MAPS.md) |
 | Highgate | 84² | Desert | A rock wall round each base with two gates: two fields inside, the rest and every crystal outside |
+| Whitecliff | 80² | Arctic | Bases up on high ground with two ramps each, the crystals in the valley between, a small shelf with a field in each empty corner (HIGH-GROUND.md) |
+| Tableland | 80² | Desert | Low bases round a great mesa: the crystals and an Uplink on top, two ramps up for each side, a way round at its foot (HIGH-GROUND.md) |
 | Compass Rose | 72² | Arctic | Four players, one per corner: frozen streams with a bridge and a ford split the quarters, five Uplinks (the centre and one by each bridge); a free-for-all (see FFA.md) |
 | Ring of Fire | 88² | Volcanic | Four players round a lake of lava: four bridges to a rich island, a ring road, a small bridge between each two neighbours |
 | Continent | 250² | Temperate | Four players and a long march between them: a river from each edge with two bridges and a ford, a ring of mountains round the richest crystals; its own rules, and no Rich or Ludicrous Fields (see *Continent*) |
@@ -2605,7 +2607,9 @@ y up.
   close in. Pan keeps the ground under the finger, pinch/wheel zoom keeps
   the point under the anchor, and every screen↔ground conversion (taps,
   edge arrows, the minimap's view trapezoid, earshot) goes through it.
-  Shake is an offset in the camera plane.
+  Shake is an offset in the camera plane. On maps with **high ground**
+  (`three/high.ts`, HIGH-GROUND.md) all of it goes by the land's real height,
+  and close in the camera climbs with it.
 - **Terrain** (`three/terrain.ts`, with `terrain-glsl.ts`, `terrain-props.ts`,
   `terrain-tex.ts` and `terrain-bridges.ts`): the map grid becomes a
   heightfield (3 samples per tile): each terrain type has a base height

@@ -1,6 +1,6 @@
 # High ground
 
-Status: **being built** (plans/2026-12-22-high-ground.md), approved by the player on
+Status: **built** (plans/2026-12-22-high-ground.md), approved by the player on
 2026-12-22.
 
 ## Intent
@@ -39,11 +39,15 @@ look like dark stains, and taller rock looks the same as today. A sharp edge sho
   in between on ramps. It comes from the map's own paint, isn't part of the `World`, and so
   isn't in checksums, replays or what's sent online.
 - **The ground** (`three/high.ts`, no engine): the levels become a smooth height, flat on top and
-  below, sloping only on ramps and dropping only inside the cliff tiles. A storey is 1.6 tiles.
-- **The camera** keeps its path over flat land. What changes is where a tap lands: the first
-  ground under the finger, cliff or top. Dragging, zooming and centring hold on to the ground's
+  below, sloping only on ramps and dropping only inside the cliff tiles. A storey is 2.2 tiles and a cliff about a tile and a half
+  thick: at 1.6 and thicker, a cliff looked like a wall standing on flat land.
+- **The camera** keeps its path over flat land, but close in it climbs with the ground, or units
+  up there would fill a phone held sideways. A tap lands on the first ground under the finger,
+  cliff or top. Dragging, zooming and centring hold on to the ground's
   real height. Everything drawn over the map (bars, arrows, labels) starts from it too.
 - **Aircraft** climb before the cliff and come down after it, never through it.
+- **Small marks on the ground** (a unit's ring) stay about level with the unit instead of climbing
+  the wall beside it.
 - With no high ground every one of these gives the same number as before.
 
 ## Approaches
@@ -60,9 +64,25 @@ look like dark stains, and taller rock looks the same as today. A sharp edge sho
 - Shots fly straight: one fired from right under a cliff can pass through its edge.
 - A duel's lobby now names up to 11 built-in maps (it was 8): the codes 13 to 15 were free, and
   two phones only pair on the same build.
+- A ring at the very foot of a cliff is partly hidden inside the wall.
 
 ## Checked by
 
-Tests for the shape, the ramps and fairness; the lab's `sides` question on each new map (18
-matches), `quick`, and pictures in the game. No matches on the old maps beyond `quick`: their
-terrain must be byte for byte the same.
+Tests for the shape, the ramps and fairness, and pictures in the game. No matches on the old maps
+beyond the lab's `quick`: their terrain is byte for byte the same.
+
+## Measured (AI against AI, 2026-12-22)
+
+| | Whitecliff | Tableland |
+|---|---|---|
+| Same style at both ends, won by blue – red | 19 – 19 of 46 | 23 – 29 of 54 |
+| Undecided after 40 minutes | 8 | 2 |
+| Every pair of styles, won by blue – red | 12 – 8 of 30 | 13 – 13 of 30 |
+| Decided in the middle match of those (25-minute cap) | 14:33 | 17:27 |
+| Ground units standing over 20 s on their way somewhere | 1.3% | 0.7% |
+
+- Tableland's first 18 matches went 4 – 13. 36 more on fresh seeds went 19 – 16, so its ends are
+  taken as equal; all 54 are in the table.
+- For comparison: Highgate leaves 2 of 18 undecided and Blackwood 3 of 18; on Highgate units
+  stand still 1.0% of the time. On Whitecliff it is mostly Skyforce against itself that doesn't end.
+- Every ramp is used, and Last Stand's waves reach the base on both maps.

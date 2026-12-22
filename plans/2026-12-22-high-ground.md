@@ -12,7 +12,7 @@
 
 ## Global Constraints
 - `src/sim`: only `maps.ts` changes. The old maps' terrain stays byte for byte the same.
-- A storey is `STOREY = 1.6` tiles. Ramps at least 6 tiles wide.
+- A storey is `STOREY = 2.2` tiles (planned as 1.6: it read as a wall on flat land). Ramps at least 6 tiles wide.
 - With no high ground, camera and heights give exactly today's numbers.
 - Archipelago stays last in `MAPS`; `DAILY_MAPS` untouched.
 - Matches only through the test lab; browsers on the graphics card.
