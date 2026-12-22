@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { STRATEGIES } from "../src/sim/ai/commander";
 import { UNITS } from "../src/sim/balance";
 import type { Faction, World } from "../src/sim/types";
-import { checks } from "../tools/lab/checks";
+import { checks, whyFailed } from "../tools/lab/checks";
 import { forPage, liveRun } from "../tools/lab/page-data";
 import { play, playAll, winners } from "../tools/lab/players";
 import { QUESTIONS, ask, type Asked } from "../tools/lab/questions";
@@ -349,18 +349,23 @@ describe("the checks", () => {
     expect(ids(false, ["src/ui/menus.ts"])).toEqual(["types", "tests"]);
     const quick = checks(false, [], "c3fab02", 8).jobs[1]!.args;
     expect(quick.slice(quick.indexOf("--changed"), quick.indexOf("--changed") + 2)).toEqual(["--changed", "c3fab02"]);
-    expect(ids(true, [])).toEqual(["build", "tests", "pages", "smoke-390x844", "smoke-844x390", "smoke-1280x720", "duel"]);
+    expect(ids(true, [])).toEqual(["build", "tests", "duel", "smoke-390x844", "smoke-844x390", "smoke-1280x720"]);
     expect(args([])).not.toContain("--changed");
   });
 
-  it("play in a browser only what was built, and one at a time", () => {
-    for (const j of checks(true, [], "main", 8).jobs.filter((j) => /smoke|duel/.test(j.id))) expect(j).toMatchObject({ after: ["build"], slots: 8 });
+  it("play in a browser only what was built, in the one place the tests leave free", () => {
+    for (const j of checks(true, [], "main", 8).jobs.filter((j) => /smoke|duel/.test(j.id))) expect(j).toMatchObject({ after: ["build"], slots: 1 });
+    expect(checks(true, [], "main", 8).jobs.find((j) => j.id === "tests")!.slots).toBe(7);
   });
 
   it("leave out the sound link's two long files, and say so, unless something of it changed", () => {
     expect(args(["src/sim/combat.ts"])).toMatch(/link-rig.*link-modem/);
     expect(checks(true, [], "main", 8).lines.join()).toMatch(/link-rig/);
     for (const f of ["src/link/fec.ts", "src/versus/lobby.ts", "tests/link-rig.test.ts", "radio-probe.html"]) expect(args([f]), f).not.toMatch(/link-rig/);
+  });
+
+  it("test the pages archive only when it changed: it needs a zip program, which Windows lacks", () => {
+    expect(ids(true, ["tools/pages-archive.mjs"])).toContain("pages");
   });
 
   it("say whether the matches need playing again", () => {
@@ -398,5 +403,18 @@ describe("the page is told", () => {
   it("only one live run at most is what the lab allows", () => {
     expect(liveRun([run("b", { ended: undefined, beat: 95_000 })], 100_000)?.id).toBe("b");
     expect(liveRun([run("b", { ended: undefined, beat: 80_000 }), run("a")], 100_000)).toBeUndefined();
+  });
+});
+
+describe("why a check failed", () => {
+  it("is the first line that says so, not the last of the log", () => {
+    const smoke = "menu up\nnode:internal/process:394\n    throw e;\n\npage.tap: TimeoutError: Timeout 30000ms exceeded.\nCall log:\n  name: 'TimeoutError'\n}\n\nNode.js v22.17.0\n";
+    expect(whyFailed(smoke)).toBe("page.tap: TimeoutError: Timeout 30000ms exceeded.");
+    expect(whyFailed("ok\nFAIL: the match didn't start\nSMOKE FAILED\n")).toBe("FAIL: the match didn't start");
+    expect(whyFailed("\u001b[96msrc/a.ts\u001b[0m(3,5): error TS2322: no\nsrc/b.ts(1,1): error TS1: no")).toBe("src/a.ts(3,5): error TS2322: no");
+  });
+  it("is the last line when none does, and something when the log is empty", () => {
+    expect(whyFailed("one\ntwo\n\n")).toBe("two");
+    expect(whyFailed("")).toBe("it said nothing");
   });
 });

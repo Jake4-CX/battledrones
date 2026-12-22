@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { build } from "esbuild";
 import { ROOT } from "../arena/files";
 import { tuneOf } from "../tune";
-import { checks } from "./checks";
+import { checks, whyFailed } from "./checks";
 import { diskFiles } from "./files";
 import { liveRun } from "./page-data";
 import { QUESTIONS, ask, type AskOptions } from "./questions";
@@ -81,7 +81,7 @@ async function go(run: RunView, tasks: Task[], settled: () => boolean, answer: (
   };
   const progress = (): void => {
     const left = tasks.filter((t) => t.view.state === "waiting" || t.view.state === "playing").length;
-    say(`  ${tasks.length - left} of ${tasks.length}${run.due ? `, ${mmss((run.due - Date.now()) / 1000)} left (${clock(run.due)})` : ""}${run.rules.length ? `; ${run.rules.map(ruleText).join("; ")}` : ""}`);
+    say(`  ${tasks.length - left} of ${tasks.length}${run.due ? `, ${mmss(Math.max(1, (run.due - Date.now()) / 1000))} left (${clock(run.due)})` : ""}${run.rules.length ? `; ${run.rules.map(ruleText).join("; ")}` : ""}`);
   };
   const close = (a: RunView["answer"]): void => {
     run.answer = a;
@@ -214,27 +214,29 @@ async function check(full: boolean): Promise<number> {
   const plan = checks(full, changed, base, slots);
   const run = newRun(full ? "check --full" : "check", full ? "Is this ready to merge?" : "Do the types and the touched tests hold?");
   run.lines = plan.lines;
+  let counted = ""; // what the tests said last
   const tasks = plan.jobs.map((c): Task => {
     const view: JobView = { label: c.label, state: "waiting" }, timed = `${run.title}: ${c.id}`, log = `.lab/logs/${c.id}.log`;
     const start = (): ReturnType<Job["start"]> => {
       mkdirSync(join(ROOT, ".lab/logs"), { recursive: true });
       const to = openSync(join(ROOT, log), "w"), t0 = Date.now(), tests = c.id === "tests";
-      // (no Chromium comes with the project: the browser checks use the installed Chrome unless told otherwise)
-      const env = { NO_COLOR: "1", PW_CHANNEL: "chrome", ...process.env };
+      // (the installed Chrome, as no Chromium comes with the project; and the graphics card: drawing without one takes
+      // the whole processor whatever its limits, tools/gl.mjs)
+      const env = { NO_COLOR: "1", PW_CHANNEL: "chrome", PW_GPU: "1", ...process.env };
       const child = spawn(process.execPath, c.args, { cwd: ROOT, env, stdio: tests ? ["ignore", to, to, "ipc"] : ["ignore", to, to] });
       closeSync(to);
       let failed: string[] = [];
       child.on("message", (m: { files: number; of: number; passed: number; failed: string[] }) => {
         failed = m.failed;
         view.part = m.of ? m.files / m.of : 0;
-        view.note = `${m.passed.toLocaleString("en")} passed${m.failed.length ? `, ${m.failed.length} failed` : ""}, ${m.files} of ${m.of} files`;
+        view.note = counted = `${m.passed.toLocaleString("en")} passed${m.failed.length ? `, ${m.failed.length} failed` : ""}, ${m.files} of ${m.of} files`;
       });
       const done = new Promise<Outcome>((ok, bad) => {
         child.on("error", bad);
         child.on("close", (n) => {
           if (n === 0) store.tookNow(timed, (Date.now() - t0) / 1000);
-          const tail = readFileSync(join(ROOT, log), "utf8").trim().split("\n").slice(-3).join(" / ").slice(0, 300);
-          ok(n === 0 ? { ok: true } : { ok: false, note: `${failed.length ? failed.slice(0, 5).join("; ") : tail} (${log})` });
+          const why = n === 0 ? "" : failed.length ? failed.slice(0, 5).join("; ") : whyFailed(readFileSync(join(ROOT, log), "utf8"));
+          ok(n === 0 ? { ok: true } : { ok: false, note: `${why} (${log})` });
         });
       });
       return { done, stop: () => end(child) };
@@ -243,8 +245,7 @@ async function check(full: boolean): Promise<number> {
   });
   run.jobs = tasks.map((t) => t.view);
   return go(run, tasks, () => false, (broken) => {
-    // (what the tests counted is worth keeping with the result)
-    for (const t of tasks) if (t.job.id === "tests" && t.view.note) run.lines = [`${t.view.label}: ${t.view.note}`, ...run.lines];
+    if (counted) run.lines = [`Tests: ${counted}`, ...run.lines];
     return broken ? "no" : "yes";
   });
 }
