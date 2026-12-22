@@ -94,6 +94,7 @@ chevron (`ui/hscroll.ts`).
 | Highgate | 84² | Desert | A rock wall round each base with two gates: two fields inside, the rest and every crystal outside |
 | Compass Rose | 72² | Arctic | Four players, one per corner: frozen streams with a bridge and a ford split the quarters, five Uplinks (the centre and one by each bridge); a free-for-all (see FFA.md) |
 | Ring of Fire | 88² | Volcanic | Four players round a lake of lava: four bridges to a rich island, a ring road, a small bridge between each two neighbours |
+| Continent | 250² | Temperate | Four players and a long march between them: a river from each edge with two bridges and a ford, a ring of mountains round the richest crystals; its own rules, and no Rich or Ludicrous Fields (see *Continent*) |
 | Archipelago | 108² | Tropical | Seven island Uplinks only troops flown in by Condor can take; two bridges, scarce scrap (see *The Archipelago*) |
 
 Terrain matters (numbers in `TERRAIN` in `src/sim/balance.ts`):
@@ -141,6 +142,24 @@ on the move may drift a little before its hunter plans again, and a unit bound
 for where a teammate close by is already going follows its route
 (`movement.ts followRoute`). The AI builds nothing that would seal a pocket of
 ground (`placement.ts sealsGround`). Why, and what it measured: ROUTES.md.
+
+### Continent
+
+A giant map for matches of 45 to 60 minutes (CONTINENT.md has why, and what it measured).
+What makes them end is in its `MapDef`, applied by `maps.ts applyMapRules`:
+
+- `fieldMult: 0.3`: 30% of the usual scrap and crystal in every field.
+- `armyMult: 2`: armies of 30, 70 and 120 by HQ level.
+- `finalAssault: 2400`: from 40:00 attacks do half the usual damage more to buildings for
+  each minute that passes, every side's alike (`sim/final-assault.ts`, used by
+  `combat.ts applyDamage`; `FINAL_ASSAULT` in `balance.ts`). Worked out from the tick, so
+  there is nothing to keep in step. Units take the usual damage, and nothing wears down by
+  itself. `render/final-assault.ts` warns at 35:00, 39:00 and 39:50, and the clock's pill
+  counts down, then says how many times the damage is.
+- `bannedMutators`: **Rich Fields and Ludicrous Fields are switched off here**, since that
+  much scrap would undo the above, and Robot Love, as on every four-player map. Each has
+  its own reason in the picker (`banReasons`).
+- Its ground is painted at 20 px a tile, not 48 (`game/map-art.ts terrainPaint`).
 
 ### The Archipelago
 
@@ -669,7 +688,7 @@ sight. An enemy building out of sight keeps the level last seen. Looks only.
 **Troop limit** (TROOP-LIMIT.md; `TROOPS` in `balance.ts`, `troops.ts`): army
 15 / 35 / 60 and Harvesters 3 / 5 / 7 by HQ level, counted apart from the world
 each time (field, aboard Condors, in training). A Mastodon or Hornet takes 2
-room, a Goliath 5. Ludicrous Fields doubles the army; Nomads and Goliath Armada
+room, a Goliath 5. Ludicrous Fields doubles the army, as Continent does; Nomads and Goliath Armada
 start at the top limits; ops have none. Free units may go over. With a full
 army the AI attacks and levels up, and it keeps the room for a Goliath it saves
 for.
@@ -2237,7 +2256,8 @@ Reasons to come back between matches. Spectated games never count.
   (`sim/ceasefire.ts` says whether it's on and whose a tile is; movement,
   combat, building, digging and the AI all ask it, and `render/border.ts`
   draws it); `Rules.fieldMult` fills the fields 3 or 10 times over, and
-  Ludicrous Harvesters dig and carry twice as much (`Rules.digMult`).
+  Ludicrous Harvesters dig and carry twice as much (`Rules.digMult`). Both are
+  switched off on Continent (CONTINENT.md).
   Air War conflicts with both infantry mutators (it bans their units), and
   Air War and Infantry War each conflict with Nomads, Robot Love and
   Goliath Armada (they ban the Goliath; Armada also conflicts with Nomads
@@ -2866,7 +2886,7 @@ tools/        # map export, balance harness, pacing panel, smoke test, screensho
   Input produces **commands** applied at tick boundaries; the sim is
   deterministic and testable.
 - One 2048² mipmapped sprite atlas (WebP, ~1.3 MB); painted terrain as
-  1024 px chunks per map (48 px per tile).
+  1024 px chunks per map (48 px per tile; Continent's, at 20, are 1000 px).
 
 ## Explicitly out of scope (for now)
 

@@ -14,7 +14,7 @@ troops a side can have, as Age of Empires' population limit does.
 | | HQ Lv 1 | HQ Lv 2 | HQ Lv 3 |
 |---|---|---|---|
 | Army | 15 | 35 | 60 |
-| Army under Ludicrous Fields | 30 | 70 | 120 |
+| Army under Ludicrous Fields, and on Continent (CONTINENT.md) | 30 | 70 | 120 |
 | Harvesters | 3 | 5 | 7 |
 
 - **Two counts,** so nobody scraps Harvesters to fit another tank. The army is

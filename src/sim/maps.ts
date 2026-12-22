@@ -562,7 +562,7 @@ export const MAPS: MapDef[] = [
     players: 4,
     seed: 211,
     starSecs: 3000,
-    blurb: "Four nations, a long march apart. From 40:00 the Final Assault: buildings fall ever faster.",
+    blurb: "Four nations, a long march apart. From 40:00 the Final Assault: attacks hit buildings harder every minute.",
     uplinks: [[125, 125], [52, 125]],
     dropSites: [[90.5, 160.5], [50.5, 160.5], [90.5, 205.5]],
     lastStand: false,

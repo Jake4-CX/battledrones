@@ -53,4 +53,4 @@ Known: the AI builds no Depot for a field more than 24 tiles from its HQ
 
 Continent (250), several AI opponents by choice, teams and the setup screen:
 the next projects, in the order agreed (setup screen, teams, faster
-route-finding, then the giant map).
+route-finding, then the giant map). All built since: Continent is in CONTINENT.md.
