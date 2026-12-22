@@ -30,7 +30,7 @@ look like dark stains, and taller rock looks the same as today. A sharp edge sho
 - Cliffs follow from the shape: high land near lower land turns to rock by itself. No map can
   have an edge you can drive off, or a cliff with a gap.
 - Ramps are cut into the high ground, at least 6 tiles wide, a road up the middle and rough
-  ground beside it. Nothing can be built on rough ground, so no building shuts a ramp.
+  ground beside it. Nothing can be built on the rough ground, so no building shuts a ramp.
 - No water, ford or bridge on high ground or ramps.
 
 ## How it works
@@ -44,7 +44,7 @@ look like dark stains, and taller rock looks the same as today. A sharp edge sho
 - **The camera** keeps its path over flat land, but close in it climbs with the ground, or units
   up there would fill a phone held sideways. A tap lands on the first ground under the finger,
   cliff or top. Dragging, zooming and centring hold on to the ground's
-  real height. Everything drawn over the map (bars, arrows, labels) starts from it too.
+  real height: what a finger took hold of stays under it for the whole drag. Everything drawn over the map (bars, arrows, labels) starts from it too.
 - **Aircraft** climb before the cliff and come down after it, never through it.
 - **Small marks on the ground** (a unit's ring) stay about level with the unit instead of climbing
   the wall beside it.
@@ -65,6 +65,9 @@ look like dark stains, and taller rock looks the same as today. A sharp edge sho
 - A duel's lobby now names up to 11 built-in maps (it was 8): the codes 13 to 15 were free, and
   two phones only pair on the same build.
 - A ring at the very foot of a cliff is partly hidden inside the wall.
+- A ramp's road can be built on, as any road (the rough ground beside it can't, so the ramp stays
+  open). The building stands level, a little clear of the ground on its downhill side.
+- Scorch marks and other flat marks lie level, so on a ramp part of one is under the ground.
 
 ## Checked by
 

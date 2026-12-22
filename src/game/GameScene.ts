@@ -456,7 +456,7 @@ export class GameScene {
     const focus = gameMode.spectator ? null : homeBox(this.world, PLAYER);
     const c = gameMode.op?.focus ?? (focus ? { x: (focus.x0 + focus.x1) / 2, y: (focus.y0 + focus.y1) / 2 } : { x: this.world.width / 2, y: this.world.height / 2 });
     rig.zoom = this.clampedZoom(DEFAULT_ZOOM);
-    rig.centerOn(c.x, c.y);
+    rig.look(c.x, c.y);
     this.targetZoom = rig.zoom;
 
     this.setupInput();
@@ -483,7 +483,7 @@ export class GameScene {
         if (this.finale) return;
         this.cine?.hold();
         this.glide.stop();
-        rig.centerOn(wx, wy);
+        rig.look(wx, wy);
       },
       zoomBy: (f) => {
         if (!this.finale) this.zoomBy(f);
@@ -1765,9 +1765,9 @@ export class GameScene {
         if (shift) this.ctrl.addUnits(ids); // Shift+drag adds to the selection
         else this.ctrl.selectUnits(ids);
       },
-      onPan: (dx, dy) => {
+      onPan: (dx, dy, sx, sy) => {
         this.cine?.hold();
-        rig.pan(dx, dy);
+        rig.drag(dx, dy, sx, sy);
         this.glide.drag(dx, dy, performance.now());
       },
       onPanEnd: () => {

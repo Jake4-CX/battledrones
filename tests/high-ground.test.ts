@@ -283,16 +283,32 @@ describe("the camera over high ground", () => {
   });
 
   it("finds what's in front: a finger on a cliff's wall gets the cliff, not the land hidden behind it", () => {
-    // (walk down the screen across the mesa: the land found only ever comes nearer, and never lies under the line of sight)
-    const r = rig(true, 40, 40, 26);
-    let last = -Infinity;
-    for (let sy = 5; sy < 600; sy += 5) {
-      const p = r.spot(420, sy);
-      expect(p.y).toBeGreaterThan(last - 0.02);
-      last = p.y;
-      const at = r.project(p.x, p.y);
-      expect(Math.abs(at.y - sy)).toBeLessThan(1.5);
-    }
+    // (close in, looking north over the mesa's edge: a sixth of the screen here has land hidden behind it)
+    const r = rig(true, 30, 20, 100);
+    const eye = r.camera.position;
+    let hidden = 0;
+    for (let sx = 10; sx < 800; sx += 40)
+      for (let sy = 5; sy < 600; sy += 15) {
+        const p = r.spot(sx, sy);
+        const h = r.land!(p.x, p.y);
+        const at = r.project(p.x, p.y);
+        expect(Math.hypot(at.x - sx, at.y - sy)).toBeLessThan(1.5);
+        // nothing stands between it and the camera
+        for (let k = 0.02; k < 1; k += 0.01) {
+          const y = h + (eye.y - h) * k;
+          if (y > STOREY) break;
+          expect(r.land!(p.x + (eye.x - p.x) * k, p.y + (eye.z - p.y) * k)).toBeLessThan(y + 0.05);
+        }
+        // (is there land further along the same line, behind what was found?)
+        const b = r.ground(sx, sy);
+        let clear = false;
+        for (let k = 0.05; k < 1; k += 0.05) {
+          const over = h * (1 - k) - r.land!(p.x + (b.x - p.x) * k, p.y + (b.y - p.y) * k);
+          if (over > 0.05) clear = true;
+        }
+        if (clear) hidden++;
+      }
+    expect(hidden).toBeGreaterThan(40);
   });
 
   it("keeps hold of the ground's real height when it centres, zooms and drags", () => {
@@ -356,6 +372,101 @@ describe("the camera close in, on a phone held sideways", () => {
       const z = r.project(x, y);
       expect(Math.hypot(z.x - 400, z.y - 180)).toBeLessThan(6);
     }
+  });
+});
+
+describe("the camera in play, over high ground", () => {
+  const w = createMapWorld("whitecliff");
+  const g = HighGround.of(w.terrain, w.width, w.height, highGround("whitecliff")!);
+  const rig = (W: number, H: number, zoom: number, x: number, y: number) => {
+    const r = new CameraRig();
+    r.setViewport(W, H);
+    r.bounds = { x0: -4, y0: -4, x1: 84, y1: 84 };
+    r.zoom = zoom;
+    r.land = (a, b) => g.at(a, b);
+    r.over = (a, b) => g.sky(a, b);
+    r.centerOn(x, y);
+    return r;
+  };
+
+  it("points down the screen at trouble far to the south, whatever the land on the way", () => {
+    for (let x = 8; x < 76; x += 6)
+      for (const y of [12, 20, 28]) {
+        const r = rig(800, 360, 42, x, y);
+        const p = r.toward(x, 76, 400, 180);
+        expect(p.y).toBeGreaterThan(180);
+        expect(Math.abs(p.x - 400)).toBeLessThan(p.y - 180);
+      }
+  });
+
+  it("keeps the ground grabbed under the finger for the whole drag, up and down cliffs, without a leap", () => {
+    for (const zoom of [42, 90])
+      for (let x = 6; x < 76; x += 7)
+        for (let y = 14; y < 70; y += 5)
+          for (const s of [1, -1]) {
+            const r = rig(800, 360, zoom, x, y);
+            const p = r.spot(300, 200);
+            const h = g.at(p.x, p.y);
+            for (let k = 1; k <= 28; k++) {
+              const was = { x: r.x, y: r.y };
+              r.drag(0, 5 * s, 300, 200 + 5 * s * k);
+              expect(Math.hypot(r.x - was.x, r.y - was.y) * zoom).toBeLessThan(26);
+            }
+            // (it may lag behind a step or two at a cliff, never lose hold)
+            for (let k = 0; k < 20; k++) r.drag(1, 0, 301, 200 + 140 * s), r.drag(-1, 0, 300, 200 + 140 * s);
+            const q = r.project(p.x, p.y, h);
+            expect(Math.hypot(q.x - 300, q.y - (200 + 140 * s))).toBeLessThan(8);
+          }
+  });
+
+  it("takes a new hold for another finger, when the camera is sent somewhere else, and when the map's edge stops it", () => {
+    const r = rig(800, 360, 42, 40, 40);
+    r.drag(0, 10, 300, 200);
+    let was = r.y;
+    r.drag(0, 10, 500, 100);
+    expect(was - r.y).toBeGreaterThan(0.1);
+    expect(was - r.y).toBeLessThan(0.6);
+    r.look(20, 30);
+    was = r.y;
+    r.drag(0, 10, 500, 110);
+    expect(Math.abs(was - r.y)).toBeLessThan(0.6);
+    // at the edge the finger runs on; turning back moves the map at once
+    for (let n = 0; n < 12; n++) for (let k = 1; k <= 24; k++) r.drag(0, 10, 300, 100 + 10 * k);
+    expect(r.y).toBe(-4);
+    r.drag(0, -10, 300, 330);
+    expect(r.y).toBeGreaterThan(-3.95);
+  });
+
+  it("a place jumped to is drawn in the middle of the screen", () => {
+    for (const [W, H, zoom] of [[390, 844, 42], [390, 844, 90], [800, 360, 42]] as const)
+      for (const [x, y] of [[10, 68], [13, 49], [44, 46]] as const) {
+        const r = rig(W, H, zoom, 40, 40);
+        r.look(x, y);
+        const s = r.project(x, y);
+        expect(Math.hypot(s.x - W / 2, s.y - H / 2)).toBeLessThan(2);
+      }
+  });
+
+  it("outlines on the minimap what the screen shows: its corners are at the height of the land looked at", () => {
+    const r = rig(800, 360, 90, 40, 40);
+    r.look(10, 66);
+    const q = r.viewQuad();
+    expect(r.project(q[0]!.x, q[0]!.y, STOREY)).toMatchObject({ x: expect.closeTo(0, 1), y: expect.closeTo(0, 1) });
+    expect(r.project(q[2]!.x, q[2]!.y, STOREY)).toMatchObject({ x: expect.closeTo(800, 1), y: expect.closeTo(360, 1) });
+  });
+
+  it("on a flat map a drag and a jump are the plain ones", () => {
+    const mk = () => {
+      const r = rig(800, 360, 60, 40, 40);
+      r.land = r.over = null;
+      r.centerOn(40, 40);
+      return r;
+    };
+    const a = mk(), b = mk();
+    for (let k = 0; k < 9; k++) a.drag(7, -11, 300, 200), b.pan(7, -11);
+    expect([a.x, a.y]).toEqual([b.x, b.y]);
+    a.look(12, 13);
+    expect([a.x, a.y]).toEqual([12, 13]);
   });
 });
 

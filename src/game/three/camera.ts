@@ -20,6 +20,8 @@ const ZOOM_NEAR = 110;
 /** Nearer than the first of these to what it looks at (tiles) the camera starts to climb with high ground; at the second it climbs all the way. */
 const CLIMB_FROM = 14;
 const CLIMB_ALL = 7;
+/** Over high ground a drag may take the camera this many times as far as the finger went: beside a cliff, where it climbs, it catches up in a few steps instead of leaping. */
+const DRAG_MOST = 3;
 
 export interface Pt {
   x: number;
@@ -52,6 +54,8 @@ export class CameraRig {
   private shakeDur = 0;
   private shakeK = 0;
   private offset = new THREE.Vector3();
+  /** The bit of high or low ground a drag has hold of, at its height (null: no drag, or it takes a new hold). */
+  private grip: { x: number; y: number; h: number; sx: number; sy: number } | null = null;
   /** What the camera sees, as planes (see `near`). */
   private view = new THREE.Frustum();
 
@@ -97,10 +101,18 @@ export class CameraRig {
     return this.view.intersectsSphere(ball);
   }
 
+  /** Aim at tile (x, y) on low land. */
   centerOn(x: number, y: number): void {
+    this.grip = null;
     this.x = x;
     this.y = y;
     this.apply();
+  }
+
+  /** Bring tile (x, y) to the middle of the screen, however high it stands. */
+  look(x: number, y: number): void {
+    if (this.land) this.placeAt(x, y, this.width / 2, this.height / 2);
+    else this.centerOn(x, y);
   }
 
   /** The land's height at a tile point. */
@@ -135,7 +147,8 @@ export class CameraRig {
     if (d1 >= d0) return { x: p.x, y: p.y };
     // walk from g towards (x, y) until a tile in front of the camera
     const k = (d0 - 1) / (d0 - d1);
-    const q = this.project(g.x + (x - g.x) * k, g.y + (y - g.y) * k);
+    // (on the low land's plane, as measured: a storey up it could be behind the camera again)
+    const q = this.project(g.x + (x - g.x) * k, g.y + (y - g.y) * k, 0);
     return { x: q.x, y: q.y };
   }
 
@@ -191,19 +204,19 @@ export class CameraRig {
     return !s.behind && s.x >= -pad && s.x <= this.width + pad && s.y >= -pad && s.y <= this.height + pad;
   }
 
-  /** The ground under the four screen corners (tiles): TL, TR, BR, BL. */
-  viewQuad(): Pt[] {
+  /** The ground under the four screen corners (tiles): TL, TR, BR, BL; at the height of the land in the middle of the screen. */
+  viewQuad(h = this.under(this.width / 2, this.height / 2)): Pt[] {
     return [
-      this.ground(0, 0),
-      this.ground(this.width, 0),
-      this.ground(this.width, this.height),
-      this.ground(0, this.height)
+      this.ground(0, 0, h),
+      this.ground(this.width, 0, h),
+      this.ground(this.width, this.height, h),
+      this.ground(0, this.height, h)
     ];
   }
 
-  /** Bounding box of the visible ground (tiles). */
+  /** Bounding box of the visible ground (tiles): of the low land, so of all of it. */
   viewRect(): { x0: number; y0: number; x1: number; y1: number } {
-    const q = this.viewQuad();
+    const q = this.viewQuad(0);
     return {
       x0: Math.min(...q.map((p) => p.x)),
       y0: Math.min(...q.map((p) => p.y)),
@@ -214,6 +227,7 @@ export class CameraRig {
 
   /** Move the look-at point so tile (x, y) sits under screen point (sx, sy). */
   placeAt(x: number, y: number, sx: number, sy: number): void {
+    this.grip = null;
     const t = this.targetFor(x, y, sx, sy);
     this.x = t.x;
     this.y = t.y;
@@ -241,8 +255,41 @@ export class CameraRig {
     return out;
   }
 
-  /** Drag the map: the ground under the finger follows it by (dx, dy) CSS px. */
+  /** A finger moved by (dx, dy) CSS px, to (sx, sy): over high ground, what it took hold of stays under it. */
+  drag(dx: number, dy: number, sx: number, sy: number): void {
+    if (!this.land) return this.pan(dx, dy);
+    let g = this.grip;
+    // (another finger, or the middle of two, takes a hold of its own)
+    if (!g || Math.hypot(sx - dx - g.sx, sy - dy - g.sy) > 1) {
+      const p = this.spot(sx - dx, sy - dy);
+      g = this.grip = { ...p, h: this.land(p.x, p.y), sx, sy };
+    }
+    g.sx = sx;
+    g.sy = sy;
+    const x0 = this.x;
+    const y0 = this.y;
+    // (climbing as it goes, it takes a few goes to settle)
+    for (let i = 0; i < 6; i++) {
+      const q = this.ground(sx, sy, g.h);
+      this.x += g.x - q.x;
+      this.y += g.y - q.y;
+      this.apply();
+    }
+    const most = (DRAG_MOST * Math.hypot(dx, dy)) / this.zoom;
+    const went = Math.hypot(this.x - x0, this.y - y0);
+    if (went > most) {
+      this.x = x0 + ((this.x - x0) * most) / went;
+      this.y = y0 + ((this.y - y0) * most) / went;
+      this.apply();
+    }
+    // stopped by the map's edge: turning back moves the map at once
+    const b = this.bounds;
+    if (this.x <= b.x0 || this.x >= b.x1 || this.y <= b.y0 || this.y >= b.y1) this.grip = null;
+  }
+
+  /** Move the map by (dx, dy) CSS px: keys and glides, and a finger on a flat map. */
   pan(dx: number, dy: number): void {
+    this.grip = null;
     const cx = this.width / 2;
     const cy = this.height / 2;
     const h = this.under(cx, cy);
@@ -256,6 +303,7 @@ export class CameraRig {
   /** Zoom to `zoom`, keeping the ground under screen point (sx, sy) fixed. */
   zoomAround(zoom: number, sx: number, sy: number): void {
     if (zoom === this.zoom) return;
+    this.grip = null;
     const h = this.under(sx, sy);
     const a = this.ground(sx, sy, h);
     this.zoom = zoom;
