@@ -11,6 +11,12 @@ the painted tops.
 
     public/assets/textures/rock-<biome>.webp   512 x 512, seamless
 
+And, for the ground close in and the lava (SCENERY.md), at two sizes n (1024 and 512):
+
+    public/assets/textures/detail-<biome>-<n>.webp   2n x 2n: four seamless n x n quarters in grey (DETAIL),
+                                                     each its material's light and dark around a middle grey
+    public/assets/textures/crust-<n>.webp            n x n, seamless: lava's cooled crust, in colour
+
 Usage:  python3 art/textures.py      (art/terrain.py also refreshes those of the biomes it paints)
 
 Needs Pillow and numpy only. Deterministic: same raws -> same output.
@@ -113,6 +119,61 @@ def rock_texture(biome: str) -> Image.Image:
     return big.crop((SIZE, SIZE, 2 * SIZE, 2 * SIZE))
 
 
+DETAIL = ("ground", "rough", "road", "forest")  # top left, top right, bottom left, bottom right (src/game/scenery.ts)
+DETAIL_SIZES = (1024, 512)
+DETAIL_BLUR = 24          # px (of 1024): shapes bigger than this are the painting's business, not the detail's
+DETAIL_CONTRAST = 0.22    # every material's spread around its middle
+DETAIL_QUALITY = 60
+CRUST_BUDGET = {1024: 400 * 1024, 512: 150 * 1024}
+
+
+def raw_seamless(biome: str, material: str) -> np.ndarray:
+    im = Image.open(RAW / f"tex-{biome}-{material}.webp").convert("RGB").resize((1024, 1024), Image.LANCZOS)
+    rng = np.random.default_rng([ord(c) for c in biome + material])
+    return make_seamless(np.asarray(im, np.float32) / 255.0, rng)
+
+
+def shrink(a: np.ndarray, n: int) -> np.ndarray:
+    """A seamless 2D or RGB field (0..1) at n x n, still seamless, as bytes."""
+    N = a.shape[0]
+    im = Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8))
+    if n == N:
+        return np.asarray(im)
+    tiled = Image.fromarray(np.tile(np.asarray(im), (3, 3) + (1,) * (a.ndim - 2))).resize((3 * n, 3 * n), Image.LANCZOS)
+    return np.asarray(tiled.crop((n, n, 2 * n, 2 * n)))
+
+
+def write_detail_sheets(biomes: Iterable[str] = BIOMES) -> None:
+    OUT.mkdir(parents=True, exist_ok=True)
+    for biome in biomes:
+        fields = []
+        for m in DETAIL:
+            L = lum(raw_seamless(biome, m))
+            d = L / np.maximum(blur_wrap(L, DETAIL_BLUR), 0.03) - 1.0
+            d -= d.mean()
+            fields.append(np.clip(0.5 + d * (DETAIL_CONTRAST / max(float(d.std()), 1e-3)) / 2, 0, 1))
+        for n in DETAIL_SIZES:
+            q = [shrink(f, n) for f in fields]
+            sheet = np.vstack((np.hstack(q[:2]), np.hstack(q[2:])))
+            b = io.BytesIO()
+            Image.fromarray(sheet).convert("RGB").save(b, "WEBP", quality=DETAIL_QUALITY, method=6)
+            (OUT / f"detail-{biome}-{n}.webp").write_bytes(b.getvalue())
+            print(f"detail-{biome}-{n}: {b.tell() / 1024:.0f} KB")
+
+
+def write_crust() -> None:
+    a = flatten(raw_seamless("volcanic", "liquid"), FLATTEN)
+    for n in DETAIL_SIZES:
+        im = Image.fromarray(shrink(a, n))
+        for q in WEBP_QUALITY:
+            b = io.BytesIO()
+            im.save(b, "WEBP", quality=q, method=6)
+            if b.tell() <= CRUST_BUDGET[n]:
+                break
+        (OUT / f"crust-{n}.webp").write_bytes(b.getvalue())
+        print(f"crust-{n}: {b.tell() / 1024:.0f} KB at q{q}")
+
+
 def write_rock_textures(biomes: Iterable[str] = BIOMES) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     for biome in biomes:
@@ -129,3 +190,5 @@ def write_rock_textures(biomes: Iterable[str] = BIOMES) -> None:
 
 if __name__ == "__main__":
     write_rock_textures()
+    write_detail_sheets()
+    write_crust()

@@ -104,7 +104,7 @@ export default defineConfig({
             // (served from the cache, refreshed behind it: a re-tuned texture reaches players next game)
             urlPattern: /\/assets\/textures\/.*\.webp$/,
             handler: "StaleWhileRevalidate",
-            options: { cacheName: "battledrones-textures", expiration: { maxEntries: 16 } }
+            options: { cacheName: "battledrones-textures", expiration: { maxEntries: 40 } }
           }
         ]
       },
