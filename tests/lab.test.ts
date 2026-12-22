@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { STRATEGIES } from "../src/sim/ai/commander";
 import { UNITS } from "../src/sim/balance";
-import type { World } from "../src/sim/types";
-import { playAll, winners } from "../tools/lab/players";
+import type { Faction, World } from "../src/sim/types";
+import { checks } from "../tools/lab/checks";
+import { forPage, liveRun } from "../tools/lab/page-data";
+import { play, playAll, winners } from "../tools/lab/players";
+import { QUESTIONS, ask, type Asked } from "../tools/lab/questions";
 import { forecast, runQueue, type Job, type Outcome, type Status } from "../tools/lab/queue";
 import { settle, type Rule } from "../tools/lab/rules";
 import { Store, keyOf, type Files, type Saved } from "../tools/lab/store";
@@ -268,5 +271,93 @@ describe("the runs", () => {
     at.set("reports/tests/woods.json", "[{");
     expect(() => s.save(run("r1"))).toThrow(/woods\.json/);
     expect(at.get("reports/tests/woods.json")).toBe("[{");
+  });
+});
+
+describe("the questions", () => {
+  const all = (): [string, Asked][] => QUESTIONS.map((q) => [q.name, ask(q.name, q.perMap ? { map: "highgate" } : {})]);
+
+  it("each play matches that can be played, no two the same", () => {
+    for (const [name, a] of all()) {
+      expect(a.matches.length, name).toBeGreaterThan(5);
+      expect(new Set(a.matches.map((m) => keyOf("", m.spec))).size, name).toBe(a.matches.length);
+      expect(new Set(a.matches.map((m) => m.label)).size, name).toBe(a.matches.length);
+      for (const { spec, label } of a.matches) {
+        const g = play(spec.play === "match" ? { ...spec, minutes: 0.1 } : { play: "match", map: spec.map, seed: 1, minutes: 0.1, who: { blue: "rush", red: "rush", green: "rush", purple: "rush" } });
+        expect(() => g.next(), `${name}: ${label}`).not.toThrow();
+      }
+    }
+  });
+
+  it("each have rules that can be met, and can be failed", () => {
+    for (const [name, a] of all()) {
+      const n = a.matches.length;
+      expect(a.rules.length, name).toBeGreaterThan(0);
+      for (const r of a.rules) {
+        expect(r.min ?? 0, name).toBeLessThanOrEqual(n);
+        expect(r.min !== undefined || r.max !== undefined, name).toBe(true);
+        if (r.max !== undefined) expect(r.max, name).toBeLessThan(n);
+        expect(r.min ?? 1, name).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("mirror both ends of the map: the same styles, openers and AI seeds, on two sides or four", () => {
+    for (const [map, pairs] of [["highgate", [["blue", "red"]]], ["continent", [["blue", "red"], ["green", "purple"]]]] as const)
+      for (const { spec } of ask("sides", { map }).matches) {
+        if (spec.play !== "match") throw new Error(spec.play);
+        for (const [p, q] of pairs)
+          for (const of of [spec.who, spec.openers!, spec.aiSeeds!] as Partial<Record<Faction, unknown>>[]) expect([p, of[p]]).toEqual([p, of[q]]);
+      }
+  });
+
+  it("take tuned numbers into every match, and refuse a name or a map there isn't", () => {
+    const tune = { "UNITS.trooper.hp": 200 };
+    expect(ask("quick", { tune }).matches.every((m) => m.spec.tune === tune)).toBe(true);
+    expect(() => ask("everything", {})).toThrow(/no such question: everything.*continent/s);
+    expect(() => ask("sides", {})).toThrow(/--map/);
+    expect(() => ask("sides", { map: "atlantis" })).toThrow(/atlantis.*highgate/s);
+    expect(() => ask("continent", { map: "highgate" })).toThrow(/continent.*--map/s);
+  });
+});
+
+describe("the checks", () => {
+  const ids = (full: boolean, changed: string[]) => checks(full, changed, "main", 8).jobs.map((j) => j.id);
+  const args = (changed: string[]) => checks(true, changed, "main", 8).jobs.find((j) => j.id === "tests")!.args.join(" ");
+
+  it("are types and the touched tests while building, and everything before a merge", () => {
+    expect(ids(false, ["src/ui/menus.ts"])).toEqual(["types", "tests"]);
+    const quick = checks(false, [], "c3fab02", 8).jobs[1]!.args;
+    expect(quick.slice(quick.indexOf("--changed"), quick.indexOf("--changed") + 2)).toEqual(["--changed", "c3fab02"]);
+    expect(ids(true, [])).toEqual(["build", "tests", "pages", "smoke-390x844", "smoke-844x390", "smoke-1280x720", "duel"]);
+    expect(args([])).not.toContain("--changed");
+  });
+
+  it("play in a browser only what was built, and one at a time", () => {
+    for (const j of checks(true, [], "main", 8).jobs.filter((j) => /smoke|duel/.test(j.id))) expect(j).toMatchObject({ after: ["build"], slots: 8 });
+  });
+
+  it("leave out the sound link's two long files, and say so, unless something of it changed", () => {
+    expect(args(["src/sim/combat.ts"])).toMatch(/link-rig.*link-modem/);
+    expect(checks(true, [], "main", 8).lines.join()).toMatch(/link-rig/);
+    for (const f of ["src/link/fec.ts", "src/versus/lobby.ts", "tests/link-rig.test.ts", "radio-probe.html"]) expect(args([f]), f).not.toMatch(/link-rig/);
+  });
+
+  it("say whether the matches need playing again", () => {
+    expect(checks(true, ["src/ui/menus.ts", "SCENERY.md"], "main", 8).lines.join()).toMatch(/no AI matches/i);
+    expect(checks(true, ["src/sim/combat.ts"], "main", 8).lines.join()).toMatch(/ask quick/);
+  });
+});
+
+describe("the page is told", () => {
+  it("whether a run goes on, has gone silent, or is over, and how much is done", () => {
+    const now = 100_000;
+    const [live, gone, over] = forPage([run("c", { ended: undefined, answer: undefined, beat: 95_000 }), run("b", { ended: undefined, answer: undefined, beat: 80_000 }), run("a", { beat: 0 })], now).runs;
+    expect([live!.is, gone!.is, over!.is]).toEqual(["live", "silent", "over"]);
+    expect(live).toMatchObject({ id: "c", done: 2, of: 2 });
+  });
+  it("only one live run at most is what the lab allows", () => {
+    expect(liveRun([run("b", { ended: undefined, beat: 95_000 })], 100_000)?.id).toBe("b");
+    expect(liveRun([run("b", { ended: undefined, beat: 80_000 }), run("a")], 100_000)).toBeUndefined();
   });
 });
