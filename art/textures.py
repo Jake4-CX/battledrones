@@ -122,7 +122,7 @@ def rock_texture(biome: str) -> Image.Image:
 DETAIL = ("ground", "rough", "road", "forest")  # top left, top right, bottom left, bottom right (src/game/scenery.ts)
 DETAIL_SIZES = (1024, 512)
 DETAIL_BLUR = 24          # px (of 1024): shapes bigger than this are the painting's business, not the detail's
-DETAIL_CONTRAST = 0.22    # every material's spread around its middle
+DETAIL_CONTRAST = 0.22    # a material's spread around its middle at most (smooth ones, snow and sand, keep their own)
 DETAIL_QUALITY = 60
 CRUST_BUDGET = {1024: 400 * 1024, 512: 150 * 1024}
 
@@ -151,7 +151,7 @@ def write_detail_sheets(biomes: Iterable[str] = BIOMES) -> None:
             L = lum(raw_seamless(biome, m))
             d = L / np.maximum(blur_wrap(L, DETAIL_BLUR), 0.03) - 1.0
             d -= d.mean()
-            fields.append(np.clip(0.5 + d * (DETAIL_CONTRAST / max(float(d.std()), 1e-3)) / 2, 0, 1))
+            fields.append(np.clip(0.5 + d * min(1.0, DETAIL_CONTRAST / max(float(d.std()), 1e-3)) / 2, 0, 1))
         for n in DETAIL_SIZES:
             q = [shrink(f, n) for f in fields]
             sheet = np.vstack((np.hstack(q[:2]), np.hstack(q[2:])))

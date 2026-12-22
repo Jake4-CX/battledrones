@@ -1,7 +1,11 @@
 /** Sharper ground, water and lava (SCENERY.md): the parts that need no screen. */
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { crustUrl, detailUrl, materialMap, packSheet } from "../src/game/scenery";
+import { SceneryDetail, type DetailArt } from "../src/game/three/detail";
 import { riverFlow } from "../src/game/three/flow";
+import { patchGround, patchLiquid } from "../src/game/three/terrain-glsl";
+import { waveData } from "../src/game/three/terrain-tex";
 import { MAPS, createMapWorld } from "../src/sim/maps";
 import { Terrain } from "../src/sim/types";
 
@@ -96,5 +100,126 @@ describe("the rivers' current", () => {
       expect(bad, m.id).toBe(0);
       if (m.id === "riverlands" || m.id === "ashlands") expect(moving, m.id).toBeGreaterThan(50);
     }
+  });
+});
+
+describe("the detail on the ground", () => {
+  /** Loads answered by hand, each texture noting whether it was freed. */
+  const rig = (biome: "temperate" | "volcanic" = "temperate") => {
+    const freed: string[] = [];
+    const asked: string[] = [];
+    const answer = new Map<string, (ok: boolean) => void>();
+    const tex = (name: string) => {
+      const t = new THREE.Texture();
+      t.addEventListener("dispose", () => freed.push(name));
+      return t;
+    };
+    const load = (_b: string, level: "high" | "medium") => {
+      asked.push(level);
+      return new Promise<DetailArt | null>((done) =>
+        answer.set(level, (ok) => done(ok ? { level, sheet: tex(level), crust: biome === "volcanic" ? tex(`crust ${level}`) : null } : null))
+      );
+    };
+    const d = new SceneryDetail(biome, [Terrain.Ground, Terrain.Road], 2, 1, load);
+    return { d, freed, asked, answer: async (l: string, ok = true) => (answer.get(l)!(ok), await new Promise((r) => setTimeout(r, 0))) };
+  };
+
+  it("is on once its sheet has come, and off at low, which frees it", async () => {
+    const { d, freed, answer } = rig();
+    d.set("high");
+    expect(d.ground.uDetailOn.value).toBe(0);
+    expect(d.liquid.uLiq.value).toBe(1);
+    await answer("high");
+    expect(d.ground.uDetailOn.value).toBe(1);
+    d.set("low");
+    expect([d.ground.uDetailOn.value, d.liquid.uLiq.value, d.ground.uSheet.value]).toEqual([0, 0, null]);
+    expect(freed).toEqual(["high"]);
+  });
+
+  it("changed again while it loads, ends on the last choice, whichever comes first", async () => {
+    const { d, freed, answer } = rig("volcanic");
+    d.set("high");
+    d.set("medium");
+    await answer("medium");
+    const kept = d.ground.uSheet.value;
+    await answer("high");
+    expect(d.ground.uSheet.value).toBe(kept);
+    expect(freed).toEqual(["high", "crust high"]);
+    d.set("high");
+    d.set("low");
+    await answer("high");
+    expect([d.ground.uDetailOn.value, d.liquid.uCrustOn.value]).toEqual([0, 0]);
+    expect(freed.slice(2).sort()).toEqual(["crust high", "crust medium", "high", "medium"]);
+  });
+
+  it("the same choice again asks for nothing", async () => {
+    const { d, asked, answer } = rig();
+    d.set("medium");
+    d.set("medium");
+    await answer("medium");
+    d.set("medium");
+    expect(asked).toEqual(["medium"]);
+  });
+
+  it("without its sheet leaves the ground as painted, and may be asked again", async () => {
+    const { d, asked, answer } = rig();
+    d.set("high");
+    await answer("high", false);
+    expect(d.ground.uDetailOn.value).toBe(0);
+    d.set("high");
+    expect(asked).toEqual(["high", "high"]);
+  });
+
+  it("starts with what the loading screen fetched, if that is still the choice", () => {
+    const { d, asked, freed } = rig();
+    const sheet = new THREE.Texture();
+    d.start({ level: "medium", sheet, crust: null });
+    d.set("medium");
+    expect([asked.length, d.ground.uDetailOn.value, d.ground.uSheet.value]).toEqual([0, 1, sheet]);
+    d.set("low");
+    expect(freed).toEqual([]);
+    expect(d.ground.uSheet.value).toBeNull();
+  });
+});
+
+describe("the waves", () => {
+  it("tile, and lean no way on average", () => {
+    const n = 64;
+    const w = waveData(n);
+    const at = (x: number, y: number, c: number) => w[(((y + n) % n) * n + ((x + n) % n)) * 4 + c]!;
+    for (const c of [0, 1, 2]) {
+      let inside = 0;
+      let across = 0;
+      let mean = 0;
+      for (let k = 0; k < n; k++) {
+        across = Math.max(across, Math.abs(at(-1, k, c) - at(0, k, c)), Math.abs(at(k, -1, c) - at(k, 0, c)));
+        for (let j = 0; j < n; j++) {
+          mean += at(j, k, c) / (n * n);
+          if (j) inside = Math.max(inside, Math.abs(at(j, k, c) - at(j - 1, k, c)));
+          if (k) inside = Math.max(inside, Math.abs(at(j, k, c) - at(j, k - 1, c)));
+        }
+      }
+      expect(across, `channel ${c}`).toBeLessThanOrEqual(inside);
+      if (c < 2) expect(Math.abs(mean - 127.5)).toBeLessThan(2);
+    }
+  });
+});
+
+/** The fog lookup the fog-of-war patch (materials.ts) puts in first. */
+const FOG_LINE = "// fowAt( fp )\n";
+
+describe("the shaders", () => {
+  it("still find every place they patch in this three.js", () => {
+    const lib = (k: "lambert" | "standard") => ({ uniforms: {}, vertexShader: THREE.ShaderLib[k].vertexShader, fragmentShader: `${FOG_LINE}${THREE.ShaderLib[k].fragmentShader}` }) as never;
+    const g = lib("lambert") as { fragmentShader: string; vertexShader: string };
+    patchGround(g as never, {} as never, null, true);
+    expect(g.fragmentShader).toContain("uSheet, ");
+    expect(g.fragmentShader).toContain("totalEmissiveRadiance +=");
+    expect(g.vertexShader).toContain("vGlow = aGlow");
+    const w = lib("standard") as { fragmentShader: string; vertexShader: string };
+    patchLiquid(w as never, {} as never);
+    expect(w.fragmentShader).toContain("uWaves, ");
+    expect(w.fragmentShader).toContain("uCrust, ");
+    expect(w.vertexShader).toContain("vFlow = aFlow");
   });
 });

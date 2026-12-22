@@ -1,4 +1,5 @@
 import type * as THREE from "three";
+import type { DetailUniforms, FlowUniforms } from "./detail";
 
 /**
  * Shader patches for the terrain's own materials (on top of the fog-of-war
@@ -24,7 +25,11 @@ import type * as THREE from "three";
  * Under the fog of war the skirt shows exactly what's known of the map
  * tile it mirrors (its fog lookup is mirrored too), so it reveals nothing.
  *
- * All variation comes from uniforms, so every map shares the programs.
+ * With the player's Detail above low (SCENERY.md), the ground's own materials
+ * lie over the paint as light and dark, and the liquids get real waves, a
+ * current and a crust of rock; at low they are as they always were.
+ *
+ * All variation comes from uniforms (but the glow on lava's banks), so every map shares the programs.
  */
 
 type Shader = THREE.WebGLProgramParametersWithUniforms;
@@ -110,12 +115,34 @@ export interface EdgeUniforms {
   uNear: { value: number };
 }
 
-export interface GroundUniforms extends EdgeUniforms {
+export interface GroundUniforms extends EdgeUniforms, DetailUniforms {
   /** Grain contrast, north-west emboss of the grain, sharpening of the paint. */
   uDetail: { value: THREE.Vector3 };
   /** The biome's open ground (linear), which the skirt eases into. */
   uFarGround: { value: THREE.Color };
 }
+
+/** Tiles per repeat of the ground's materials: finer than the painter laid them, for the grain the paint can't hold. */
+const SHEET_TILES = 4.5;
+
+/**
+ * The materials' own light and dark over the paint (raised to a power: the sheet is in screen brightness, the
+ * paint in true light), its borders broken up so they don't follow the tiles; mips blur it to nothing from afar.
+ */
+const SHEET = /* glsl */ `
+        if ( uDetailOn > 0.5 ) {
+          vec2 rag = ( texture2D( uTNoise, wp * 0.4 ).rg - 0.5 ) * 0.7;
+          vec4 mats = texture2D( uMats, ( wp + rag ) / ( uFowSize - 2.0 ) );
+          float grit = dot( texture2D( uSheet, wp * ${(1 / SHEET_TILES).toFixed(5)} ) * 2.0 - 1.0, mats );
+          diffuseColor.rgb *= mix( 1.0, pow( max( 1.0 + grit, 0.0 ), 2.4 ) * 0.96, 1.0 - smoothstep( 0.0, 1.0, od ) );
+        }`;
+
+/** Lava's light on its banks, breathing slowly. */
+const BANK_GLOW = /* glsl */ `#include <emissivemap_fragment>
+      if ( uDetailOn > 0.5 ) {
+        float breath = 0.85 + 0.3 * texture2D( uTNoise, vFowW.xz * 0.05 + uTime * 0.02 ).r;
+        totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.5, 0.62, 0.12 ) * vGlow * vGlow * breath * ( 1.0 - smoothstep( 0.0, 1.0, bdOutside( vFowW.xz ) ) );
+      }`;
 
 /**
  * The cliff walls (ground shader, after the paint): where the land is steep and on the rock itself, fade to
@@ -162,10 +189,16 @@ function swap(src: string, anchor: string, by: string): string {
 
 /**
  * Patch the painted ground material (call from `fogged`'s `also`); with `rock`, its cliff walls show the rock
- * material (the geometry then carries `aStone` and `aSteep`, see Terrain3D.stoneAt).
+ * material (the geometry then carries `aStone` and `aSteep`, see Terrain3D.stoneAt); with `lava`, its light falls
+ * on the banks (`aGlow`, 0 to 1).
  */
-export function patchGround(s: Shader, u: GroundUniforms, rock: RockUniforms | null = null): void {
+export function patchGround(s: Shader, u: GroundUniforms, rock: RockUniforms | null = null, lava = false): void {
   Object.assign(s.uniforms, u, rock ?? {});
+  if (lava) {
+    s.vertexShader = swap(s.vertexShader, "#include <common>", "#include <common>\nattribute float aGlow;\nvarying float vGlow;");
+    s.vertexShader = swap(s.vertexShader, "#include <begin_vertex>", "#include <begin_vertex>\nvGlow = aGlow;");
+    s.fragmentShader = swap(s.fragmentShader, "#include <emissivemap_fragment>", BANK_GLOW);
+  }
   if (rock) {
     const decl = "attribute vec4 aStone;\nattribute float aSteep;\nvarying vec4 vStone;\nvarying float vSteep;";
     s.vertexShader = swap(s.vertexShader, "#include <common>", `#include <common>\n${decl}`);
@@ -176,7 +209,7 @@ export function patchGround(s: Shader, u: GroundUniforms, rock: RockUniforms | n
     .replace(FOG_LOOKUP, FOG_MIRRORED)
     .replace(
       "#include <fog_pars_fragment>",
-      `#include <fog_pars_fragment>\n${EDGE_DECL}\n${rock ? `${ROCK_DECL}\nvarying vec4 vStone;\nvarying float vSteep;` : ""}\nuniform vec3 uDetail;\nuniform vec3 uFarGround;`
+      `#include <fog_pars_fragment>\n${EDGE_DECL}\n${rock ? `${ROCK_DECL}\nvarying vec4 vStone;\nvarying float vSteep;` : ""}\n${lava ? "varying float vGlow;" : ""}\nuniform float uDetailOn;\nuniform sampler2D uSheet;\nuniform sampler2D uMats;\nuniform vec3 uDetail;\nuniform vec3 uFarGround;`
     )
     .replace(
       "#include <map_fragment>",
@@ -209,7 +242,7 @@ export function patchGround(s: Shader, u: GroundUniforms, rock: RockUniforms | n
         vec2 gp = mat2( 0.66, 0.29, -0.29, 0.66 ) * wp;
         float g0 = texture2D( uTNoise, gp ).r;
         float g1 = texture2D( uTNoise, gp + vec2( 0.0045, 0.0035 ) ).r;
-        diffuseColor.rgb *= 1.0 + ( g0 - 0.5 ) * uDetail.x + ( g1 - g0 ) * uDetail.y;
+        diffuseColor.rgb *= 1.0 + ( g0 - 0.5 ) * uDetail.x + ( g1 - g0 ) * uDetail.y;${SHEET}
         diffuseColor.rgb = bdDim( diffuseColor.rgb, od );
       }`
     )
@@ -240,7 +273,7 @@ export function patchCrag(s: Shader, rock: RockUniforms): void {
   );
 }
 
-export interface LiquidUniforms extends EdgeUniforms {
+export interface LiquidUniforms extends EdgeUniforms, FlowUniforms {
   uShallow: { value: THREE.Color };
   uDeep: { value: THREE.Color };
   /** The open sea's colour, far past the coastal shelf (only Terrain.Deep is that deep). */
@@ -250,15 +283,36 @@ export interface LiquidUniforms extends EdgeUniforms {
   uWT: { value: number };
 }
 
+/**
+ * Waves and rock carried along by the current (`vFlow`: tiles a second, about): two copies of the picture set off
+ * half a turn apart, each shown only while it hasn't been dragged far, so nothing stretches however long it flows.
+ */
+const FLOW_DECL = /* glsl */ `
+varying vec2 vFlow;
+uniform float uLiq;
+uniform sampler2D uWaves;
+uniform float uCrustOn;
+uniform sampler2D uCrust;
+/** The water's slope here, and how high the wave stands (0 to 1). */
+vec2 bdSlope = vec2( 0.0 );
+float bdWave = 0.5;
+vec4 bdCarry( sampler2D t, vec2 uv, vec2 drag, float turn, float soft ) {
+  float a = fract( turn );
+  float b = fract( turn + 0.5 );
+  return mix( texture2D( t, uv - drag * a ), texture2D( t, uv + vec2( 0.37, 0.61 ) - drag * b ), smoothstep( 0.5 - soft, 0.5 + soft, abs( 1.0 - 2.0 * a ) ) );
+}
+`;
+
 /** Patch the water / lava / ice surface material (call from `fogged`'s `also`). */
 export function patchLiquid(s: Shader, u: LiquidUniforms): void {
   Object.assign(s.uniforms, u);
   s.vertexShader = s.vertexShader
-    .replace("#include <common>", "#include <common>\nattribute float aDepth;\nvarying float vDepth;\nvarying vec2 vXZ;\nuniform float uWT;")
+    .replace("#include <common>", "#include <common>\nattribute float aDepth;\nattribute vec2 aFlow;\nvarying vec2 vFlow;\nvarying float vDepth;\nvarying vec2 vXZ;\nuniform float uWT;")
     .replace(
       "#include <begin_vertex>",
       /* glsl */ `#include <begin_vertex>
       vDepth = aDepth;
+      vFlow = aFlow;
       vXZ = position.xz;
       transformed.y += sin( position.x * 1.7 + uWT * 1.3 ) * 0.008 + cos( position.z * 1.3 + uWT * 1.1 ) * 0.008;`
     );
@@ -266,7 +320,7 @@ export function patchLiquid(s: Shader, u: LiquidUniforms): void {
   s.fragmentShader = s.fragmentShader
     .replace(FOG_LOOKUP, FOG_MIRRORED)
     .replace("#include <common>", "#include <common>\nvarying float vDepth;\nvarying vec2 vXZ;")
-    .replace("#include <fog_pars_fragment>", `#include <fog_pars_fragment>\n${EDGE_DECL}\nuniform vec3 uShallow; uniform vec3 uDeep; uniform vec3 uAbyss; uniform float uMode; uniform float uWT;`)
+    .replace("#include <fog_pars_fragment>", `#include <fog_pars_fragment>\n${EDGE_DECL}\nuniform vec3 uShallow; uniform vec3 uDeep; uniform vec3 uAbyss; uniform float uMode; uniform float uWT;\n${FLOW_DECL}`)
     .replace(
       "#include <color_fragment>",
       /* glsl */ `#include <color_fragment>
@@ -275,12 +329,26 @@ export function patchLiquid(s: Shader, u: LiquidUniforms): void {
       vec3 lavaGlow = vec3( 0.0 );
       vec3 wc;
       float alpha;
+      if ( uLiq > 0.5 && ( uMode < 0.5 || uMode > 1.5 ) ) {
+        // big waves and small ones across them, both before the wind and with the current
+        float turn = uWT * 0.4 + texture2D( uTNoise, vXZ * 0.05 ).g;
+        vec4 big = bdCarry( uWaves, vXZ * 0.15 - vec2( 0.012, 0.009 ) * uWT, vFlow * 0.15 * 1.6, turn, 0.4 );
+        vec4 small = bdCarry( uWaves, mat2( 0.8, 0.6, -0.6, 0.8 ) * vXZ * 0.39 - vec2( 0.03, 0.012 ) * uWT, mat2( 0.8, 0.6, -0.6, 0.8 ) * vFlow * 0.39 * 1.6, turn + 0.25, 0.4 );
+        bdSlope = ( big.rg - 0.5 ) * 0.75 + mat2( 0.8, -0.6, 0.6, 0.8 ) * ( small.rg - 0.5 ) * 0.6;
+        bdWave = big.b * 0.6 + small.b * 0.4;
+      }
       if ( uMode < 0.5 ) {
         // open water: depth tint, slow swells, and a shoreline that laps in and out
         float n1 = texture2D( uTNoise, vXZ * 0.06 + vec2( uWT * 0.009, uWT * 0.005 ) ).r;
         float n2 = texture2D( uTNoise, vXZ * 0.11 - vec2( uWT * 0.007, -uWT * 0.011 ) ).g;
         float n = ( n1 + n2 ) * 0.5;
+        if ( uLiq > 0.5 ) n = mix( n, bdWave, 0.6 );
         wc = mix( uShallow, uDeep, dk ) * ( 0.84 + 0.32 * n );
+        if ( uLiq > 0.5 ) {
+          // light comes through the crests, and the sides turned to the sky (north-west) take its colour
+          wc += uShallow * 0.35 * smoothstep( 0.45, 0.95, bdWave ) * dk;
+          wc += vec3( 0.30, 0.42, 0.50 ) * 0.5 * max( 0.0, dot( bdSlope, vec2( -0.7, -0.7 ) ) );
+        }
         // past the coastal shelf the open sea falls away into the abyss colour (rivers never get this deep)
         wc = mix( wc, uAbyss * ( 0.9 + 0.2 * n ), smoothstep( 0.5, 1.12, vDepth ) );
         alpha = mix( 0.2, 0.9, dk );
@@ -293,6 +361,11 @@ export function patchLiquid(s: Shader, u: LiquidUniforms): void {
         float foam = ( 1.0 - smoothstep( 0.0, lap, vDepth ) ) * ( 0.55 + 0.45 * n );
         float line = ( 1.0 - smoothstep( 0.0, 0.03, abs( vDepth - lap - 0.045 ) ) ) * smoothstep( 0.45, 0.65, n2 );
         foam = max( foam, line * 0.4 );
+        if ( uLiq > 0.5 ) {
+          // the waves tear the foam up, and fast water carries flecks of it along
+          foam *= smoothstep( 0.25, 0.6, bdWave + ( 1.0 - smoothstep( 0.0, lap * 0.5, vDepth ) ) * 0.4 );
+          foam = max( foam, smoothstep( 0.72, 0.9, bdWave ) * length( vFlow ) * 0.35 );
+        }
         wc = mix( wc, vec3( 0.9, 0.95, 0.96 ), foam );
         alpha = max( alpha, foam * 0.8 );
       } else if ( uMode > 1.5 ) {
@@ -315,6 +388,7 @@ export function patchLiquid(s: Shader, u: LiquidUniforms): void {
         float inner = smoothstep( gap, gap + 0.32, c.b );
         float crack = 1.0 - smoothstep( 0.0, 0.025, texture2D( uTNoise, vXZ * 0.23 + wq * 0.3 ).b );
         vec3 water = mix( uShallow * 0.5, uDeep, dk ) * ( 0.8 + 0.4 * n ) * ( 1.0 - shade * 0.4 );
+        water += vec3( 0.30, 0.42, 0.50 ) * 0.3 * max( 0.0, dot( bdSlope, vec2( -0.7, -0.7 ) ) );
         vec3 ice = mix( vec3( 0.55, 0.73, 0.87 ), vec3( 0.92, 0.96, 1.0 ), smoothstep( 0.2, 0.75, inner * 0.85 + ( n - 0.5 ) * 0.7 ) );
         ice *= 1.0 - crack * 0.2 * inner;
         // (and its sunward, north-west rim catches the light)
@@ -323,6 +397,7 @@ export function patchLiquid(s: Shader, u: LiquidUniforms): void {
         wc = mix( mix( water, vec3( 0.42, 0.66, 0.78 ), sunk * 0.6 ), ice, plate );
         // (the shelf over the shallows lets the painted ford show through a little)
         alpha = mix( mix( 0.45, 0.93, dk ), mix( 0.82, 0.97, deep ), max( plate, sunk * 0.5 ) );
+        bdSlope *= 0.55 * ( 1.0 - plate );
       } else {
         // lava: molten rock streaked yellow-hot along the flow, under drifting crust — torn,
         // uneven plates (a warped cell pattern), fewer and smaller where it runs hot
@@ -347,6 +422,19 @@ export function patchLiquid(s: Shader, u: LiquidUniforms): void {
         lavaGlow *= smoothstep( 0.0, 0.08, vDepth ) * 0.7 + 0.3;
         wc = mix( vec3( 0.008, 0.005, 0.004 ), vec3( 0.022, 0.015, 0.012 ) * ( 0.7 + 0.6 * h2.x ), crust );
         alpha = 1.0;
+        if ( uCrustOn > 0.5 ) {
+          // real cooled rock riding the flow, white-hot in its cracks; where it runs hot the plates are gone
+          float turn = uWT * 0.07 + h1 * 1.5;
+          vec2 at = vXZ * 0.15 + ( h2 - 0.5 ) * 0.02;
+          vec3 rock = bdCarry( uCrust, at - flow * 0.3, vFlow * 0.15 * 2.4, turn, 0.16 ).rgb;
+          float crack = smoothstep( 0.12, 0.62, rock.r - rock.b * 1.6 );
+          float bare = smoothstep( 0.6, 0.85, heat ) * smoothstep( 0.1, 0.35, vDepth );
+          float hot = max( crack, bare * ( 0.55 + 0.45 * crack ) );
+          float pulse = 0.8 + 0.4 * h2.x;
+          vec3 fire = mix( uDeep * 0.75, uShallow * 1.25, smoothstep( 0.45, 1.0, hot * ( 0.55 + 0.6 * heat ) ) );
+          lavaGlow = fire * hot * pulse * ( 0.35 + 0.65 * smoothstep( 0.0, 0.1, vDepth ) );
+          wc = vec3( dot( rock, vec3( 0.15, 0.45, 0.4 ) ) ) * vec3( 1.1, 0.95, 0.88 ) * ( 1.0 - hot ) * 0.9;
+        }
       }
       // (past the edge the water and ice thin away within a few tiles, so lakes don't double)
       if ( uMode < 0.5 || uMode > 1.5 ) alpha *= 1.0 - smoothstep( 0.5, 2.5, od );
@@ -355,7 +443,9 @@ export function patchLiquid(s: Shader, u: LiquidUniforms): void {
     .replace(
       "#include <normal_fragment_maps>",
       /* glsl */ `#include <normal_fragment_maps>
-      if ( uMode < 0.5 ) {
+      if ( uLiq > 0.5 ) {
+        normal = normalize( normal + ( viewMatrix * vec4( bdSlope.x, 0.0, bdSlope.y, 0.0 ) ).xyz * 0.2 );
+      } else if ( uMode < 0.5 ) {
         // wind ripples tilt the surface so the sun glints off it in small drifting patches
         vec2 t1 = texture2D( uTNoise, vXZ * 0.47 + vec2( uWT * 0.03, uWT * 0.02 ) ).rg;
         vec2 t2 = texture2D( uTNoise, vXZ * 0.33 - vec2( uWT * 0.024, -uWT * 0.033 ) ).gr;
@@ -374,7 +464,8 @@ export function patchLiquid(s: Shader, u: LiquidUniforms): void {
       /* glsl */ `#include <lights_fragment_end>
       {
         float rk = 0.5 * ( 1.0 - smoothstep( 0.0, 1.5, od ) * 0.9 );
-        reflectedLight.directSpecular *= rk;
+        // (the waves throw back many more glints than the plain ripples)
+        reflectedLight.directSpecular *= rk * ( 1.0 - 0.6 * uLiq );
         reflectedLight.indirectSpecular *= rk;
       }`
     )

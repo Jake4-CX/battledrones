@@ -4,6 +4,8 @@ import { isRandomMapId } from "../sim/mapgen";
 import { mapById } from "../sim/maps";
 import { mapAssetBase, terrainChunkUrl, terrainChunks, terrainPaint } from "./map-art";
 import { paintMapPixels, paintTerrainArt } from "./terrain-paint";
+import { detailLevel, effective, graphics, onTouch } from "./graphics";
+import { loadDetail } from "./three/detail";
 import type { TerrainArt } from "./three/terrain";
 
 export { mapAssetBase } from "./map-art";
@@ -42,9 +44,11 @@ export async function loadTerrainArt(
   progress?: (k: number) => void
 ): Promise<TerrainArt> {
   const loader = new THREE.TextureLoader();
+  // (alongside the paint, so the first look is the sharp one; without it the ground is as painted)
+  const detailed = loadDetail(biome, detailLevel(effective(graphics()), onTouch()));
   if (isRandomMapId(mapId)) {
     const [art, rock] = await Promise.all([paintTerrainArt(mapById(mapId), progress), loadRock(loader, biome)]);
-    return { ...art, rock };
+    return { ...art, rock, detail: await detailed };
   }
   const n = terrainChunks(mapId, mapSize);
   let done = 0;
@@ -75,7 +79,7 @@ export async function loadTerrainArt(
   }
   await Promise.all(jobs);
   const { px, chunk } = terrainPaint(mapId);
-  return { chunks, rock, pxPerTile: px, chunk };
+  return { chunks, rock, detail: await detailed, pxPerTile: px, chunk };
 }
 
 /** Overview image size (px), as art/terrain.py writes the built-in maps' thumbs. */

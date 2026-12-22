@@ -1,4 +1,4 @@
-import { effective, graphics, onGraphics } from "./graphics";
+import { detailLevel, effective, graphics, onGraphics, onTouch } from "./graphics";
 import { Glide } from "./glide";
 import { FramePacer } from "./three/pace";
 import { isOut } from "../sim/combat";
@@ -256,9 +256,10 @@ export class GameScene {
     // ---- the 3D view
     this.stage = new Stage(parent, dpr);
     this.applyGraphics();
-    this.teardown.push(onGraphics(() => this.applyGraphics()));
+    this.teardown.push(onGraphics(() => (this.applyGraphics(), this.applyDetail())));
     this.stage.setBiome(this.world.biome);
     this.terrain = new Terrain3D(this.world, PLAYER, art, { uncharted });
+    this.applyDetail();
     this.stage.scene.add(this.terrain.group);
     const particles = new Particles();
     this.stage.scene.add(particles.group);
@@ -859,6 +860,11 @@ export class GameScene {
     this.pacer.fps = g.fps;
     this.stage.setDrawing(g);
     this.pacer.force(); // (a new sharpness clears the canvas)
+  }
+
+  /** How much of the ground, water and lava is drawn (SCENERY.md). */
+  private applyDetail(): void {
+    this.terrain.setDetail(detailLevel(effective(graphics()), onTouch(), this.stage.software));
   }
 
   private frame = (now: number): void => {
