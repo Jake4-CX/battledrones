@@ -8,28 +8,35 @@
 // match, though the answer is clear.
 import { execFileSync, fork, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { availableParallelism, constants, setPriority } from "node:os";
 import { join } from "node:path";
 import { build } from "esbuild";
 import { ROOT } from "../arena/files";
-import { tuneOf } from "../tune";
+import { readArgs } from "./args";
 import { checks, whyFailed } from "./checks";
 import { diskFiles } from "./files";
 import { liveRun } from "./page-data";
-import { QUESTIONS, ask, type AskOptions } from "./questions";
+import { QUESTIONS, ask } from "./questions";
 import { forecast, guess, runQueue, type Job, type Outcome, type Status } from "./queue";
 import { settle } from "./rules";
 import { Store, ruleText, tally } from "./store";
 import type { JobView, Result, RunView, Spec } from "./types";
 
-const argv = process.argv.slice(2);
-const flag = (name: string): boolean => argv.includes(name);
-const option = (name: string): string | undefined => (flag(name) ? argv[argv.indexOf(name) + 1] : undefined);
+/** `it`, or its message and out: a wrong command line is no crash. */
+function orOut<T>(it: () => T): T {
+  try {
+    return it();
+  } catch (e) {
+    console.error((e as Error).message);
+    process.exit(1);
+  }
+}
+const args = orOut(() => readArgs(process.argv.slice(2), process.env));
 const store = new Store(diskFiles);
 const git = (...args: string[]): string => execFileSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 
-const slots = Math.max(1, Math.floor(Number(option("--jobs") ?? process.env.LAB_JOBS) || availableParallelism() / 2));
+const slots = args.jobs ?? Math.max(1, Math.floor(availableParallelism() / 2));
 
 /** One job of a run as the lab sees it: the queue's job, what the page shows, and how long it should take. */
 interface Task {
@@ -53,13 +60,14 @@ function end(child: ChildProcess): void {
   else child.kill("SIGKILL");
 }
 
+/** One run at a time: the computer is for its user too. */
+function alone(): void {
+  const other = liveRun(store.runs(), Date.now());
+  if (other) throw new Error(`"${other.title}" is still going (${other.id}): one run at a time. Watch it at /lab on the dev server.`);
+}
+
 /** Write the run down once a second, tell the console now and then, and see it to its end. */
 async function go(run: RunView, tasks: Task[], settled: () => boolean, answer: (broken: boolean) => RunView["answer"]): Promise<number> {
-  const other = liveRun(store.runs(), Date.now());
-  if (other) {
-    say(`"${other.title}" is still going (${other.id}): one run at a time. Watch it at /lab on the dev server.`);
-    return 2;
-  }
   // (children inherit it: whatever the user does comes first)
   setPriority(constants.priority.PRIORITY_LOW);
   const write = (): void => {
@@ -88,7 +96,16 @@ async function go(run: RunView, tasks: Task[], settled: () => boolean, answer: (
     run.ended = Date.now();
     write();
   };
+  // (a write refused for a moment is made good a second later)
+  const writeIfItCan = (): void => {
+    try {
+      write();
+    } catch {
+      // (the page shows the last one)
+    }
+  };
   const byHand = (): void => {
+    for (const stop of playing.values()) stop();
     for (const t of tasks) if (t.view.state === "playing" || t.view.state === "waiting") t.view.state = t.view.state === "playing" ? "stopped" : "skipped";
     close("stopped");
     process.exit(130);
@@ -98,7 +115,7 @@ async function go(run: RunView, tasks: Task[], settled: () => boolean, answer: (
 
   say(`${run.asks}\n  ${tally(run)}, ${slots} at once`);
   write();
-  const beat = setInterval(write, 1000), talk = setInterval(progress, 30_000);
+  const beat = setInterval(writeIfItCan, 1000), talk = setInterval(progress, 30_000);
   const show = (all: ReadonlyMap<string, Status>): void => {
     for (const t of tasks) {
       const s = all.get(t.job.id);
@@ -114,7 +131,17 @@ async function go(run: RunView, tasks: Task[], settled: () => boolean, answer: (
       }
     }
   };
-  await runQueue(tasks.filter((t) => t.view.state === "waiting").map((t) => t.job), { slots, settled, onChange: show });
+  const playing = new Map<string, () => void>();
+  const kept = (job: Job): Job => ({
+    ...job,
+    start: () => {
+      const run = job.start(), over = () => void playing.delete(job.id);
+      playing.set(job.id, run.stop);
+      run.done.then(over, over);
+      return run;
+    }
+  });
+  await runQueue(tasks.filter((t) => t.view.state === "waiting").map((t) => kept(t.job)), { slots, settled, onChange: show });
   clearInterval(beat);
   clearInterval(talk);
   close(answer(tasks.some((t) => t.view.state === "failed")));
@@ -128,10 +155,9 @@ async function pack(): Promise<{ file: string; code: string }> {
   const out = await build({ entryPoints: [join(ROOT, "tools/lab/worker.ts")], absWorkingDir: ROOT, bundle: true, platform: "node", format: "esm", target: "node20", write: false, logLevel: "error" });
   const text = out.outputFiles[0]!.text;
   const code = createHash("sha256").update(process.version).update(text).digest("hex").slice(0, 16);
-  const file = join(ROOT, `.lab/build/${code}.mjs`);
-  mkdirSync(join(ROOT, ".lab/build"), { recursive: true });
-  writeFileSync(file, text);
-  return { file, code };
+  const file = `.lab/build/${code}.mjs`;
+  if (diskFiles.read(file) !== text) diskFiles.write(file, text);
+  return { file: join(ROOT, file), code };
 }
 
 const newRun = (title: string, asks: string): RunView => {
@@ -145,10 +171,9 @@ const newRun = (title: string, asks: string): RunView => {
 };
 
 async function askIt(name: string): Promise<number> {
-  const o: AskOptions = {}, map = option("--map"), tune = tuneOf(argv);
-  if (map) o.map = map;
-  if (tune) o.tune = tune;
-  const q = ask(name, o);
+  const { map, tune } = args;
+  const q = ask(name, { ...(map ? { map } : {}), ...(tune ? { tune } : {}) });
+  alone();
   const run = newRun([name, map, tune && JSON.stringify(tune)].filter(Boolean).join(" "), q.asks);
   const { file, code } = await pack();
   const played: { spec: Spec; result: Result }[] = [];
@@ -196,7 +221,7 @@ async function askIt(name: string): Promise<number> {
   const now = () => settle(q.rules, played.map((p) => p.result), left);
   run.jobs = tasks.map((t) => t.view);
   count();
-  const exit = await go(run, tasks, () => !flag("--all") && !q.lines && now() !== "open", (broken) => {
+  const exit = await go(run, tasks, () => !args.all && !q.lines && now() !== "open", (broken) => {
     run.lines = q.lines && played.length ? q.lines(played) : [];
     if (played.some((p) => p.result.more)) {
       const out = `.lab/out/${run.id}.jsonl`;
@@ -209,6 +234,7 @@ async function askIt(name: string): Promise<number> {
 }
 
 async function check(full: boolean): Promise<number> {
+  alone();
   const base = git("merge-base", "HEAD", "main");
   const changed = [...git("diff", "--name-only", base).split("\n"), ...git("ls-files", "--others", "--exclude-standard").split("\n")].filter(Boolean);
   const plan = checks(full, changed, base, slots);
@@ -245,7 +271,7 @@ async function check(full: boolean): Promise<number> {
   });
   run.jobs = tasks.map((t) => t.view);
   return go(run, tasks, () => false, (broken) => {
-    if (counted) run.lines = [`Tests: ${counted}`, ...run.lines];
+    if (counted || !broken) run.lines = [counted ? `Tests: ${counted}` : "No test touches this change: none was run.", ...run.lines];
     return broken ? "no" : "yes";
   });
 }
@@ -266,14 +292,8 @@ function about(): number {
   return 0;
 }
 
-const [what, which] = argv;
 try {
-  const arg = which?.startsWith("--") ? undefined : which;
-  if (what === "ask") process.exitCode = await askIt(arg ?? "");
-  else if (what === "check") process.exitCode = await check(flag("--full"));
-  else if (what === "save") process.exitCode = save(arg);
-  else if (what === undefined) process.exitCode = about();
-  else throw new Error(`no such command: ${what}`);
+  process.exitCode = args.what === "ask" ? await askIt(args.which!) : args.what === "check" ? await check(args.full) : args.what === "save" ? save(args.which) : about();
 } catch (e) {
   console.error(e instanceof Error ? e.message : e);
   process.exitCode = 1;

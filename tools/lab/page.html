@@ -90,9 +90,15 @@
       const open = new Set();
       const fold = (id, title, items) => {
         if (!items.length) return null;
-        const d = h("details", h("summary", title), h("ul", ...items));
+        // (hundreds of matches can wait in one: filled only for a reader who opens it)
+        const d = h("details", h("summary", title)), fill = () => d.append(h("ul", ...items.map((x) => x())));
         d.open = open.has(id);
-        d.addEventListener("toggle", () => (d.open ? open.add(id) : open.delete(id)));
+        if (d.open) fill();
+        d.addEventListener("toggle", () => {
+          if (d.open === open.has(id)) return;
+          if (d.open) open.add(id), fill();
+          else open.delete(id), d.lastChild.remove();
+        });
         return d;
       };
       const group = (title, items) => (items.length ? [h("h3", title), h("ul", ...items)] : []);
@@ -114,10 +120,10 @@
           ...group("Now", r.is === "live" ? by("playing").map(job) : []),
           ...(r.lines.length ? group("Worth knowing", r.lines.map((l) => h("li", l))) : []),
           h("h3", "The rest"),
-          fold("done", `Done: ${by("done").length}`, by("done").map(job)),
-          fold("reused", `Played before, not again: ${by("reused").length}`, by("reused").map(job)),
-          fold("waiting", `${r.is === "live" ? "Waiting" : "Never started"}: ${by("waiting").length}`, by("waiting").map(job)),
-          fold("skipped", `Not needed: ${by("stopped", "skipped").length}`, by("stopped", "skipped").map(job))
+          fold("done", `Done: ${by("done").length}`, by("done").map((j) => () => job(j))),
+          fold("reused", `Played before, not again: ${by("reused").length}`, by("reused").map((j) => () => job(j))),
+          fold("waiting", `${r.is === "live" ? "Waiting" : "Never started"}: ${by("waiting").length}`, by("waiting").map((j) => () => job(j))),
+          fold("skipped", `Not needed: ${by("stopped", "skipped").length}`, by("stopped", "skipped").map((j) => () => job(j)))
         );
       };
       const earlier = (r, now) =>
@@ -143,13 +149,15 @@
             first ? newest(first, now) : null,
             ...group("Earlier", rest.map((r) => earlier(r, now))),
             ...(features.length ? [h("h3", "Kept with the project")] : []),
-            ...features.map((f) => fold(`kept ${f}`, f, saved.filter((s) => s.feature === f).reverse().map(kept)))
+            ...features.map((f) => fold(`kept ${f}`, f, saved.filter((s) => s.feature === f).reverse().map((s) => () => kept(s))))
           ].filter(Boolean)
         );
-        return live;
       };
 
-      let last = "";
+      let last = "", held = false;
+      // (a tap that lands across a redraw would be lost: wait for the finger to leave)
+      addEventListener("pointerdown", () => (held = true));
+      for (const e of ["pointerup", "pointercancel"]) addEventListener(e, () => setTimeout(() => (held = false)));
       const lost = document.querySelector("#lost");
       const look = async () => {
         let live = false;
@@ -159,9 +167,14 @@
           const data = await r.json(), same = JSON.stringify({ ...data, now: 0 });
           lost.hidden = true;
           // (drawn again only when something changed: a reader's place and selection stay)
-          if (same !== last) live = draw(data);
-          else live = data.runs[0]?.is === "live";
-          last = same;
+          live = data.runs[0]?.is === "live";
+          if (same !== last && !held) {
+            // (the keyboard's place too: the fold it stood on is a new one)
+            const at = [...document.querySelectorAll("summary")].indexOf(document.activeElement);
+            draw(data);
+            if (at >= 0) document.querySelectorAll("summary")[at]?.focus();
+            last = same;
+          }
         } catch {
           lost.hidden = false;
         }

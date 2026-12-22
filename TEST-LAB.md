@@ -30,6 +30,9 @@ npm run lab -- ask sides --map highgate  # questions about a map, or --tune '{"U
 npm run lab -- save                      # keep the last finished run in reports/tests/<feature>.json
 ```
 
+The `--` matters: npm keeps options for itself without it. The lab refuses whatever it does not
+understand, as an option passed over in silence would answer another question than the one asked.
+
 `--jobs N` (or `LAB_JOBS`) uses fewer jobs. `--all` plays every match even when the answer is clear.
 Only one run goes at a time: a second is refused, naming the first.
 
@@ -85,7 +88,7 @@ matches had the same results, to the minute, as before.)
 
 ## How it is made
 
-`tools/lab/`: `types.ts`; `rules.ts` (is it settled, when will it end); `queue.ts` (jobs, slots,
+`tools/lab/`: `args.ts`; `types.ts`; `rules.ts` (is it settled, when will it end); `queue.ts` (jobs, slots,
 order); `store.ts` (what was played, runs, saved results); `players.ts` and `worker.ts` (one match
 in its own process); `questions.ts`; `checks.ts`; `lab.ts` (the command); `page.ts` and `page.html`.
 Everything but the command and the page's server is plain code the tests can import.

@@ -10,26 +10,21 @@ export interface Check {
 }
 
 const VITEST = "node_modules/vitest/vitest.mjs", TSC = "node_modules/typescript/bin/tsc", VITE = "node_modules/vite/bin/vite.js";
-/** The sound link's two long test files play minutes of audio: only worth it when something of the link changed. */
-const LONG = ["link-rig", "link-modem"];
-const OF_THE_LINK = /^(src\/(link|versus)\/|tests\/(link|versus)|radio-probe)/;
 const OF_THE_RULES = /^src\/sim\//;
+const OF_THE_TOOLS = /^(tools\/.*\.ts|vite\.config\.ts)$/;
 /** Its test packs with a zip program, which Windows lacks. */
 const OF_THE_PAGES = /^tools\/(pages-archive|build-pages)/;
 
 /** `changed`: files other than on `base`, by their path in the project. */
 export function checks(full: boolean, changed: readonly string[], base: string, slots: number): { jobs: Check[]; lines: string[] } {
-  const link = changed.some((f) => OF_THE_LINK.test(f)), rules = changed.some((f) => OF_THE_RULES.test(f));
+  const rules = changed.some((f) => OF_THE_RULES.test(f));
   const lines: string[] = [];
   const job = (id: string, label: string, args: string[], more: Partial<Check> = {}): Check => ({ id, label, args, slots: 1, after: [], ...more });
   // (the rest of the slots: types or the build run beside it)
   const workers = Math.max(1, slots - 1);
   // (a test with no time limit of its own gets more than Vitest's 5 s: some of the sound link's need 10 at low priority)
   const tests = [VITEST, "run", `--maxWorkers=${workers}`, "--testTimeout=30000", "--reporter=default", "--reporter=./tools/lab/reporter.mjs"];
-  if (!link) {
-    tests.push(...LONG.flatMap((f) => ["--exclude", `**/${f}*`]));
-    if (full) lines.push(`Left out: tests/${LONG.join(" and ")}, long, and nothing of the sound link changed.`);
-  }
+  if (changed.some((f) => OF_THE_TOOLS.test(f))) lines.push("The types cover src, tests, and of the tools only what the tests import.");
   lines.push(rules ? "The rules or the AI changed: ask quick, and beatable, styles or sides where they could tell." : "The rules and the AI are as they were: no AI matches needed.");
   if (!full)
     return { lines, jobs: [job("types", "Types", [TSC, "--noEmit", "-p", "."]), job("tests", "Tests the change touches", [...tests, "--changed", base, "--passWithNoTests"], { slots: workers })] };
@@ -38,7 +33,7 @@ export function checks(full: boolean, changed: readonly string[], base: string, 
   return {
     lines,
     jobs: [
-      job("build", "Types and build", ["-e", `for (const a of [[${JSON.stringify(TSC)}, "--noEmit"], [${JSON.stringify(VITE)}, "build"]]) { const r = require("node:child_process").spawnSync(process.execPath, a, { stdio: "inherit" }); if (r.status) process.exit(r.status); }`]),
+      job("build", "Types and build", ["-e", `for (const a of [[${JSON.stringify(TSC)}, "--noEmit"], [${JSON.stringify(VITE)}, "build"]]) { const r = require("node:child_process").spawnSync(process.execPath, a, { stdio: "inherit" }); if (r.status !== 0) process.exit(r.status ?? 1); }`]),
       job("tests", "All tests", tests, { slots: workers }),
       ...(changed.some((f) => OF_THE_PAGES.test(f)) ? [job("pages", "Pages archive", ["--test", "tools/pages-archive.test.mjs"])] : []),
       inBrowser("duel", "An online duel in two browsers", ["tools/duel-smoke.mjs"]),

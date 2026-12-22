@@ -3,6 +3,7 @@ import { STRATEGIES } from "../src/sim/ai/commander";
 import { UNITS } from "../src/sim/balance";
 import { mapById } from "../src/sim/maps";
 import type { Faction, World } from "../src/sim/types";
+import { readArgs } from "../tools/lab/args";
 import { checks, whyFailed } from "../tools/lab/checks";
 import { forPage, liveRun } from "../tools/lab/page-data";
 import { play, playAll, winners } from "../tools/lab/players";
@@ -365,10 +366,28 @@ describe("the checks", () => {
     expect(checks(true, [], "main", 8).jobs.find((j) => j.id === "tests")!.slots).toBe(7);
   });
 
-  it("leave out the sound link's two long files, and say so, unless something of it changed", () => {
-    expect(args(["src/sim/combat.ts"])).toMatch(/link-rig.*link-modem/);
-    expect(checks(true, [], "main", 8).lines.join()).toMatch(/link-rig/);
-    for (const f of ["src/link/fec.ts", "src/versus/lobby.ts", "tests/link-rig.test.ts", "radio-probe.html"]) expect(args([f]), f).not.toMatch(/link-rig/);
+  it("leave no test file out: what a change touches is for Vitest to say", () => {
+    for (const full of [true, false]) for (const j of checks(full, ["src/sim/rand.ts"], "main", 8).jobs) expect(j.args.join(" ")).not.toContain("--exclude");
+  });
+
+  it("stop at the first step of the build that fails, was ended, or never started", () => {
+    const js = checks(true, [], "main", 8).jobs.find((j) => j.id === "build")!.args[1]!;
+    const run = (...status: (number | null)[]) => {
+      const exits: number[] = [], ran: unknown[] = [];
+      const process = { execPath: "node", exit: (n: number) => { exits.push(n); throw new Error("exit"); } };
+      const spawnSync = (...a: unknown[]) => (ran.push(a), { status: status[ran.length - 1] });
+      try { new Function("process", "require", js)(process, () => ({ spawnSync })); } catch { /* (it exited) */ }
+      return { exits, ran: ran.length };
+    };
+    expect(run(0, 0)).toEqual({ exits: [], ran: 2 });
+    expect(run(2, 0)).toEqual({ exits: [2], ran: 1 });
+    expect(run(null, 0)).toEqual({ exits: [1], ran: 1 });
+    expect(run(0, null)).toEqual({ exits: [1], ran: 2 });
+  });
+
+  it("say what the types don't cover", () => {
+    expect(checks(false, ["tools/lab/lab.ts"], "main", 8).lines.join()).toMatch(/types.*tools/i);
+    expect(checks(false, ["src/sim/combat.ts"], "main", 8).lines.join()).not.toMatch(/types/i);
   });
 
   it("test the pages archive only when it changed: it needs a zip program, which Windows lacks", () => {
@@ -423,5 +442,24 @@ describe("why a check failed", () => {
   it("is the last line when none does, and something when the log is empty", () => {
     expect(whyFailed("one\ntwo\n\n")).toBe("two");
     expect(whyFailed("")).toBe("it said nothing");
+  });
+});
+
+describe("the command line", () => {
+  it("is read whole", () => {
+    expect(readArgs(["ask", "sides", "--map", "highgate", "--tune", '{"UNITS.trooper.hp":1}', "--jobs", "3", "--all"], {})).toEqual({ what: "ask", which: "sides", map: "highgate", tune: { "UNITS.trooper.hp": 1 }, jobs: 3, all: true, full: false });
+    expect(readArgs(["check", "--full"], {})).toMatchObject({ what: "check", full: true });
+    expect(readArgs(["ask", "styles", "--map=highgate"], {})).toMatchObject({ map: "highgate" });
+    expect(readArgs([], { LAB_JOBS: "4" })).toMatchObject({ what: undefined, jobs: 4 });
+  });
+
+  it("is refused when any of it means nothing, or it would answer for something else than was asked", () => {
+    for (const bad of [["ask", "quick", "--tun", "{}"], ["ask", "quick", "extra"], ["check", "full"], ["check", "--map", "x"], ["check", "--tune", "{}"], ["ask", "quick", "--full"], ["save", "r1", "--all"], ["ask", "quick", "--map"], ["ask", "quick", "--map", "--all"], ["ask", "quick", "--tune", "{"], ["ask", "quick", "--tune", "[1]"], ["ask", "quick", "--tune", "{}"], ["ask", "quick", "--jobs", "many"], ["ask", "quick", "--jobs", "0"], ["ask"], ["play"]])
+      expect(() => readArgs(bad, {}), bad.join(" ")).toThrow();
+  });
+
+  it("is refused when npm kept the options for itself", () => {
+    expect(() => readArgs(["check"], { npm_config_full: "true" })).toThrow(/npm run lab -- /);
+    expect(() => readArgs(["ask", "styles", "{}"], { npm_config_tune: "true" })).toThrow(/npm run lab -- /);
   });
 });

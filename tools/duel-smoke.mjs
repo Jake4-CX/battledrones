@@ -166,9 +166,9 @@ if (!urlArg) {
     res.writeHead(200, { "content-type": MIME[extname(file)] ?? "application/octet-stream" });
     res.end(readFileSync(file));
   });
-  await new Promise((r) => server.listen(8897, r));
+  await new Promise((r) => server.listen(0, r));
 }
-const base = new URL(urlArg ?? "http://localhost:8897/");
+const base = new URL(urlArg ?? `http://localhost:${server.address().port}/`);
 const urlFor = (seat) => {
   const u = new URL(base);
   u.searchParams.set("duel", "relay");
