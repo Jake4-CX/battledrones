@@ -42,6 +42,8 @@ const HALO_ALPHA = 0.7;
 const FEATHER_PX = 0.8;
 /** Draped strokes and fills are split at least this often (tiles): the terrain lattice is 3 samples per tile. */
 const DRAPE_STEP = 0.32;
+/** Round marks up to this radius (tiles) are a unit's or a tap's: beside a cliff they stay level with their middle. */
+const SMALL_R = 2.5;
 /** A sharp joint's mitre is clamped to this many half-widths. */
 const MITER_LIMIT = 3;
 
@@ -149,7 +151,25 @@ export class GroundGfx {
   }
 
   private y(x: number, z: number, h?: number): number {
-    return h ?? this.heightAt(x, z) + this.lift;
+    if (h !== undefined) return h;
+    const y = this.heightAt(x, z) + this.lift;
+    return Math.min(this.mid + this.give, Math.max(this.mid - this.give, y));
+  }
+
+  /** While a small round mark is drawn, how high its middle lies and how far its rim may be from that: a unit's ring at a cliff's foot stays off the wall. */
+  private mid = 0;
+  private give = Infinity;
+
+  private around(x: number, y: number, r: number, h?: number): void {
+    if (h !== undefined || !this.rig.land || r > SMALL_R) return;
+    this.mid = this.heightAt(x, y) + this.lift;
+    this.give = r * 0.5 + 0.05;
+  }
+
+  private free(): this {
+    this.mid = 0;
+    this.give = Infinity;
+    return this;
   }
 
   // ------------------------------------------------------------ buffers ---
@@ -443,8 +463,9 @@ export class GroundGfx {
     if (r <= 0 || a1 === a0) return this;
     const full = Math.abs(a1 - a0) >= Math.PI * 2 - 1e-6;
     this.ringPts(x, y, r, r, a0, a1, full);
+    this.around(x, y, r, h);
     this.stroke(full, h);
-    return this;
+    return this.free();
   }
 
   strokeCircle(x: number, y: number, r: number, h?: number): this {
@@ -454,8 +475,9 @@ export class GroundGfx {
   strokeEllipse(x: number, y: number, w: number, hgt: number, h?: number): this {
     if (w <= 0 || hgt <= 0) return this;
     this.ringPts(x, y, w / 2, hgt / 2, 0, Math.PI * 2, true);
+    this.around(x, y, Math.max(w, hgt) / 2, h);
     this.stroke(true, h);
-    return this;
+    return this.free();
   }
 
   strokeRect(x: number, y: number, w: number, hgt: number, h?: number): this {
@@ -479,6 +501,7 @@ export class GroundGfx {
     const segs = this.segsFor(rx, ry, Math.PI * 2);
     const rings = h === undefined ? Math.max(1, Math.min(4, Math.ceil(Math.max(rx, ry) / 1.2))) : 1;
     const k = this.fc;
+    this.around(x, y, Math.max(rx, ry), h);
     const centre = this.vert(x, this.y(x, y, h), y, k);
     let prev = -1;
     for (let r = 1; r <= rings; r++) {
@@ -500,7 +523,7 @@ export class GroundGfx {
       }
       prev = row;
     }
-    return this;
+    return this.free();
   }
 
   fillCircle(x: number, y: number, r: number, h?: number): this {

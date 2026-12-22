@@ -72,8 +72,9 @@ const TILE_NOISE: Record<number, number> = {
   [Terrain.Deep]: 0.12
 };
 
-/** A cliff's rock (HIGH-GROUND.md) is a rim on a storey, not a hill of its own: this much of rock's height and craggy noise. */
-const CLIFF_RELIEF = 0.3;
+/** A cliff's rock (HIGH-GROUND.md) is a wall under a storey, not a hill of its own: this much of rock's height, and of its craggy noise. */
+const CLIFF_RISE = 0.12;
+const CLIFF_CRAGS = 0.75;
 
 /** Flat colours per terrain, used only if the painted art is missing. */
 const FALLBACK: Record<number, number> = {
@@ -315,9 +316,9 @@ export class Terrain3D {
         if (d >= R) continue;
         const w = (1 - d / R) * (1 - d / R);
         const t = this.tile(tx, ty);
-        const k = this.high && this.isCliff(tx, ty) ? CLIFF_RELIEF : 1;
-        sum += (TILE_H[t] ?? 0) * k * w;
-        noise += (TILE_NOISE[t] ?? 0.02) * k * w;
+        const cliff = this.high !== null && this.isCliff(tx, ty);
+        sum += (TILE_H[t] ?? 0) * (cliff ? CLIFF_RISE : 1) * w;
+        noise += (TILE_NOISE[t] ?? 0.02) * (cliff ? CLIFF_CRAGS : 1) * w;
         wsum += w;
       }
     if (wsum <= 0) return 0;
@@ -353,6 +354,11 @@ export class Terrain3D {
     const g = this.surfaceAt(x, y);
     if (!this.high) return g * 0.3 + AIR_H;
     return (g - this.high.at(x, y)) * 0.3 + this.high.sky(x, y) + AIR_H;
+  }
+
+  /** The high ground smoothed out and never under the land: what aircraft and a close camera climb by. 0 on a flat map. */
+  skyAt(x: number, y: number): number {
+    return this.high ? this.high.sky(x, y) : 0;
   }
 
   /** How much further than usual something in the air keeps off the ground at (x, y), a cliff being near: 0 on a flat map. */

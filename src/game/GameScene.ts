@@ -265,7 +265,10 @@ export class GameScene {
     this.stage.scene.add(particles.group);
     const heightAt = (x: number, y: number) => this.terrain.surfaceAt(x, y);
     const rig = this.stage.rig;
-    rig.land = this.terrain.hasHigh ? (x, y) => this.terrain.liftAt(x, y) : null;
+    if (this.terrain.hasHigh) {
+      rig.land = (x, y) => this.terrain.liftAt(x, y);
+      rig.over = (x, y) => this.terrain.skyAt(x, y);
+    }
     const ground = new GroundGfx(rig, heightAt, { fog: true });
     const over = new GroundGfx(rig, heightAt, { order: 9 });
     const top = new GroundGfx(rig, heightAt, { onTop: true });

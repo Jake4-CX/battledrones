@@ -128,7 +128,7 @@ export function valueNoise(x: number, y: number, seed: number): number {
 type Pt = [number, number];
 
 /** High land this near (tiles, centre to centre) to land well below it is cliff. */
-const CLIFF = 2.3;
+const CLIFF = 1.5;
 /** ...well below: under this level (a ramp's top runs into the high ground, no cliff between). */
 const CLIFF_UNDER = 0.7;
 

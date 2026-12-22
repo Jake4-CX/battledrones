@@ -6,9 +6,9 @@ import { STOREY } from "./high";
  * point, its distance set by `zoom` (CSS px per tile at that point) and its
  * pitch easing from a steep strategic view when zoomed out to a lower,
  * more cinematic angle close in. World units are tiles: x east, z south
- * (the sim's y), y up. The point it looks at is always at height 0: over
- * high ground (HIGH-GROUND.md) the camera doesn't climb, but what's drawn,
- * tapped and held on to is at the ground's own height (`land`).
+ * (the sim's y), y up. Over high ground (HIGH-GROUND.md) what's drawn, tapped
+ * and held on to is at the ground's own height (`land`); the camera itself
+ * climbs with it only close in, where it would else end up among the units.
  */
 
 export const FOV = 34;
@@ -17,6 +17,9 @@ const PITCH_FAR = 62;
 const PITCH_NEAR = 47;
 const ZOOM_FAR = 18;
 const ZOOM_NEAR = 110;
+/** Nearer than the first of these to what it looks at (tiles) the camera starts to climb with high ground; at the second it climbs all the way. */
+const CLIMB_FROM = 14;
+const CLIMB_ALL = 7;
 
 export interface Pt {
   x: number;
@@ -41,6 +44,8 @@ export class CameraRig {
   height = 1;
   /** How high the land stands at a tile point, 0 to a storey (null: a flat map). */
   land: ((x: number, y: number) => number) | null = null;
+  /** The land smoothed out, for the camera to climb by (null: a flat map). */
+  over: ((x: number, y: number) => number) | null = null;
   /** Look-at point limits (tiles). */
   bounds = { x0: -4, y0: -4, x1: 64, y1: 64 };
   private shakeT = 0;
@@ -77,8 +82,9 @@ export class CameraRig {
     const d = this.distance;
     const p = this.pitchFor(this.zoom);
     const c = this.camera;
-    c.position.set(this.x, Math.sin(p) * d, this.y + Math.cos(p) * d);
-    c.lookAt(this.x, 0, this.y);
+    const h = this.over && d < CLIMB_FROM ? this.over(this.x, this.y) * Math.min(1, (CLIMB_FROM - d) / (CLIMB_FROM - CLIMB_ALL)) : 0;
+    c.position.set(this.x, h + Math.sin(p) * d, this.y + Math.cos(p) * d);
+    c.lookAt(this.x, h, this.y);
     if (this.offset.lengthSq() > 0) c.position.add(this.offset);
     c.updateMatrixWorld(true);
     this.view.setFromProjectionMatrix(proj.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
@@ -221,7 +227,8 @@ export class CameraRig {
     this.x = x;
     this.y = y;
     this.apply();
-    for (let i = 0; i < 3; i++) {
+    // (climbing as it goes, it takes a few more goes to settle)
+    for (let i = 0; i < (this.over ? 8 : 3); i++) {
       const g = this.ground(sx, sy, h);
       this.x += x - g.x;
       this.y += y - g.y;
@@ -253,10 +260,12 @@ export class CameraRig {
     const a = this.ground(sx, sy, h);
     this.zoom = zoom;
     this.apply();
-    const b = this.ground(sx, sy, h);
-    this.x += a.x - b.x;
-    this.y += a.y - b.y;
-    this.apply();
+    for (let i = 0; i < (this.over ? 6 : 1); i++) {
+      const b = this.ground(sx, sy, h);
+      this.x += a.x - b.x;
+      this.y += a.y - b.y;
+      this.apply();
+    }
   }
 
   /** Camera shake: `intensity` is a fraction of the viewport, like Phaser's. */

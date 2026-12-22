@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CameraRig } from "../src/game/three/camera";
+import { GroundGfx } from "../src/game/three/ground-gfx";
 import { HighGround, STOREY } from "../src/game/three/high";
 import { TERRAIN } from "../src/sim/balance";
 import { Painter, createMapWorld, highGround, mapById } from "../src/sim/maps";
@@ -312,5 +313,68 @@ describe("the camera over high ground", () => {
     const b = r.project(40, 40);
     expect(b.x - a.x).toBeCloseTo(30, -0.5);
     expect(b.y - a.y).toBeCloseTo(-20, -0.5);
+  });
+});
+
+describe("the camera close in, on a phone held sideways", () => {
+  const w = createMapWorld("whitecliff");
+  const g = HighGround.of(w.terrain, w.width, w.height, highGround("whitecliff")!);
+  const rig = () => {
+    const r = new CameraRig();
+    r.setViewport(800, 360);
+    r.bounds = { x0: -4, y0: -4, x1: 84, y1: 84 };
+    r.zoom = 110;
+    r.land = (x, y) => g.at(x, y);
+    r.over = (x, y) => g.sky(x, y);
+    return r;
+  };
+
+  it("climbs with the land, so it keeps as far off the top as off the low land", () => {
+    const r = rig();
+    r.centerOn(44, 46); // (the low land)
+    const low = r.camera.position.y;
+    r.centerOn(10, 68); // (the base's cliff top)
+    expect(r.camera.position.y - STOREY).toBeCloseTo(low, 3);
+    // ...and from further out it doesn't, so nothing bobs as you scroll
+    r.zoom = 24;
+    r.centerOn(44, 46);
+    const far = r.camera.position.y;
+    r.centerOn(10, 68);
+    expect(r.camera.position.y).toBeCloseTo(far, 6);
+  });
+
+  it("still centres, zooms and taps true while it climbs", () => {
+    for (const [x, y] of [[10, 68], [13, 49], [13, 42], [30, 60]] as const) {
+      const r = rig();
+      const to = r.targetFor(x, y, 400, 180);
+      r.centerOn(to.x, to.y);
+      const s = r.project(x, y);
+      expect(Math.hypot(s.x - 400, s.y - 180)).toBeLessThan(3);
+      const p = r.spot(s.x, s.y);
+      expect(Math.hypot(p.x - x, p.y - y)).toBeLessThan(0.1);
+      r.zoomAround(60, 400, 180);
+      const z = r.project(x, y);
+      expect(Math.hypot(z.x - 400, z.y - 180)).toBeLessThan(6);
+    }
+  });
+});
+
+describe("marks on the ground beside a cliff", () => {
+  const top = (high: boolean) => {
+    const r = new CameraRig();
+    r.setViewport(800, 600);
+    const wall = (x: number) => (x < 10 ? 0 : x > 11 ? STOREY : (x - 10) * STOREY);
+    if (high) r.land = wall;
+    const g = new GroundGfx(r, wall);
+    g.lineStyle(2, 0xffffff).strokeCircle(9.6, 5, 0.8).fillStyle(0xffffff).fillCircle(9.6, 5, 0.8);
+    const p = g.mesh.geometry.attributes.position!;
+    let m = -Infinity;
+    for (let i = 0; i < p.count; i++) m = Math.max(m, p.getY(i));
+    return m;
+  };
+  it("a unit's ring keeps about level with the unit instead of climbing the wall", () => {
+    expect(top(true)).toBeLessThan(0.6);
+    // (a flat map's rings lie on whatever is there, as ever)
+    expect(top(false)).toBeGreaterThan(0.8);
   });
 });

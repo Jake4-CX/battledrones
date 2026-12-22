@@ -7,7 +7,7 @@ import { Terrain } from "../../sim/types";
  */
 
 /** How high a storey is (tiles). */
-export const STOREY = 1.6;
+export const STOREY = 2.2;
 /** Height samples per tile: the ground's own lattice (terrain.ts RES). */
 export const HIGH_RES = 3;
 /** Rock on high land with land under this level so near (tiles, centre to centre) is cliff. */
