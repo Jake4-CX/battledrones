@@ -8,6 +8,8 @@
 
 **Spec:** AI-ATTACKS.md
 
+> **Changed while building** (the measurements decided, see the spec): Task 2's reach was built and taken out, the share is 0.25 on Normal and Hard, and it applies to four-sided matches only.
+
 ## Global Constraints
 - `src/sim`: deterministic, `fmath.ts` only.
 - Easy: `waveShare: 0, reach: Infinity`, command for command what it was.

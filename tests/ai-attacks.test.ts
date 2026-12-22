@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { DIFFICULTY, STRATEGIES, createAiState, tickAi, type Difficulty } from "../src/sim/ai/commander";
 import { TICK_RATE, UNITS } from "../src/sim/balance";
-import { tickFog } from "../src/sim/fog";
 import type { Command, Faction, World } from "../src/sim/types";
 import { buildingCenter, createWorld, hqOf, spawnBuilding, spawnUnit } from "../src/sim/world";
 
-/** AI attacks that arrive (AI-ATTACKS.md): a wave is a share of the army, and far-off trouble is left to whoever is near. */
+/** AI attacks that arrive (AI-ATTACKS.md): in a four-sided match a wave is a share of the army. */
 
 /** Open ground, a four-sided match and two HQs, red's in the top right corner. */
 function field(size = 120, sides: Faction[] = ["blue", "green", "red", "purple"]): World {
@@ -39,17 +38,6 @@ function army(w: World, staged: number, out: number) {
   return { c, far };
 }
 
-/** A raid on red's HQ while a red squad is `d` tiles from home. */
-const raid = (d: number, difficulty: Difficulty, w = field()) => {
-  const c = buildingCenter(hqOf(w, "red")!);
-  const away = [0, 1, 2, 3].map((i) => spawnUnit(w, "stinger", "red", c.x - d * 0.7 + i * 0.8, c.y + d * 0.7));
-  for (const u of away) u.order = { type: "attackMove", x: 60, y: 60 };
-  for (let i = 0; i < 4; i++) spawnUnit(w, "stinger", "blue", c.x - 3 + i * 0.8, c.y + 4);
-  tickFog(w);
-  const cmds = tickAi(w, "red", commander(difficulty));
-  return cmds.some((k) => k.type === "attackMove" && Math.hypot(k.x - c.x, k.y - c.y) < 1 && away.every((u) => k.unitIds.includes(u.id)));
-};
-
 const waveSize = (cmds: Command[], far: { x: number; y: number }) =>
   cmds.reduce((n, c) => (c.type === "attackMove" && Math.hypot(c.x - far.x, c.y - far.y) < 3 ? n + c.unitIds.length : n), 0);
 
@@ -73,9 +61,9 @@ describe("the size of a wave", () => {
   it("goes with half that share once it has waited a minute", () => {
     const w = field();
     const n = atBar("normal");
-    const { far } = army(w, n, 10);
+    const { far } = army(w, n, 26);
     const s = commander("normal");
-    const total = (n + 18) * per;
+    const total = (n + 34) * per;
     expect(n * per).toBeLessThan(total * DIFFICULTY.normal.waveShare); // (short of its share…)
     expect(n * per).toBeGreaterThan(total * DIFFICULTY.normal.waveShare * 0.5); // (…and over half of it)
     expect(waveSize(tickAi(w, "red", s), far)).toBe(0);
@@ -88,7 +76,7 @@ describe("the size of a wave", () => {
   it("starts the wait over once a wave has gone", () => {
     const w = field();
     const n = atBar("normal");
-    army(w, n, 10);
+    army(w, n, 26);
     const s = commander("normal");
     tickAi(w, "red", s);
     w.tick += 65 * TICK_RATE;
@@ -99,7 +87,7 @@ describe("the size of a wave", () => {
   it("doesn't count the wait from an attack it called off", () => {
     const w = field();
     const n = atBar("normal");
-    const { far } = army(w, n, 10);
+    const { far } = army(w, n, 26);
     const s = commander("normal");
     tickAi(w, "red", s);
     // too little left to attack with, for a while
@@ -135,37 +123,5 @@ describe("a 1v1", () => {
       const { far } = army(w, atBar(d), 26);
       expect(waveSize(tickAi(w, "red", commander(d)), far)).toBe(atBar(d));
     }
-  });
-
-  it("still brings the whole army home", () => {
-    expect(raid(60, "normal", duel())).toBe(true);
-  });
-});
-
-describe("trouble far away", () => {
-  /** A blue Stinger by a red harvester mid-map, and an idle red Stinger `d` tiles from it. */
-  const intruder = (d: number, difficulty: Difficulty) => {
-    const w = field();
-    army(w, 0, 0);
-    spawnUnit(w, "harvester", "red", 60, 60);
-    const foe = spawnUnit(w, "stinger", "blue", 62, 60);
-    const u = spawnUnit(w, "stinger", "red", 62, 60 + d);
-    for (const x of w.units.values()) if (x.faction === "red" && x.kind === "stinger" && x.id !== u.id) x.order = { type: "move", x: 100, y: 20 };
-    tickFog(w);
-    w.fog.red.vis.fill(2);
-    const cmds = tickAi(w, "red", commander(difficulty));
-    return cmds.some((c) => c.type === "attack" && c.targetId === foe.id && c.unitIds.includes(u.id));
-  };
-
-  it("is answered by whoever is near, not from across the map", () => {
-    expect(intruder(20, "normal")).toBe(true);
-    expect(intruder(55, "normal")).toBe(false);
-    expect(intruder(55, "easy")).toBe(true);
-  });
-
-  it("doesn't bring an army home from across the map", () => {
-    expect(raid(25, "normal")).toBe(true);
-    expect(raid(60, "normal")).toBe(false);
-    expect(raid(60, "easy")).toBe(true);
   });
 });

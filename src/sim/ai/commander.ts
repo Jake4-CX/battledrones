@@ -204,27 +204,25 @@ export const DIFFICULTY: Record<
     label: string; interval: number; incomeMult: number; extraHarvesters: number; assaultMult: number; harass: boolean;
     /** Four-sided matches: share of the whole army that must gather before a wave goes (0: the assault threshold alone decides, AI-ATTACKS.md). */
     waveShare: number;
-    /** Four-sided matches: how far (tiles) its units go to answer an intruder, or come back to a base under attack. */
-    reach: number;
     /** Personalities this difficulty picks from at random. */
     pool: StrategyName[];
   }
 > = {
   easy: {
     label: "Easy", interval: 3.5, incomeMult: 0.75, extraHarvesters: -1, assaultMult: 1.35, harass: false,
-    waveShare: 0, reach: Infinity,
+    waveShare: 0,
     // no Skyforce: its all-air wave at ~3:00 beat a scripted first-week player
     // 11 games in 15 on Easy (tools/beginner.ts); the other three lost 6 in 45
     pool: ["balanced", "rush", "airswarm"]
   },
   normal: {
     label: "Normal", interval: 2, incomeMult: 1, extraHarvesters: 0, assaultMult: 1, harass: true,
-    waveShare: 0.4, reach: 40,
+    waveShare: 0.25,
     pool: ["balanced", "rush", "airswarm", "boom", "skyforce", "ironclad"]
   },
   hard: {
     label: "Hard", interval: 1.2, incomeMult: 1.3, extraHarvesters: 1, assaultMult: 0.9, harass: true,
-    waveShare: 0.5, reach: 40,
+    waveShare: 0.25,
     pool: ["balanced", "airswarm", "boom", "ironclad"]
   }
 };
@@ -563,8 +561,6 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
   const origin = hq ? buildingCenter(hq) : lostHome(w, faction, s);
   if (hq) noteHome(s, origin);
   const multi = isMulti(w);
-  // (a 1v1 keeps its steady waves and fetches everyone home: rare big ones left more of them undecided, AI-ATTACKS.md)
-  const { waveShare, reach } = multi ? diff : { waveShare: 0, reach: Infinity };
   // the base: the HQ, else (lost, or Nomads) our first dug-in Goliath, else where the HQ stood
   const baseGoliath = hq ? undefined : goliaths.find(isAnchored);
   const hqC = baseGoliath ? { x: baseGoliath.x, y: baseGoliath.y } : origin;
@@ -956,7 +952,6 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
     const capable = idleArmy()
       .filter(
         (u) =>
-          dist(u.x, u.y, t.x, t.y) <= reach && // (far-off trouble is for whoever is near, AI-ATTACKS.md)
           canHitDomain(UNITS[u.kind].targets, t.domain) && effectivenessVs(u.kind, UNITS[t.kind].armor, t.domain) >= USELESS &&
           canGetWithin(w, moveClassOf(u.kind), u.x, u.y, t.x, t.y, UNITS[u.kind].range)
       )
@@ -982,7 +977,6 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
       (u) =>
         !used.has(u.id) &&
         dist(u.x, u.y, hqC.x, hqC.y) > DEFENSE_RADIUS &&
-        dist(u.x, u.y, hqC.x, hqC.y) <= reach && // near enough to be back in time
         dist(u.x, u.y, enemyHome.x, enemyHome.y) > 8 && // about to finish the job there
         atHome.some((t) => canHitDomain(UNITS[u.kind].targets, t.domain))
     );
@@ -1086,7 +1080,8 @@ export function tickAi(w: World, faction: Faction, s: AiState): Command[] {
     if (stagedValue < small) s.gatheredAt = undefined;
     else s.gatheredAt ??= w.tick;
     const waited = (w.tick - (s.gatheredAt ?? w.tick)) / TICK_RATE;
-    const launchAt = Math.min(waveBar(small, armyValue, waveShare, waited), full);
+    // (a 1v1 keeps its steady waves: rare big ones left more of them undecided, AI-ATTACKS.md)
+    const launchAt = Math.min(waveBar(small, armyValue, multi ? diff.waveShare : 0, waited), full);
 
     if (stagedValue >= launchAt) {
       const target = pickPriorityTarget(w, faction, seen, enemyHqPos, focus);

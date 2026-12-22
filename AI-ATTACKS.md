@@ -1,14 +1,15 @@
 # AI attacks that arrive
 
-Status: **being built** (plans/2026-12-21-ai-attacks.md), as agreed with the player on
-2026-12-21. The rules live in `src/sim/ai/commander.ts`; the numbers in `DIFFICULTY`.
+Status: **built** (plans/2026-12-21-ai-attacks.md), as agreed with the player on
+2026-12-21, then turned down until people could still win. The rule is `waveBar` in
+`src/sim/ai/commander.ts`; the number is `waveShare` in `DIFFICULTY`.
 
 ## Intent
 
-On big maps wars between AIs stall: attacks are small, scattered and always weaker
-than the defence. Attacks should be fewer, bigger and arrive. **People must still be
-able to beat the AI**: this makes its wars move, it isn't meant to make it stronger
-than the difficulty chosen.
+In four-sided matches, wars between AIs stall: attacks are small, scattered and weaker
+than the defence. Attacks should be fewer and bigger. **People must still be able to beat
+the AI**: this makes its wars move, it isn't meant to make it stronger than the
+difficulty chosen.
 
 ## What was measured (2026-12-21)
 
@@ -16,38 +17,46 @@ than the difficulty chosen.
   army: 8 or 9 units out of about 39 on a 250-tile test map.
 - There, a third of the waves never arrived, a quarter were called home, and about one
   in a hundred arrived stronger than the defence.
-- Two thirds of the army was always walking: attacking, called home, or answering
-  raiders 40 tiles away and more.
 
 ## Rules
 
-- **A wave is a share of the army.** It leaves when what has gathered reaches today's
-  bar *and* the difficulty's share of the whole army. Small armies attack as before.
-- **It doesn't wait for ever.** Once today's bar has been met for 60 s, half that share
+- **In a four-sided match a wave is a share of the army.** It leaves when what has
+  gathered reaches the old bar *and* a quarter of the whole army. Small armies attack as
+  before.
+- **It doesn't wait for ever.** Once the old bar has been met for 60 s, half that share
   will do.
-- **Trouble far away is left to whoever is near.** Units more than 40 tiles from an
-  intruder aren't sent at it, and units more than 40 tiles from home aren't called back.
-- **By difficulty.** Easy plays exactly as before. Normal gathers a moderate share, Hard
-  the most.
+- **1v1s, the campaign and Easy play exactly as before.**
+- No new income, sight or reactions for the AI at any level.
 
 ## Fairness
 
-- Attacks come less often, and an army sent far off doesn't come back in time: beating
-  one, or striking while it is out, is the opening to win.
-- No new income, sight or reactions for the AI at any level.
-- It ships only if, over enough matches: a scripted person wins about as often against
-  Normal as before (within 5 points), new Normal beats old Normal no more than 60% of the
-  time, 1v1s don't get longer by more than a tenth, and big free-for-alls end at least as
-  often. If a number fails, the share comes down.
+Limits set before measuring, and what a quarter gave on Normal (Ring of Fire and Compass
+Rose; "person" is the scripted player of tools/scripted-player.ts):
+
+| | Before | Now | Limit |
+|---|---|---|---|
+| Person with an AI ally wins | 11 of 60 | 11 of 60 | within 5 points |
+| New team beats old | | 60% of 120 | at most 60% |
+| Free-for-alls undecided at 35:00 | 19 of 24 | 14 of 24 | no more than before |
+| 2v2s undecided at 35:00 | 3 of 24 | 1 of 24 | no more than before |
+
+Alone against three AIs the scripted person won none of 24, before or with the first
+version (40%). It never won against Hard either, so whether a bigger share would be fair
+there can't be told: Hard has the same quarter.
 
 ## Approaches
 
-- *Share of the army, by difficulty* (picked): simple, and one number to turn down.
+- *A share of the army* (picked): simple, and one number to turn down.
+- *Not answering trouble, or coming home, from over 40 tiles away*: built, measured and
+  taken out. The person won 4 to 6 of 60 with it, not 11.
+- *A bigger share (40%)*: with that reach limit, new beat old 77% of the time.
+- *In 1v1s too*: 12 of 60 undecided after 30 minutes, not 6 (the same with 30%).
 - *Marching in formation*: more arrive together, but free-for-alls were less decisive.
 - *Sizing a wave to the defence it expects*: cleverer, and the likeliest to make the AI
-  too good for people.
+  too good for people. Not tried.
 
 ## Not in this
 
-Ending matches on the 250-tile map. That needs its scrap and troop limit tuned, with the
-map itself. Online battles need both players on the same version, as ever.
+Ending matches on the 250-tile map: waves there are about a third bigger now, and still
+never stronger than the defence. That needs its scrap and troop limit tuned, with the map
+itself. Online battles need both players on the same version, as ever.
