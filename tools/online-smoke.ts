@@ -135,7 +135,7 @@ async function makeBattle(p: Someone, name: string): Promise<string> {
   await p.page.locator("#on-name").press("Enter");
   await tap(p, "#on-copy");
   await sleep(200);
-  const link = await p.page.evaluate(() => navigator.clipboard.readText());
+  const link = await p.page.evaluate(() => navigator.clipboard?.readText() ?? document.querySelector<HTMLInputElement>("#on-link")!.value); // (no clipboard on a plain http address)
   check(new RegExp(`^${BASE}#play=[0-9A-HJKMNP-TV-Z]{8}$`).test(link), `the link to send: "${link}"`);
   return link;
 }
