@@ -2,7 +2,11 @@
 
 ## Status
 
-**Online duels shipped a smaller way (October 2026).** The sound duel
+**Replaced by ONLINE.md (December 2026):** every online battle now goes through a
+small game server of our own (`server/`, `src/online/`). The relay, the `#vs=`
+links and the online mode of the sound duel described below are gone.
+
+**Online duels first shipped a smaller way (October 2026).** The sound duel
 (SOUND-DUEL.md) built the lockstep, the pairing and the lobby this proposal
 calls for, behind a `LinkTransport` seam. Online play reuses all of it:
 `src/versus/net-transport.ts` carries the sound duel's packets over a

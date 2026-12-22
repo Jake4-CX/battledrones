@@ -103,7 +103,7 @@ export interface DuelHud {
   actions(): { id: string; label: string; cls?: string; on(): void }[];
   /** A practice link (no sound): no record kept, and the report says so. */
   practice: boolean;
-  /** An online duel, through the relay. */
+  /** An online battle (ONLINE.md): others play on behind its menu. */
   online?: boolean;
   /** The confirm lines, where a duel's don't fit (a four-player battle: resigning knocks you out, the others play on). */
   asks?: { resign: string; leave: string; leaveButton: string };

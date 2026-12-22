@@ -32,5 +32,5 @@ is and how each plays. Teams add a column on four-player maps (TEAMS.md).
 - A four-player map played as a duel has a duel's objectives: three Uplinks of
   Ring of Fire's five (the centre and the two between the duelling corners), and
   crates two at a time.
-- Online battles, sound duels, the Daily Op, ops and Last Stand keep their own
+- An online battle starts from it, and its lobby can change it (ONLINE.md). Sound duels, the Daily Op, ops and Last Stand keep their own
   seats and AIs. Replays rebuild a match with the sides it had.

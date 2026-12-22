@@ -2,7 +2,7 @@
 
 ## Status
 
-Approved 2026-12-22, being built on `feature/online-server`. Step 1 of five:
+Approved and built 2026-12-22. Step 1 of five:
 **server and online teams**, then fast reconnecting, a faster simulation, a
 public list of games (everyone a Guest with a name they can choose), and
 accounts with saved stats.
@@ -103,9 +103,18 @@ Leave. It is never shown to the others.
 
 ### The turn log
 
-As before (FFA.md): orders stamped with their seat's side, seats handed to an
-AI or back, and the end of each tick. The server now seals the ticks, ten a
-second on its own clock, each with the orders that have reached it.
+The battle is a log that every page steps in order (`src/online/match.ts`):
+orders stamped with their seat's side, seats handed to an AI or back, and the
+end of each tick. The server seals the ticks, ten a second on its own clock,
+each with the orders that have reached it. A page may step a tick once it holds
+its end.
+
+- **AIs aren't in the log.** Every page runs them on the same world from the
+  same seed, so they order the same things everywhere.
+- **A page's orders are numbered** and sent again after a reconnect until the
+  server acknowledges them, so each arrives once.
+- **The record** (📋 Copy replay JSON) holds every side's orders as stepped,
+  the AIs' too, so it replays in the viewer without them.
 
 - **Start.** The clock waits until everyone's page has loaded the battle, for 20 s
   at most.
@@ -157,6 +166,8 @@ Your starting build  [Blitz] [Industry] [Air wing]
 Others see **Waiting for Jack to start…** in place of Start. On a two-player
 map there are no teams, and the empty seat is an AI's if nobody comes.
 
+In the battle the pause menu is titled **MENU**: the battle goes on behind it.
+
 The page's address becomes the invite link, so a reload comes back to it. The
 link's text is there to select, because browsers only allow a Copy button on
 https or localhost; on the home network it falls back to an older way of
@@ -169,6 +180,42 @@ the sound duel's online mode (`#vs=` links, `net-transport.ts`), the old relay
 (`relay/`, `src/net/`) and its browser tests. The sound duel keeps its own two
 practice links.
 
+## Running it
+
+- **Docker:** `docker compose up --build -d`, then `http://<this computer>:8080`.
+- **Without:** `npm run build && npm run serve` (one file, `dist-server/server.mjs`,
+  that needs only Node).
+- **Developing:** `npm run dev` serves battles too. A change to `src/online`
+  reaches the server's side when the dev server restarts.
+
+A page checks its links and its server beside itself, so nothing needs to be
+set for an address or a sub-folder. A fault in one battle ends that battle and is
+logged; the others go on.
+
 ## Measured
 
-(To be filled in: battles one server carries, a browser battle, the image's size.)
+`tools/online-load.ts`, four players to a battle, the server at the lowest
+priority on this PC (2026-12-22):
+
+| Battles | Players | Processor (of one core) | Memory | How late a tick arrives (99% of them) |
+|---|---|---|---|---|
+| 50 | 200 | 5% | 67 MB | 31 ms |
+| 100 | 400 | 6% | 84 MB | 31 ms |
+| 200 | 800 | 14% | 93 MB | 32 ms |
+| 400 | 1,600 | 26% | 110 MB | 33 ms |
+
+About 0.75 KB a second goes to each player, most of it the ticks themselves. The
+limit of 200 is a safety stop, not what it can carry. Memory grows with the
+length of the battles, as each keeps its whole log. The Docker image is 334 MB,
+of which the game is 45.
+
+## Testing
+
+- `tests/online-*.test.ts`: messages and what is refused; the room (seats, holds,
+  stand-ins, check numbers, rematch); many battles on one server, floods and
+  forgetting; whole battles with real pages' code over a fake network that drops,
+  delays and reconnects; the lobby's words. `tests/server.test.ts`: the server
+  over real sockets.
+- `npx vite-node tools/online-smoke.ts` (part of `npm run lab -- check --full`):
+  three browsers play a two against two through our server: a reload, a Leave and
+  back, a page offline, the end, a rematch; then a duel.

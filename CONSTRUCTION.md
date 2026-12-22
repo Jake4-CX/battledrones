@@ -114,7 +114,7 @@ the landscape default.
   (`src/sim/checksum.ts`); new maths uses `src/sim/fmath.ts`.
 - **Every side.** Two- and four-player maps (`sidesOf(w)`), all four colours.
 - **Commands cross the network.** The duel codec (`src/versus/codec.ts`) and
-  the four-player protocol (`src/ffa/protocol.ts`) list command types; both need
+  the online protocol (`src/online/protocol.ts`) list command types; both need
   the new/changed command, and both pages must run the same build (they already
   check builds).
 - **Old records.** Battle records carry the sim they were played on; a record
