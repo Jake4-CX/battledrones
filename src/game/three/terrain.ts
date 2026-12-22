@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { ECONOMY } from "../../sim/balance";
+import { highGround } from "../../sim/maps";
 import { rulesOf } from "../../sim/rules";
 import { Terrain, type Biome, type Faction, type World } from "../../sim/types";
 import { Canopy } from "./canopy";
@@ -7,12 +8,14 @@ import { FOG_TARGET, FogFade } from "../fog-fade";
 import type { DetailLevel } from "../graphics";
 import { SceneryDetail, type DetailStart } from "./detail";
 import { riverFlow } from "./flow";
+import { HIGH_RES, HighGround } from "./high";
 import { canopyMat, fogged, fowUniforms, modelMat } from "./materials";
 import { patchCrag, patchGround, patchLiquid, type GroundUniforms, type LiquidUniforms, type RockUniforms } from "./terrain-glsl";
 import { bridgeGeometry, type DeckSpan } from "./terrain-bridges";
 import { cragGeometry, crystalGeos, hash, scrapGeos, treeGeos, type CragSpot } from "./terrain-props";
 import { PaintedColors, terrainNoise, textureMean } from "./terrain-tex";
 import { cloudTexture } from "./textures";
+import { AIR_H } from "./view";
 
 /**
  * The 3D battlefield. The map grid becomes a heightfield — rock outcrops
@@ -34,7 +37,7 @@ import { cloudTexture } from "./textures";
 /** Height of the water / lava surface. */
 export const WATER_LEVEL = -0.12;
 /** Lattice resolution: height samples per tile. */
-const RES = 3;
+const RES = HIGH_RES;
 /** How far the skirt runs past the map's edge (tiles); it has faded out by there. */
 const SKIRT = 20;
 /** Past this (tiles out) the skirt is open ground: no mirrored paint, relief or water. */
@@ -68,6 +71,9 @@ const TILE_NOISE: Record<number, number> = {
   [Terrain.Water]: 0.08,
   [Terrain.Deep]: 0.12
 };
+
+/** A cliff's rock (HIGH-GROUND.md) is a rim on a storey, not a hill of its own: this much of rock's height and craggy noise. */
+const CLIFF_RELIEF = 0.3;
 
 /** Flat colours per terrain, used only if the painted art is missing. */
 const FALLBACK: Record<number, number> = {
@@ -211,6 +217,8 @@ export class Terrain3D {
   /** Height lattice, (W*RES+1) × (H*RES+1). */
   private lat: Float32Array;
   private latW: number;
+  /** The map's high ground (HIGH-GROUND.md; null: it's flat). */
+  private high: HighGround | null;
   private fogTex: THREE.DataTexture;
   private fog: FogFade;
   private fogAcc = 0;
@@ -250,6 +258,8 @@ export class Terrain3D {
     this.look = LOOK[world.biome];
     this.latW = this.W * RES + 1;
     this.lat = new Float32Array(this.latW * (this.H * RES + 1));
+    const levels = highGround(world.mapId);
+    this.high = levels && levels.length === world.terrain.length ? HighGround.of(world.terrain, this.W, this.H, levels) : null;
     this.buildLattice();
     const painted = art ? new PaintedColors(this.W, this.H, art.chunks, art.pxPerTile, art.chunk) : null;
     this.stone = art?.rock ? this.stoneUniforms(art.rock, painted) : null;
@@ -305,8 +315,9 @@ export class Terrain3D {
         if (d >= R) continue;
         const w = (1 - d / R) * (1 - d / R);
         const t = this.tile(tx, ty);
-        sum += (TILE_H[t] ?? 0) * w;
-        noise += (TILE_NOISE[t] ?? 0.02) * w;
+        const k = this.high && this.isCliff(tx, ty) ? CLIFF_RELIEF : 1;
+        sum += (TILE_H[t] ?? 0) * k * w;
+        noise += (TILE_NOISE[t] ?? 0.02) * k * w;
         wsum += w;
       }
     if (wsum <= 0) return 0;
@@ -319,6 +330,34 @@ export class Terrain3D {
     const rows = this.H * RES + 1;
     for (let j = 0; j < rows; j++)
       for (let i = 0; i < this.latW; i++) this.lat[j * this.latW + i] = this.heightFn(i / RES, j / RES);
+    const up = this.high?.lat;
+    if (up) for (let i = 0; i < up.length; i++) this.lat[i] = this.lat[i]! + up[i]!;
+  }
+
+  private isCliff(tx: number, ty: number): boolean {
+    return this.high!.cliff[Math.min(this.H - 1, Math.max(0, ty)) * this.W + Math.min(this.W - 1, Math.max(0, tx))] === 1;
+  }
+
+  /** Whether any of this map stands a storey up. */
+  get hasHigh(): boolean {
+    return this.high !== null;
+  }
+
+  /** How high the land stands at (x, y) for being high ground: 0 on a flat map, whatever its relief. Past the edge it eases flat, as the land does. */
+  liftAt(x: number, y: number): number {
+    return this.high ? this.high.at(mirror(x, this.W), mirror(y, this.H)) * this.fade(x, y) : 0;
+  }
+
+  /** How high aircraft fly at (x, y): over the ground (following its small relief a little), climbing before a cliff rather than into it. */
+  flyAt(x: number, y: number): number {
+    const g = this.surfaceAt(x, y);
+    if (!this.high) return g * 0.3 + AIR_H;
+    return (g - this.high.at(x, y)) * 0.3 + this.high.sky(x, y) + AIR_H;
+  }
+
+  /** How much further than usual something in the air keeps off the ground at (x, y), a cliff being near: 0 on a flat map. */
+  climbAt(x: number, y: number): number {
+    return this.high ? this.high.sky(x, y) - this.high.at(x, y) : 0;
   }
 
   /** Terrain surface height at tile point (x, y) (bilinear on the lattice). */
@@ -344,12 +383,16 @@ export class Terrain3D {
    * outcrops and river channels don't carry on as copies of the map).
    */
   private landAt(x: number, z: number): number {
-    const h = this.heightAt(mirror(x, this.W), mirror(z, this.H));
+    return this.heightAt(mirror(x, this.W), mirror(z, this.H)) * this.fade(x, z);
+  }
+
+  /** How much of its height the land keeps at (x, z): all of it on the map, none from FLAT tiles past the edge. */
+  private fade(x: number, z: number): number {
     const ox = Math.max(0, -x, x - this.W);
     const oz = Math.max(0, -z, z - this.H);
-    if (ox === 0 && oz === 0) return h;
+    if (ox === 0 && oz === 0) return 1;
     const t = Math.min(1, Math.max(0, (Math.hypot(ox, oz) - 1) / (FLAT - 1)));
-    return h * (1 - t * t * (3 - 2 * t));
+    return 1 - t * t * (3 - 2 * t);
   }
 
   /** Whether (x, y) is on a bridge's main deck where it reaches onto the bank. */

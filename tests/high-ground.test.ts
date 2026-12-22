@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { CameraRig } from "../src/game/three/camera";
+import { HighGround, STOREY } from "../src/game/three/high";
 import { TERRAIN } from "../src/sim/balance";
 import { Painter, createMapWorld, highGround, mapById } from "../src/sim/maps";
 import { Terrain, type World } from "../src/sim/types";
@@ -190,5 +192,125 @@ describe("the maps with high ground", () => {
     expect(crystal.every((h) => h === 1)).toBe(true);
     const r = hqOf(w, "red")!;
     expect(drive(w, (x, y) => L[y * w.width + x]! > 0)(r.tx + 1, r.ty + 4)).toBe(true);
+  });
+});
+
+describe("the height of high ground", () => {
+  const of = (id: string) => {
+    const w = createMapWorld(id);
+    return { w, L: highGround(id)!, g: HighGround.of(w.terrain, w.width, w.height, highGround(id)!) };
+  };
+  const walk = (w: World, i: number) => TERRAIN[w.terrain[i] as Terrain].footSpeed > 0;
+
+  for (const id of Object.keys(MAPS_HIGH)) {
+    it(`${id}: is flat a storey up and flat down below, right to the cliff's edge`, () => {
+      const { w, L, g } = of(id);
+      for (let y = 0; y < w.height; y++)
+        for (let x = 0; x < w.width; x++) {
+          const i = y * w.width + x;
+          // (all round the tile is on the same level: nothing here to do with a ramp)
+          let even = walk(w, i);
+          for (let dy = -1; dy <= 1; dy++)
+            for (let dx = -1; dx <= 1; dx++) {
+              const n = Math.min(w.height - 1, Math.max(0, y + dy)) * w.width + Math.min(w.width - 1, Math.max(0, x + dx));
+              even &&= !walk(w, n) || L[n] === L[i];
+            }
+          if (!even) continue;
+          for (const [u, v] of [[0.5, 0.5], [0.02, 0.5], [0.98, 0.5], [0.5, 0.02], [0.5, 0.98]] as const)
+            expect(g.at(x + u, y + v), `${x + u},${y + v}`).toBeCloseTo(L[i]! * STOREY, 4);
+        }
+    });
+
+    it(`${id}: a ramp's road climbs without a step, from the low land to the top`, () => {
+      const { g } = of(id);
+      for (const [from, to] of id === "whitecliff" ? [[[13, 40], [13, 56]], [[40, 67], [24, 67]]] : [[[18, 42], [34, 37]], [[37, 62], [39.4, 46]]]) {
+        const n = Math.ceil(Math.hypot(to![0]! - from![0]!, to![1]! - from![1]!) * 3);
+        const h = Array.from({ length: n + 1 }, (_, k) => g.at(from![0]! + ((to![0]! - from![0]!) * k) / n, from![1]! + ((to![1]! - from![1]!) * k) / n));
+        expect(h[0]).toBe(0);
+        expect(h[n]).toBeCloseTo(STOREY, 4);
+        for (let k = 1; k <= n; k++) {
+          expect(h[k]! - h[k - 1]!).toBeGreaterThan(-1e-6);
+          expect(h[k]! - h[k - 1]!).toBeLessThan(0.2);
+        }
+      }
+    });
+
+    it(`${id}: aircraft are above it everywhere, and climb and sink gently`, () => {
+      const { w, g } = of(id);
+      for (let y = 0.25; y < w.height - 1; y += 0.5)
+        for (let x = 0.25; x < w.width - 1; x += 0.5) {
+          expect(g.sky(x, y)).toBeGreaterThanOrEqual(g.at(x, y) - 1e-6);
+          expect(Math.abs(g.sky(x + 0.5, y) - g.sky(x, y))).toBeLessThan(0.3);
+        }
+      const hq = id === "whitecliff" ? STOREY : 0;
+      expect(g.sky(7.5, 71.5)).toBeCloseTo(hq, 4);
+    });
+  }
+});
+
+describe("the camera over high ground", () => {
+  const w = createMapWorld("tableland");
+  const g = HighGround.of(w.terrain, w.width, w.height, highGround("tableland")!);
+  const rig = (high: boolean, x = 40, y = 40, zoom = 40) => {
+    const r = new CameraRig();
+    r.setViewport(800, 600);
+    r.bounds = { x0: -4, y0: -4, x1: 84, y1: 84 };
+    r.zoom = zoom;
+    if (high) r.land = (a, b) => (a < 0 || b < 0 || a > 80 || b > 80 ? 0 : g.at(a, b));
+    r.centerOn(x, y);
+    return r;
+  };
+  /** On the top, on the low land, halfway up a ramp. */
+  const SPOTS = [[40, 40], [33, 32], [12, 60], [40, 70], [38.2, 53]] as const;
+
+  it("is exactly today's on a flat map", () => {
+    const r = rig(false);
+    expect(r.spot(123, 456)).toEqual(r.ground(123, 456));
+    expect(r.project(30, 31)).toEqual(r.project(30, 31, 0));
+    expect(r.worldPerPx(30, 31)).toBe(r.worldPerPx(30, 31, 0));
+  });
+
+  it("finds the ground under a finger: where a spot is drawn is where a tap on it lands", () => {
+    for (const zoom of [20, 40, 100])
+      for (const [x, y] of SPOTS) {
+        const r = rig(true, x + 1, y - 1, zoom);
+        const s = r.project(x, y);
+        const p = r.spot(s.x, s.y);
+        expect(p.x).toBeCloseTo(x, 1);
+        expect(p.y).toBeCloseTo(y, 1);
+      }
+  });
+
+  it("finds what's in front: a finger on a cliff's wall gets the cliff, not the land hidden behind it", () => {
+    // (walk down the screen across the mesa: the land found only ever comes nearer, and never lies under the line of sight)
+    const r = rig(true, 40, 40, 26);
+    let last = -Infinity;
+    for (let sy = 5; sy < 600; sy += 5) {
+      const p = r.spot(420, sy);
+      expect(p.y).toBeGreaterThan(last - 0.02);
+      last = p.y;
+      const at = r.project(p.x, p.y);
+      expect(Math.abs(at.y - sy)).toBeLessThan(1.5);
+    }
+  });
+
+  it("keeps hold of the ground's real height when it centres, zooms and drags", () => {
+    for (const [x, y] of SPOTS) {
+      const r = rig(true, 38, 42);
+      const to = r.targetFor(x, y, 300, 250);
+      r.centerOn(to.x, to.y);
+      const s = r.project(x, y);
+      expect(s.x).toBeCloseTo(300, 0);
+      expect(s.y).toBeCloseTo(250, 0);
+      r.zoomAround(70, 300, 250);
+      expect(r.project(x, y).x).toBeCloseTo(300, 0);
+      expect(r.project(x, y).y).toBeCloseTo(250, 0);
+    }
+    const r = rig(true, 40, 40);
+    const a = r.project(40, 40);
+    r.pan(30, -20);
+    const b = r.project(40, 40);
+    expect(b.x - a.x).toBeCloseTo(30, -0.5);
+    expect(b.y - a.y).toBeCloseTo(-20, -0.5);
   });
 });

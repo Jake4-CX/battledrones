@@ -885,11 +885,12 @@ export class EntityRenderer {
     if (v.air) {
       const bob = Math.sin(this.time / 380 + v.phase) * 0.06;
       const g = t.surfaceAt(gx, gy);
-      v.bh = g * 0.3 + AIR_H + bob;
+      const fly = t.flyAt(gx, gy);
+      v.bh = fly + bob;
       // a Condor dropping or picking up squads comes down low over the ground; carrying a Goliath, it climbs over it
       if (v.condor) {
-        v.bh += (g + CONDOR_LOW - (g * 0.3 + AIR_H)) * v.condor.low;
-        v.condor.lift += (this.carryHeight(u, g * 0.3 + AIR_H) - v.condor.lift) * (1 - Math.exp(-(dtMs / 1000) * 1.8));
+        v.bh += (g + CONDOR_LOW - fly) * v.condor.low;
+        v.condor.lift += (this.carryHeight(u, fly) - v.condor.lift) * (1 - Math.exp(-(dtMs / 1000) * 1.8));
         v.bh += v.condor.lift;
       }
       // bank into turns, nose down when moving fast

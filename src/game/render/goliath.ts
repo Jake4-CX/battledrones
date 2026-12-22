@@ -198,6 +198,11 @@ export class GoliathView {
     dt: 0, speed: 0, lower: 0, spikes: 0, unfold: 0, yaw: 0, pitch: 0, droop: 0, pods: 0, eye: 1, hang: 0, crane: 0, look: 0
   };
   private ground = (x: number, z: number) => this.host.v.terrain.groundAt(x, z);
+  /** What it stands on at (x, z), or hangs over: off the ground it keeps clear of cliffs, as its Condors do. */
+  private under(x: number, z: number): number {
+    const t = this.host.v.terrain;
+    return t.groundAt(x, z) + t.climbAt(x, z) * clamp01(this.hangH / 0.25);
+  }
   /** Robot Love: walking to meet the one it fell for (render-driven: the sim has stopped at the draw). */
   private script: { t: number; x0: number; y0: number; x1: number; y1: number; f0: number; f1: number; heartT: number } | null = null;
 
@@ -554,7 +559,7 @@ export class GoliathView {
 
     // ---- place it: on the ground (tilted to it), or hanging
     const t = this.host.v.terrain;
-    const ground = t.groundAt(gx, gy);
+    const ground = this.under(gx, gy);
     const fx = Math.sin(this.face);
     const fz = -Math.cos(this.face);
     const L = 0.7;
@@ -706,7 +711,6 @@ export class GoliathView {
     const f = this.fall!;
     const fx = this.host.fx;
     const sec = dtMs / 1000;
-    const t = this.host.v.terrain;
     // still dropping off a lift: down it comes first
     if (this.dropping) {
       this.vy -= 9.8 * sec;
@@ -716,7 +720,7 @@ export class GoliathView {
         f.liquid = fx.liquid(this.gx, this.gy);
         if (f.liquid && this.visible) fx.splash(this.gx, this.gy, 14);
       }
-      this.bh = t.groundAt(this.gx, this.gy) + this.hangH;
+      this.bh = this.under(this.gx, this.gy) + this.hangH;
       this.place(this.gx, this.gy);
       this.rig.update(this.deadPose(dtMs, 1, 1));
       return false;

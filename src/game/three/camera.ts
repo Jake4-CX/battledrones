@@ -1,11 +1,14 @@
 import * as THREE from "three";
+import { STOREY } from "./high";
 
 /**
  * The RTS camera: a perspective camera looking north and down at a ground
  * point, its distance set by `zoom` (CSS px per tile at that point) and its
  * pitch easing from a steep strategic view when zoomed out to a lower,
  * more cinematic angle close in. World units are tiles: x east, z south
- * (the sim's y), y up.
+ * (the sim's y), y up. The point it looks at is always at height 0: over
+ * high ground (HIGH-GROUND.md) the camera doesn't climb, but what's drawn,
+ * tapped and held on to is at the ground's own height (`land`).
  */
 
 export const FOV = 34;
@@ -36,6 +39,8 @@ export class CameraRig {
   /** Viewport size, CSS px. */
   width = 1;
   height = 1;
+  /** How high the land stands at a tile point, 0 to a storey (null: a flat map). */
+  land: ((x: number, y: number) => number) | null = null;
   /** Look-at point limits (tiles). */
   bounds = { x0: -4, y0: -4, x1: 64, y1: 64 };
   private shakeT = 0;
@@ -92,8 +97,13 @@ export class CameraRig {
     this.apply();
   }
 
-  /** Tile point (x, y, height h) → CSS px on screen; `behind` when it can't be drawn. */
-  project(x: number, y: number, h = 0): { x: number; y: number; behind: boolean } {
+  /** The land's height at a tile point. */
+  private at(x: number, y: number): number {
+    return this.land ? this.land(x, y) : 0;
+  }
+
+  /** Tile point (x, y, height h: the land's there) → CSS px on screen; `behind` when it can't be drawn. */
+  project(x: number, y: number, h = this.at(x, y)): { x: number; y: number; behind: boolean } {
     ndc.set(x, h, y).project(this.camera);
     return { x: (ndc.x * 0.5 + 0.5) * this.width, y: (-ndc.y * 0.5 + 0.5) * this.height, behind: ndc.z > 1 };
   }
@@ -134,15 +144,43 @@ export class CameraRig {
     return { x: c.position.x + dir.x * t, y: c.position.z + dir.z * t };
   }
 
+  /** CSS px → the land under it: the first the line of sight meets, so a cliff hides what's behind it. */
+  spot(sx: number, sy: number): Pt {
+    const land = this.land;
+    const b = this.ground(sx, sy);
+    if (!land) return b;
+    // down the line of sight from a storey up to the low land, in steps too short to miss a cliff
+    const a = this.ground(sx, sy, STOREY);
+    const over = (k: number) => STOREY * (1 - k) - land(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k);
+    const n = Math.min(400, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) * 8) + 1);
+    let k1 = 0;
+    while (k1 < n && over(k1 / n) > 0) k1++;
+    let lo = Math.max(0, k1 - 1) / n;
+    let hi = k1 / n;
+    for (let i = 0; i < 12 && hi > lo; i++) {
+      const m = (lo + hi) / 2;
+      if (over(m) > 0) lo = m;
+      else hi = m;
+    }
+    return { x: a.x + (b.x - a.x) * hi, y: a.y + (b.y - a.y) * hi };
+  }
+
+  /** The height of the land under a screen point. */
+  private under(sx: number, sy: number): number {
+    if (!this.land) return 0;
+    const p = this.spot(sx, sy);
+    return this.land(p.x, p.y);
+  }
+
   /** World units spanned by one CSS px at tile point (x, y). */
-  worldPerPx(x: number, y: number, h = 0): number {
+  worldPerPx(x: number, y: number, h = this.at(x, y)): number {
     tmp.set(x, h, y);
     const d = Math.max(0.5, tmp.distanceTo(this.camera.position));
     return (2 * d * Math.tan(THREE.MathUtils.degToRad(FOV / 2))) / this.height;
   }
 
   /** Is tile point (x, y) on screen (with `pad` CSS px of slack)? */
-  onScreen(x: number, y: number, pad = 0, h = 0): boolean {
+  onScreen(x: number, y: number, pad = 0, h = this.at(x, y)): boolean {
     const s = this.project(x, y, h);
     return !s.behind && s.x >= -pad && s.x <= this.width + pad && s.y >= -pad && s.y <= this.height + pad;
   }
@@ -179,11 +217,12 @@ export class CameraRig {
   /** The look-at point that would put tile (x, y) under screen point (sx, sy). */
   targetFor(x: number, y: number, sx: number, sy: number): Pt {
     const keep = { x: this.x, y: this.y };
+    const h = this.at(x, y);
     this.x = x;
     this.y = y;
     this.apply();
     for (let i = 0; i < 3; i++) {
-      const g = this.ground(sx, sy);
+      const g = this.ground(sx, sy, h);
       this.x += x - g.x;
       this.y += y - g.y;
       this.apply();
@@ -199,8 +238,9 @@ export class CameraRig {
   pan(dx: number, dy: number): void {
     const cx = this.width / 2;
     const cy = this.height / 2;
-    const a = this.ground(cx, cy);
-    const b = this.ground(cx - dx, cy - dy);
+    const h = this.under(cx, cy);
+    const a = this.ground(cx, cy, h);
+    const b = this.ground(cx - dx, cy - dy, h);
     this.x += b.x - a.x;
     this.y += b.y - a.y;
     this.apply();
@@ -209,10 +249,11 @@ export class CameraRig {
   /** Zoom to `zoom`, keeping the ground under screen point (sx, sy) fixed. */
   zoomAround(zoom: number, sx: number, sy: number): void {
     if (zoom === this.zoom) return;
-    const a = this.ground(sx, sy);
+    const h = this.under(sx, sy);
+    const a = this.ground(sx, sy, h);
     this.zoom = zoom;
     this.apply();
-    const b = this.ground(sx, sy);
+    const b = this.ground(sx, sy, h);
     this.x += a.x - b.x;
     this.y += a.y - b.y;
     this.apply();
@@ -231,7 +272,7 @@ export class CameraRig {
     if (this.shakeT < this.shakeDur) {
       this.shakeT += dtMs;
       const k = Math.max(0, 1 - this.shakeT / this.shakeDur);
-      const amp = this.shakeK * this.width * this.worldPerPx(this.x, this.y) * (0.4 + 0.6 * k);
+      const amp = this.shakeK * this.width * this.worldPerPx(this.x, this.y, 0) * (0.4 + 0.6 * k);
       this.offset.set((Math.random() * 2 - 1) * amp, (Math.random() * 2 - 1) * amp * 0.7, 0);
     } else this.offset.set(0, 0, 0);
     this.apply();

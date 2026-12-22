@@ -58,7 +58,7 @@ import { Terrain3D, type TerrainArt } from "./three/terrain";
 import { Particles } from "./three/particles";
 import { GroundGfx } from "./three/ground-gfx";
 import { Tweens } from "./three/tween";
-import { AIR_H, type P3, type View } from "./three/view";
+import type { P3, View } from "./three/view";
 import { isMulti, sidesOf, allied, teamOf, wonBy } from "../sim/sides";
 import { SIDE_NAME, teamName } from "./side-style";
 import { carryOf, researchShare } from "../sim/upgrades";
@@ -265,6 +265,7 @@ export class GameScene {
     this.stage.scene.add(particles.group);
     const heightAt = (x: number, y: number) => this.terrain.surfaceAt(x, y);
     const rig = this.stage.rig;
+    rig.land = this.terrain.hasHigh ? (x, y) => this.terrain.liftAt(x, y) : null;
     const ground = new GroundGfx(rig, heightAt, { fog: true });
     const over = new GroundGfx(rig, heightAt, { order: 9 });
     const top = new GroundGfx(rig, heightAt, { onTop: true });
@@ -560,7 +561,7 @@ export class GameScene {
       // (long-press details run longer than a 2-line ticker toast)
       info: (msg) => this.hud.hint(msg, 6500),
       offerHint: (h) => this.hud.offerHint(h),
-      viewCentre: () => rig.ground(rig.width / 2, rig.height / 2)
+      viewCentre: () => rig.spot(rig.width / 2, rig.height / 2)
     });
     this.powerUi = powerUi;
     this.teardown.push(() => {
@@ -1209,7 +1210,7 @@ export class GameScene {
   /** A point at height `lift` above the ground (or at flying height). */
   private at(x: number, y: number, air: boolean, lift = 0.25): P3 {
     const g = this.terrain.surfaceAt(x, y);
-    return { x, y, h: air ? g * 0.3 + AIR_H : g + lift };
+    return { x, y, h: air ? this.terrain.flyAt(x, y) : g + lift };
   }
 
   /**
@@ -1628,7 +1629,7 @@ export class GameScene {
   // --------------------------------------------------------------- input ---
 
   private worldAt(sx: number, sy: number): { x: number; y: number } {
-    return this.stage.rig.ground(sx, sy);
+    return this.stage.rig.spot(sx, sy);
   }
 
   private canSee = (id: number): boolean => this.entities.isShown(id);

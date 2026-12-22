@@ -33,7 +33,7 @@ function setup(o: { shown?: (u: Unit) => boolean } = {}): Rig {
   });
   const view = {
     scene: new THREE.Scene(),
-    terrain: { groundAt: () => 0, surfaceAt: () => 0, heightAt: () => 0, thinCanopy: () => {} },
+    terrain: { groundAt: () => 0, surfaceAt: () => 0, flyAt: () => 1.35, climbAt: () => 0, heightAt: () => 0, thinCanopy: () => {} },
     tweens: { add: () => {}, after: () => {} },
     rig: { zoom: 45, pitchFor: () => 1, onScreen: () => true, near: () => true, shake: () => fxCalls.set("shake", (fxCalls.get("shake") ?? 0) + 1) }
   };

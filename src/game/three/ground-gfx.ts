@@ -144,7 +144,7 @@ export class GroundGfx {
   }
 
   /** World units per CSS px around a point. */
-  px(x: number, y: number, h = 0): number {
+  px(x: number, y: number, h?: number): number {
     return this.rig.worldPerPx(x, y, h);
   }
 

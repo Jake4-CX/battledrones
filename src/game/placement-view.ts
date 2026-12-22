@@ -99,7 +99,7 @@ export class PlacementView {
   }
 
   private worldAt(sx: number, sy: number): { x: number; y: number } {
-    return this.h.view.rig.ground(sx, sy);
+    return this.h.view.rig.spot(sx, sy);
   }
 
   /** Top-left tile for a footprint centred under world point p. */
