@@ -212,7 +212,7 @@ export class OnlineFeed implements MatchFeed {
     return ahead <= 1 ? 0.95 : 1;
   }
 
-  battleRecord(): BattleRecord {
+  battleRecord(): BattleRecord | null {
     return this.match.record();
   }
 

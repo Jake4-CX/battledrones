@@ -6,6 +6,34 @@
  * places one object. The reader trusts nothing: a copy comes from another
  * person's browser. Engine-free.
  */
+import type { ChronicleSnapshot } from "../game/chronicle";
+import type { AiState } from "../sim/ai/commander";
+import type { Faction, World } from "../sim/types";
+
+export interface BattleCopy {
+  tick: number;
+  world: World;
+  /** The AIs playing a seat, each with what it keeps beside its state (sim/ai/memory.ts). */
+  ais: [Faction, AiState, Record<string, unknown>][];
+  scene: SceneMemory | null;
+}
+
+/** What the game screen remembers of a battle besides the world. */
+export interface SceneMemory {
+  /** The report's story so far. */
+  chronicle: ChronicleSnapshot;
+  /** The scoreboard's: what each side had when last in. */
+  scores: [string, number][];
+}
+
+/** Has it the shape the screen counts on? */
+export function sceneFits(m: SceneMemory): boolean {
+  const c = m.chronicle;
+  return (
+    [c.samples, c.deaths, c.strikes, c.out, m.scores].every(Array.isArray) &&
+    [c.built, c.firstBuilt, c.factories, c.fallen, c.refs.hq, c.startGoliaths].every((x) => x !== null && typeof x === "object")
+  );
+}
 
 const GRIDS = { Uint8Array, Uint8ClampedArray, Int8Array, Uint16Array, Int16Array, Uint32Array, Int32Array, Float32Array, Float64Array } as const;
 type Grid = InstanceType<(typeof GRIDS)[keyof typeof GRIDS]>;

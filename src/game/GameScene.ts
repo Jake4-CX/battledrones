@@ -119,7 +119,7 @@ export interface MatchFeed {
   /** Other people play on through this page's pause menu (an online battle): it opens, the clock runs. */
   readonly live?: boolean;
   /** The match as a battle record, for the end screen's Copy replay JSON (a duel's, or the replay's own). */
-  battleRecord?(): BattleRecord;
+  battleRecord?(): BattleRecord | null;
 }
 
 /** Why a duel ended with no result (GameScene.abort): the worlds drifted apart, the friend left, or this phone left. */

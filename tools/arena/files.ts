@@ -43,7 +43,8 @@ export function duelHash(root = ROOT): string {
 
 /** The sim plus the online battles' code (ONLINE.md): everyone in a battle must have the same. */
 export function onlineHash(root = ROOT): string {
-  return treeHash(root, ["src/sim", "src/online"]);
+  // (the chronicle: a copy of a battle holds one, REJOIN.md)
+  return treeHash(root, ["src/sim", "src/online", "src/game/chronicle.ts", "src/game/restore.ts"]);
 }
 
 export function gitCommit(root = ROOT): string | null {

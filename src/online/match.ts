@@ -10,19 +10,22 @@
  * canonical side order. A control event in tick n's entry hands a seat to a
  * stand-in commander (its person left) or back (they returned), from tick n.
  */
-import { DIFFICULTY, createAiState, tickAi, type AiState } from "../sim/ai/commander";
+import { DIFFICULTY, STRATEGIES, createAiState, tickAi, type AiState } from "../sim/ai/commander";
 import type { BattleRecord, SeatInfo } from "../arena/record";
+import { becomeWorld } from "../game/restore";
+import { giveMemory, memoryOf } from "../sim/ai/memory";
 import { worldHash } from "../sim/checksum";
 import { setupWorld } from "../sim/setup";
 import { sidesOf } from "../sim/sides";
 import type { Command, Faction, World } from "../sim/types";
+import { packData, readData, sceneFits, type BattleCopy, type SceneMemory } from "./copy";
 import { isControl, isTickEnd, type BattleSetup, type LogEvent } from "./protocol";
 
 declare const __SIM_HASH__: string | undefined;
 /** A world hash every this many ticks: the record's trail (arena/record.ts HASH_EVERY, not imported: the arena loads on demand). */
 export const HASH_EVERY = 100;
 
-/** Where a tick's events sit in the log: [start, end) and the index of its end marker. */
+/** Where a tick's events sit in the battle's log: [start, end) and the index of its end marker. */
 interface TickSpan {
   start: number;
   end: number;
@@ -31,15 +34,20 @@ interface TickSpan {
 export class BattleMatch {
   readonly world: World;
   readonly setup: BattleSetup;
-  /** The turn log as held so far. */
+  /** The turn log as held here: from the start, or from the copy this page moved to. */
   readonly log: LogEvent[] = [];
-  /** Each sealed tick's events in the log (index: the tick). */
+  /** The first event and the first tick held in `log` and `spans` (0, unless it moved to a copy). */
+  private firstEvent = 0;
+  private firstTick = 0;
+  /** Each sealed tick's events in the log, from `firstTick` on. */
   private readonly spans: TickSpan[] = [];
   /** The commanders playing a seat now: the setup's AI seats, and stand-ins for people who left. */
   private readonly ais = new Map<Faction, AiState>();
   /** The orders each tick was stepped with (the replay's turns), and the hash trail every HASH_EVERY ticks. */
   private readonly turns: [number, Faction, Command[]][] = [];
   private readonly hashes: [number, string][] = [];
+  /** It has played the battle from the start (not from a copy). */
+  whole = true;
   private readonly created = new Date().toISOString();
   /** The orders handed out for the tick being stepped (afterStep logs them). */
   private stepping: Command[] | null = null;
@@ -53,7 +61,12 @@ export class BattleMatch {
 
   /** Ticks sealed in the log so far (tick n is playable once n < sealed()). */
   sealed(): number {
-    return this.spans.length;
+    return this.firstTick + this.spans.length;
+  }
+
+  /** How many of the battle's log events it has been given, those before a copy included. */
+  get have(): number {
+    return this.firstEvent + this.log.length;
   }
 
   /** Is this side played by a commander now (an AI seat, or a stand-in)? */
@@ -68,9 +81,9 @@ export class BattleMatch {
   append(events: readonly LogEvent[]): boolean {
     for (const e of events) {
       if (isTickEnd(e)) {
-        if (e !== this.spans.length) return false;
-        const start = this.spans.length ? this.spans[this.spans.length - 1]!.end + 1 : 0;
-        this.spans.push({ start, end: this.log.length });
+        if (e !== this.sealed()) return false;
+        const start = this.spans.length ? this.spans[this.spans.length - 1]!.end + 1 : this.firstEvent;
+        this.spans.push({ start, end: this.have });
       }
       this.log.push(e);
     }
@@ -84,11 +97,11 @@ export class BattleMatch {
    */
   commandsFor(tick: number): Command[] | null {
     if (this.stepTick === tick && this.stepping) return this.stepping;
-    const span = this.spans[tick];
+    const span = this.spans[tick - this.firstTick];
     if (!span || tick !== this.world.tick) return null;
     const people: Command[] = [];
     for (let i = span.start; i < span.end; i++) {
-      const e = this.log[i]!;
+      const e = this.log[i - this.firstEvent]!;
       if (isTickEnd(e)) continue;
       if (isControl(e)) this.control(e.ai, e.on);
       else people.push(e);
@@ -125,8 +138,53 @@ export class BattleMatch {
     return this.hashes;
   }
 
-  /** The battle record (Copy replay JSON): the setup, every side's orders as stepped (commanders' too), the hash trail. */
-  record(): BattleRecord {
+  /**
+   * The battle as it stands after the last step, for another page to carry on
+   * from (REJOIN.md). `scene`: what the screen remembers of it.
+   */
+  copy(scene: SceneMemory | null): string {
+    const { world } = this;
+    const c: BattleCopy = {
+      tick: world.tick,
+      // (the events of the last tick have been shown)
+      world: { ...world, fx: [] },
+      ais: [...this.ais].map(([f, s]) => [f, s, memoryOf(s)]),
+      scene
+    };
+    return packData(c);
+  }
+
+  /**
+   * Move on to a copy another page made of this battle after tick `at.tick`,
+   * when its log held `at.have` events and its world had the number `at.h`.
+   * Null, with nothing changed: it isn't that, or it isn't ahead.
+   */
+  jump(text: string, at: { tick: number; have: number; h: string }): BattleCopy | null {
+    const c = this.read(text, at);
+    if (!c) return null;
+    const skip = at.have - this.firstEvent;
+    // (the log held past the copy stays: it must agree on where the copy's tick ends)
+    const last = this.spans[at.tick - this.firstTick - 1];
+    if (last ? last.end + 1 !== at.have : this.have > at.have) return null;
+    this.log.splice(0, skip);
+    this.spans.splice(0, at.tick - this.firstTick);
+    this.firstEvent = at.have;
+    this.firstTick = at.tick;
+    becomeWorld(this.world, c.world);
+    this.ais.clear();
+    for (const [f, s, memory] of c.ais) {
+      giveMemory(s, memory);
+      this.ais.set(f, s);
+    }
+    this.stepping = null;
+    this.turns.length = this.hashes.length = 0;
+    this.whole = false;
+    return c;
+  }
+
+  /** The battle record (Copy replay JSON): the setup, every side's orders as stepped (commanders' too), the hash trail. Null: it hasn't seen it all. */
+  record(): BattleRecord | null {
+    if (!this.whole) return null;
     const w = this.world;
     const seats = Object.fromEntries(
       this.setup.seats.map((p) => [p.side, { player: p.kind === "ai" ? `ai:${p.strategy}:${p.difficulty}` : `online:${p.name}` } satisfies SeatInfo])
@@ -163,6 +221,31 @@ export class BattleMatch {
   }
 
   // ------------------------------------------------------------- inside ---
+
+  /** A copy of this very battle at that tick, or null. */
+  private read(text: string, at: { tick: number; h: string }): BattleCopy | null {
+    try {
+      const c = readData(text) as BattleCopy;
+      const mine = this.world as unknown as Record<string, unknown>;
+      const theirs = c.world as unknown as Record<string, unknown>;
+      if (c.tick !== at.tick || theirs.tick !== at.tick || at.tick <= this.world.tick) return null;
+      for (const k of ["mapId", "biome", "seed", "width", "height"]) if (theirs[k] !== mine[k]) return null;
+      for (const k of ["sides", "teams", "rules"]) if (JSON.stringify(theirs[k]) !== JSON.stringify(mine[k])) return null;
+      // (what this world has, that one has, and grids of the same size)
+      for (const [k, v] of Object.entries(mine)) {
+        if (v === null || typeof v !== "object") continue;
+        const x = theirs[k];
+        if (!x || Object.getPrototypeOf(x) !== Object.getPrototypeOf(v)) return null;
+        if (ArrayBuffer.isView(v) && (x as Uint8Array).length !== (v as Uint8Array).length) return null;
+      }
+      const seats = new Set<Faction>(this.setup.seats.map((s) => s.side));
+      for (const [f, s, memory] of c.ais) if (!seats.delete(f) || !Object.hasOwn(STRATEGIES, s.strategy.name) || typeof memory !== "object") return null;
+      if (c.scene && !sceneFits(c.scene)) return null;
+      return worldHash(c.world) === at.h ? c : null;
+    } catch {
+      return null;
+    }
+  }
 
   /** A seat changes hands from this tick: a stand-in commander takes over, or gives it back. */
   private control(f: Faction, on: boolean): void {

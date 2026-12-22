@@ -9,7 +9,11 @@
 import type { World } from "../sim/types";
 
 export function restoreWorld(w: World, saved: World): void {
-  const copy = structuredClone(saved);
+  becomeWorld(w, structuredClone(saved));
+}
+
+/** The same with a copy nobody else holds: the world takes over what's in it. */
+export function becomeWorld(w: World, copy: World): void {
   const fields = w as unknown as Record<string, unknown>;
   for (const k of Object.keys(fields)) if (!(k in copy)) delete fields[k];
   Object.assign(w, copy);

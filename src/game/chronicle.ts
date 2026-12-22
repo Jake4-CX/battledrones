@@ -107,6 +107,9 @@ export interface MapRefs {
 
 /** A chronicle's record at one moment (Chronicle.snapshot), to put back when a replay's seek rewinds the world. */
 export interface ChronicleSnapshot {
+  /** What it noted at the start: the map, the bases, the Goliaths there were. A page that joins half way has only this to know them by. */
+  refs: MapRefs;
+  startGoliaths: Record<Faction, number>;
   samples: Sample[];
   deaths: DeathRec[];
   strikes: StrikeRec[];
@@ -255,6 +258,7 @@ export class Chronicle {
   /** The record so far (a copy), to put back with restore() when a replay rewinds the world to this tick. */
   snapshot(): ChronicleSnapshot {
     return structuredClone({
+      refs: this.refs, startGoliaths: this.startGoliaths,
       samples: this.samples, deaths: this.deaths, strikes: this.strikes, built: this.built, firstBuilt: this.firstBuilt,
       factories: this.factories, out: this.out, love: this.love, fallen: this.fallen, finished: this.finished
     });
@@ -271,6 +275,8 @@ export class Chronicle {
       a.length = 0;
       for (const x of from) a.push(x);
     };
+    Object.assign(this.refs, s.refs);
+    Object.assign(this.startGoliaths, s.startGoliaths);
     refill(this.samples, s.samples);
     refill(this.deaths, s.deaths);
     refill(this.strikes, s.strikes);
