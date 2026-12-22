@@ -56,14 +56,15 @@ small ones too, at 48. It isn't fixed, but it is what decides the memory:
 | Continent | 48 | 768 MB |
 
 So the numbers stay as they are. The detail texture is shared by the whole map, adds
-about 6 MB at High and 1.4 MB at Medium, and is far finer than any of them (more than
+about 6 MB at High and 1.4 MB at Medium (twice that on lava maps, with the crust), and is far finer than any of them (more than
 200 pixels a tile at High).
 
 ## How the liquids work
 
 - **The current** (`src/game/three/flow.ts`) is worked out once a match, like electricity
   through a sheet of metal the shape of the river: it follows bends, splits at forks and
-  is still in lakes, dead ends and the open sea.
+  is still in dead ends. A long river that ends inland runs from there to the edge, or from
+  end to end. Lakes and the open sea are still.
 - **Waves and crust** are pictures the current carries, two copies set off half a turn
   apart, each shown only while it hasn't been dragged far, so nothing ever stretches.
 
@@ -81,7 +82,9 @@ about 6 MB at High and 1.4 MB at Medium, and is far finer than any of them (more
 - Nothing in `src/sim` changes, so matches, replays and online play are the same at any
   setting. No AI or balance testing is needed.
 - Low looks as the game does today and downloads nothing new.
-- A detail texture that fails to load leaves the ground as it is today.
+- A detail texture that fails to load leaves the ground as it is today. A match waits at
+  most a second and a half for one, and takes it up when it comes.
+- In an Uncharted match lava doesn't light its banks, or it would show where it lies.
 - What is hidden under the fog of war stays hidden, the river's current included.
 - Units, health bars and markers must stay as easy to read as now.
 

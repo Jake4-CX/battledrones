@@ -4,8 +4,8 @@ import { isRandomMapId } from "../sim/mapgen";
 import { mapById } from "../sim/maps";
 import { mapAssetBase, terrainChunkUrl, terrainChunks, terrainPaint } from "./map-art";
 import { paintMapPixels, paintTerrainArt } from "./terrain-paint";
-import { detailLevel, effective, graphics, onTouch } from "./graphics";
-import { loadDetail } from "./three/detail";
+import { detailLevel, effective, graphics, onTouch, softwareDrawing } from "./graphics";
+import { loadDetail, patient } from "./three/detail";
 import type { TerrainArt } from "./three/terrain";
 
 export { mapAssetBase } from "./map-art";
@@ -45,10 +45,12 @@ export async function loadTerrainArt(
 ): Promise<TerrainArt> {
   const loader = new THREE.TextureLoader();
   // (alongside the paint, so the first look is the sharp one; without it the ground is as painted)
-  const detailed = loadDetail(biome, detailLevel(effective(graphics()), onTouch()));
+  const drawing = effective(graphics());
+  const level = detailLevel(drawing, onTouch(), drawing.detail === "auto" && softwareDrawing());
+  const detailed = loadDetail(biome, level);
   if (isRandomMapId(mapId)) {
     const [art, rock] = await Promise.all([paintTerrainArt(mapById(mapId), progress), loadRock(loader, biome)]);
-    return { ...art, rock, detail: await detailed };
+    return { ...art, rock, detail: await patient(level, detailed) };
   }
   const n = terrainChunks(mapId, mapSize);
   let done = 0;
@@ -79,7 +81,7 @@ export async function loadTerrainArt(
   }
   await Promise.all(jobs);
   const { px, chunk } = terrainPaint(mapId);
-  return { chunks, rock, detail: await detailed, pxPerTile: px, chunk };
+  return { chunks, rock, detail: await patient(level, detailed), pxPerTile: px, chunk };
 }
 
 /** Overview image size (px), as art/terrain.py writes the built-in maps' thumbs. */

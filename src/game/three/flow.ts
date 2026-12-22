@@ -4,8 +4,8 @@
  * leaves, so a river is treated like a sheet of metal with a voltage across
  * it: full where it enters, none where it leaves, nothing through the banks.
  * The slope of that is a current that follows every bend, splits at a fork
- * and is still in a dead end. A lake with no way in and out, and the open
- * sea, have none.
+ * and is still in a dead end. A long river that ends inland runs from there
+ * (a spring) to the edge, or from end to end. Lakes and the open sea have none.
  */
 import { Terrain } from "../../sim/types";
 
@@ -36,7 +36,8 @@ export function riverFlow(terrain: ArrayLike<number>, W: number, H: number): Flo
         }
       });
     if (tiles.some((i) => terrain[i] === Terrain.Deep)) continue;
-    const mouths = openings(tiles, near, edge);
+    let mouths = openings(tiles, near, edge);
+    if (mouths.length < 2) mouths = ends(tiles, body, mouths[0], near);
     if (mouths.length < 2) continue;
     current(tiles, body, mouths, near, out);
   }
@@ -56,6 +57,39 @@ function openings(tiles: number[], near: Near, edge: (i: number) => boolean): nu
     out.push(run);
   }
   return out;
+}
+
+/** A river is at least this many tiles long, and this many times longer than it is wide. */
+const LONG = 12;
+const SLIM = 5;
+
+/**
+ * The two ends of a long, thin body of water that meets the map's edge at `mouth` or nowhere: the spot
+ * farthest from its mouth, or the two farthest apart. None for a lake.
+ */
+function ends(tiles: number[], body: Int32Array, mouth: number[] | undefined, near: Near): number[][] {
+  const farthest = (from: number[]) => {
+    const steps = new Int32Array(tiles.length).fill(-1);
+    const q = from.slice();
+    for (const i of q) steps[body[i]!] = 0;
+    for (let k = 0; k < q.length; k++)
+      near(q[k]!, (j) => {
+        if (body[j]! < 0 || steps[body[j]!] !== -1) return;
+        steps[body[j]!] = steps[body[q[k]!]!]! + 1;
+        q.push(j);
+      });
+    const at = q[q.length - 1]!;
+    return { at, far: steps[body[at]!]! };
+  };
+  const spot = (i: number) => {
+    const out = [i];
+    near(i, (j) => body[j]! >= 0 && out.push(j));
+    return out;
+  };
+  const from = mouth ?? spot(farthest([tiles[0]!]).at);
+  const { at, far } = farthest(from);
+  if (far < LONG || tiles.length > (far * far) / SLIM) return [];
+  return [spot(at), from];
 }
 
 /** Solve one body (conjugate gradients: a river is long and thin, which simple sweeps take ages over) and write its current. */

@@ -5,7 +5,7 @@ import { Terrain, type Biome, type Faction, type World } from "../../sim/types";
 import { Canopy } from "./canopy";
 import { FOG_TARGET, FogFade } from "../fog-fade";
 import type { DetailLevel } from "../graphics";
-import { SceneryDetail, type DetailArt } from "./detail";
+import { SceneryDetail, type DetailStart } from "./detail";
 import { riverFlow } from "./flow";
 import { canopyMat, fogged, fowUniforms, modelMat } from "./materials";
 import { patchCrag, patchGround, patchLiquid, type GroundUniforms, type LiquidUniforms, type RockUniforms } from "./terrain-glsl";
@@ -168,8 +168,8 @@ export interface TerrainArt {
   chunks: (THREE.Texture | null)[][];
   /** The biome's tileable rock material for the cliff walls and crags (null = failed: they go untextured). */
   rock: THREE.Texture | null;
-  /** The ground's detail, if the loading screen fetched it (SCENERY.md). */
-  detail?: DetailArt | null;
+  /** The ground's detail, as far as the loading screen got with it (SCENERY.md). */
+  detail?: DetailStart;
   /** Painted px per tile and chunk size (px). */
   pxPerTile: number;
   chunk: number;
@@ -254,8 +254,8 @@ export class Terrain3D {
     const painted = art ? new PaintedColors(this.W, this.H, art.chunks, art.pxPerTile, art.chunk) : null;
     this.stone = art?.rock ? this.stoneUniforms(art.rock, painted) : null;
     this.detail = new SceneryDetail(world.biome, world.terrain, this.W, this.H);
-    this.detail.start(art?.detail ?? null);
-    this.buildGround(art, painted);
+    if (art?.detail) this.detail.start(art.detail);
+    this.buildGround(art, painted, !opts.uncharted);
     this.buildWater();
     this.buildBridges();
     this.buildTrees();
@@ -398,7 +398,8 @@ export class Terrain3D {
     return out.filter((v, i) => i === 0 || v - out[i - 1]! > 1e-4);
   }
 
-  private buildGround(art: TerrainArt | null, painted: PaintedColors | null): void {
+  /** `lit`: lava shines on its banks (not in an uncharted match: it would give away lava not yet found). */
+  private buildGround(art: TerrainArt | null, painted: PaintedColors | null, lit: boolean): void {
     const L = this.look;
     const uniforms: GroundUniforms = {
       ...this.edge,
@@ -469,7 +470,7 @@ export class Terrain3D {
         a.stone.push(st[0]!, st[1]!, st[2]!, st[3]!);
         a.steep.push(st[4]!);
       }
-      if (lava) a.glow.push(this.lavaNear(sx, sz));
+      if (lava) a.glow.push(lit ? this.lavaNear(sx, sz) : 0);
       if (a.tex) a.uv.push(((sx - a.x0) * px) / a.w, 1 - ((sz - a.z0) * px) / a.h);
       else {
         const t = this.tile(Math.floor(sx), Math.floor(sz));

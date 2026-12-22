@@ -18,6 +18,19 @@ export interface DetailArt {
   crust: THREE.Texture | null;
 }
 
+/** What the loading screen passes on: the level it asked for, what has come of it, and what may still. */
+export interface DetailStart {
+  level: DetailLevel;
+  art: DetailArt | null;
+  coming: Promise<DetailArt | null>;
+}
+
+/** Give a level's textures a moment more (ms): a match never waits long for looks, the scene takes them up as they come. */
+export async function patient(level: DetailLevel, coming: Promise<DetailArt | null>, ms = 1500): Promise<DetailStart> {
+  const art = await Promise.race([coming, new Promise<null>((r) => setTimeout(() => r(null), ms))]);
+  return { level, art, coming };
+}
+
 export interface DetailUniforms {
   uDetailOn: { value: number };
   uSheet: { value: THREE.Texture | null };
@@ -91,10 +104,10 @@ export class SceneryDetail {
     this.ground = { uDetailOn: { value: 0 }, uSheet: { value: null }, uMats: { value: mats } };
   }
 
-  /** What the loading screen already fetched. */
-  start(art: DetailArt | null): void {
-    if (!art) return;
-    this.show(art);
+  /** What the loading screen fetched, or is still fetching. */
+  start(s: DetailStart): void {
+    if (s.art) this.show(s.art);
+    else if (s.level !== "low") this.follow(s.level, s.coming);
   }
 
   /** Draw at this level from now on (its textures follow as they come; the last choice wins). */
@@ -113,9 +126,13 @@ export class SceneryDetail {
       return;
     }
     if (this.coming === level) return;
+    this.follow(level, this.load(this.biome, level));
+  }
+
+  private follow(level: DetailLevel, coming: Promise<DetailArt | null>): void {
     this.coming = level;
     const turn = ++this.turn;
-    void this.load(this.biome, level).then((art) => {
+    void coming.then((art) => {
       if (turn !== this.turn) return free(art);
       this.coming = null;
       // (if it can't be had, what was there stays)

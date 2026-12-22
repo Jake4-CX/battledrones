@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { crustUrl, detailUrl, materialMap, packSheet } from "../src/game/scenery";
-import { SceneryDetail, type DetailArt } from "../src/game/three/detail";
+import { SceneryDetail, patient, type DetailArt } from "../src/game/three/detail";
 import { riverFlow } from "../src/game/three/flow";
 import { patchGround, patchLiquid } from "../src/game/three/terrain-glsl";
 import { waveData } from "../src/game/three/terrain-tex";
@@ -77,8 +77,17 @@ describe("the rivers' current", () => {
     expect(Math.abs(at(5, 6).x)).toBeLessThan(0.1);
   });
 
+  it("runs from a spring to the edge, or from end to end, where a long river ends inland", () => {
+    const land = ".".repeat(30);
+    for (const river of ["~".repeat(24) + "......", "..." + "~".repeat(24) + "..."]) {
+      const at = flow([land, river, river, river, land]);
+      const s = Math.sign(at(12, 2).x);
+      for (let x = 7; x < 20; x++) expect(at(x, 2).x * s, `${river} ${x}`).toBeGreaterThan(0.7);
+    }
+  });
+
   it("is still in a closed lake, a creek with no way out, and the open sea", () => {
-    for (const rows of [["......", ".~~~~.", ".~~~~.", "......"], ["......", "~~~~~.", "~~~~~.", "......"], ["ddssdd", "ddssdd", "d~~~~d", "dddddd"]]) {
+    for (const rows of [["......", ".~~~~.", ".~~~~.", "......"], Array.from({ length: 24 }, (_, y) => (y < 2 || y > 21 ? "." : ".." + "~".repeat(20) + "..").padEnd(24, ".")), ["......", "~~~~~.", "~~~~~.", "......"], ["ddssdd", "ddssdd", "d~~~~d", "dddddd"]]) {
       const { t, W, H } = draw(rows);
       expect(Math.max(...riverFlow(t, W, H).map(Math.abs))).toBe(0);
     }
@@ -98,7 +107,7 @@ describe("the rivers' current", () => {
         if (l > 0.3) moving++;
       }
       expect(bad, m.id).toBe(0);
-      if (m.id === "riverlands" || m.id === "ashlands") expect(moving, m.id).toBeGreaterThan(50);
+      if (["riverlands", "ashlands", "continent"].includes(m.id)) expect(moving, m.id).toBeGreaterThan(50);
     }
   });
 });
@@ -121,7 +130,7 @@ describe("the detail on the ground", () => {
       );
     };
     const d = new SceneryDetail(biome, [Terrain.Ground, Terrain.Road], 2, 1, load);
-    return { d, freed, asked, answer: async (l: string, ok = true) => (answer.get(l)!(ok), await new Promise((r) => setTimeout(r, 0))) };
+    return { d, freed, asked, tex, answer: async (l: string, ok = true) => (answer.get(l)!(ok), await new Promise((r) => setTimeout(r, 0))) };
   };
 
   it("is on once its sheet has come, and off at low, which frees it", async () => {
@@ -170,15 +179,51 @@ describe("the detail on the ground", () => {
     expect(asked).toEqual(["high", "high"]);
   });
 
-  it("starts with what the loading screen fetched, if that is still the choice", () => {
-    const { d, asked, freed } = rig();
-    const sheet = new THREE.Texture();
-    d.start({ level: "medium", sheet, crust: null });
+  it("starts with what the loading screen fetched, and frees it like any other", () => {
+    const { d, asked, freed, tex } = rig();
+    const sheet = tex("early");
+    d.start({ level: "medium", art: { level: "medium", sheet, crust: null }, coming: Promise.resolve(null) });
     d.set("medium");
     expect([asked.length, d.ground.uDetailOn.value, d.ground.uSheet.value]).toEqual([0, 1, sheet]);
     d.set("low");
-    expect(freed).toEqual([]);
+    expect(freed).toEqual(["early"]);
     expect(d.ground.uSheet.value).toBeNull();
+  });
+
+  it("takes over what the loading screen didn't wait for, without asking twice", async () => {
+    const { d, asked, freed, tex } = rig();
+    const sheet = tex("late");
+    let come = (_: DetailArt | null) => {};
+    d.start({ level: "high", art: null, coming: new Promise((r) => (come = r)) });
+    d.set("high");
+    expect(d.ground.uDetailOn.value).toBe(0);
+    come({ level: "high", sheet, crust: null });
+    await new Promise((r) => setTimeout(r, 0));
+    expect([asked.length, d.ground.uSheet.value]).toEqual([0, sheet]);
+    // (not the choice any more when it comes: freed)
+    const other = rig();
+    const old = other.tex("old");
+    other.d.start({ level: "high", art: null, coming: Promise.resolve({ level: "high", sheet: old, crust: null }) });
+    other.d.set("low");
+    await new Promise((r) => setTimeout(r, 0));
+    expect([other.freed, other.d.ground.uDetailOn.value, freed]).toEqual([["old"], 0, []]);
+  });
+
+  it("gone with the match while it loads, frees what still comes", async () => {
+    const { d, freed, answer } = rig();
+    d.set("high");
+    d.dispose();
+    await answer("high");
+    expect([freed, d.ground.uDetailOn.value]).toEqual([["high"], 0]);
+  });
+
+  it("holds the loading screen up for a moment at most", async () => {
+    const t = performance.now();
+    const p = await patient("high", new Promise(() => {}), 30);
+    expect(performance.now() - t).toBeLessThan(500);
+    expect([p.level, p.art]).toEqual(["high", null]);
+    const art = { level: "high", sheet: new THREE.Texture(), crust: null } as DetailArt;
+    expect((await patient("high", Promise.resolve(art), 30)).art).toBe(art);
   });
 });
 

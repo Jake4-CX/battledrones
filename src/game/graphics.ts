@@ -74,6 +74,31 @@ const listeners = new Set<(g: Graphics) => void>();
 /** A phone or a tablet. */
 export const onTouch = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
+/** Is this WebGL context rasterising on the CPU (SwiftShader, llvmpipe…)? */
+export function isSoftwareGl(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
+  try {
+    const ext = gl.getExtension("WEBGL_debug_renderer_info");
+    const name = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    return /swiftshader|llvmpipe|software|softpipe/i.test(name);
+  } catch {
+    return false;
+  }
+}
+
+let soft: boolean | null = null;
+/** Whether the processor does the drawing, there being no graphics card (asked once, of a canvas thrown away at once). */
+export function softwareDrawing(): boolean {
+  if (soft !== null) return soft;
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    soft = !!gl && isSoftwareGl(gl);
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+  } catch {
+    soft = false;
+  }
+  return soft;
+}
+
 /** This device's choices. */
 export function graphics(): Graphics {
   if (current) return current;
