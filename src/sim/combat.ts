@@ -13,6 +13,7 @@ import { rulesOf } from "./rules";
 import { buildingCenter, canGetWithin, distToBuilding, domainOf, hqOf, moveClassOf, removeBuilding, terrainAt } from "./world";
 import { atan2, hypot } from "./fmath";
 import { allied, isMulti, otherSide, sidesOf } from "./sides";
+import { assaultMult } from "./final-assault";
 import { damageBonus, repairMult, toughness } from "./upgrades";
 
 type Attacker = { unit: Unit } | { building: Building };
@@ -173,7 +174,7 @@ function applyDamage(
   }
   const b = w.buildings.get(id);
   if (b) {
-    b.hp -= damage / toughness(w, b.faction, b.kind);
+    b.hp -= (damage * assaultMult(w)) / toughness(w, b.faction, b.kind);
     b.damagedTick = w.tick;
     b.lastAttackerId = attackerId;
     incidents.push({ victimId: id, attackerId });

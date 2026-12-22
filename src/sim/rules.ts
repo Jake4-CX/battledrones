@@ -69,6 +69,8 @@ export interface Rules {
   noCalldowns?: boolean;
   /** The map's HQ trickle, scrap/s (default ECONOMY.hqTrickle). */
   hqTrickle?: number;
+  /** The map's Final Assault starts at this time, in seconds (final-assault.ts). */
+  finalAssault?: number;
   /** The map hands a side with no Condor a free one (lifeline.ts). */
   lifeline?: boolean;
   /**
