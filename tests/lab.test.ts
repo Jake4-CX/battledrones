@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { STRATEGIES } from "../src/sim/ai/commander";
+import { UNITS } from "../src/sim/balance";
+import type { World } from "../src/sim/types";
+import { playAll, winners } from "../tools/lab/players";
 import { forecast, runQueue, type Job, type Outcome, type Status } from "../tools/lab/queue";
 import { settle, type Rule } from "../tools/lab/rules";
+import type { Spec } from "../tools/lab/types";
+import { applyTune } from "../tools/tune";
 
 /** The test lab's own rules (TEST-LAB.md): when a run is settled, what plays when, what is reused. */
 
@@ -132,5 +138,50 @@ describe("the expected finish", () => {
     expect(forecast([j("build", 20), j("tests", 60, { slots: 7 }), j("smoke", 15, { after: ["build"] })], 8)).toBe(60);
     expect(forecast([j("build", 20), j("smoke", 15, { after: ["build"] })], 8)).toBe(35);
     expect(forecast([j("smoke", 15, { after: ["gone"] })], 8)).toBe(15); // (what it waited for is done, and not listed)
+  });
+});
+
+describe("one AI match", () => {
+  const short: Spec = { play: "match", map: "riverlands", seed: 5, who: { blue: "rush", red: "boom" }, minutes: 3 };
+
+  it("is the same every time, and other with another seed", () => {
+    const [a, b, c] = [playAll(short), playAll(short), playAll({ ...short, seed: 6 })];
+    expect(b).toEqual(a);
+    expect(c.hash).not.toBe(a.hash);
+  });
+
+  it("stops at its limit with nobody the winner, telling the minute as it goes", () => {
+    const told: number[] = [];
+    const r = playAll(short, (m) => told.push(m));
+    expect(r).toMatchObject({ won: [], min: 3, ended: "cap" });
+    expect(told.length).toBeGreaterThan(5);
+    expect(told).toEqual([...told].sort((x, y) => x - y));
+  });
+
+  it("refuses a map or a style there isn't", () => {
+    expect(() => playAll({ ...short, map: "atlantis" })).toThrow(/atlantis/);
+    expect(() => playAll({ ...short, who: { blue: "rush", red: "napoleon" as "rush" } })).toThrow(/napoleon/);
+    expect(() => playAll({ ...short, who: { blue: "rush" } })).toThrow(/red/);
+  });
+
+  it("gives a win to the whole team", () => {
+    const w = { winner: "blue", teams: { blue: "a", green: "a", red: "b", purple: "b" }, sides: ["blue", "green", "red", "purple"] };
+    expect(winners(w as unknown as World)).toEqual(["blue", "green"]);
+    expect(winners({ ...w, winner: "draw" } as unknown as World)).toEqual([]);
+    expect(winners({ ...w, winner: null } as unknown as World)).toEqual([]);
+  });
+});
+
+describe("tuned numbers", () => {
+  it("reach the rules, a style and a map, and a wrong name is refused", () => {
+    const hp = UNITS.trooper.hp, bar = STRATEGIES.rush.assaultValue;
+    try {
+      applyTune({ "UNITS.trooper.hp": 7, "STRATEGIES.rush.assaultValue": 1 });
+      expect([UNITS.trooper.hp, STRATEGIES.rush.assaultValue]).toEqual([7, 1]);
+      expect(() => applyTune({ "UNITS.trooper.hitpoints": 7 })).toThrow("no such tunable: UNITS.trooper.hitpoints");
+      expect(() => applyTune({ "MAP.atlantis.seed": 7 })).toThrow("no such tunable");
+    } finally {
+      applyTune({ "UNITS.trooper.hp": hp, "STRATEGIES.rush.assaultValue": bar });
+    }
   });
 });

@@ -49,9 +49,8 @@ A question is declared once: what it asks, its matches, and rules that settle it
 | `beatable` | the scripted beginner against the Easy AI | the beginner wins often enough |
 
 **Stopping early.** A run stops when no result still to come could change the answer.
-A match can also stop when it is *clear*: one team holds 4 times the value of all its rivals
-together for 2 minutes. Only questions about who wins may use that, never about how long
-matches take. It was checked against full matches first (Measured, below).
+A match itself plays to its end. Ending it once one team was far ahead (4 times the worth of
+its rivals for 2 minutes) was tried on 216 matches: never wrong, but only 2% less to play.
 
 ## Reuse
 

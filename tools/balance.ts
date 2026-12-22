@@ -15,10 +15,6 @@
 // (and AI personalities: "STRATEGIES.rush.assaultValue"; the Goliath: "GOLIATH.costStep")
 // for an A/B run.
 import { STRATEGIES, createAiState, tickAi, type StrategyName } from "../src/sim/ai/commander";
-import { CONDOR_AI } from "../src/sim/ai/condor";
-import { GOLIATH_AI } from "../src/sim/ai/goliath";
-import { MENDER_AI } from "../src/sim/ai/menders";
-import * as balance from "../src/sim/balance";
 import { TICK_RATE, UNITS } from "../src/sim/balance";
 import { MAPS, createMapWorld, mapById } from "../src/sim/maps";
 import { pickAiOpener } from "../src/sim/openers";
@@ -26,6 +22,7 @@ import { step } from "../src/sim/sim";
 import { rulesOf } from "../src/sim/rules";
 import type { Faction, UnitKind, World } from "../src/sim/types";
 import { createWorld, spawnUnit } from "../src/sim/world";
+import { applyTune, tuneOf } from "./tune";
 
 const COMBAT: UnitKind[] = [
   "stinger", "flak-crawler", "mortar", "mastodon", "lancer", "wasp", "raptor", "hornet", "trooper", "rocket-squad", "sniper"
@@ -337,20 +334,7 @@ function passive(): void {
     }
 }
 
-function applyTune(json: string | undefined): void {
-  if (!json) return;
-  const roots: Record<string, unknown> = { ...balance, STRATEGIES, CONDOR_AI, GOLIATH_AI, MENDER_AI };
-  for (const [path, v] of Object.entries(JSON.parse(json) as Record<string, unknown>)) {
-    const parts = path.split(".");
-    let o = roots as Record<string, unknown>;
-    for (const p of parts.slice(0, -1)) o = o[p] as Record<string, unknown>;
-    const last = parts[parts.length - 1]!;
-    if (!o || !(last in o)) throw new Error(`no such tunable: ${path}`);
-    o[last] = v;
-  }
-}
-const tuneAt = process.argv.indexOf("--tune");
-applyTune(tuneAt >= 0 ? process.argv[tuneAt + 1] : undefined);
+applyTune(tuneOf(process.argv));
 
 const mode = process.argv[2] ?? "duels";
 if (mode === "duels") duels();
