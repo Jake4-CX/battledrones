@@ -1385,7 +1385,9 @@ recalls the army from raids and waves — openers make 1:00 pushes real);
 wasp raids that avoid remembered anti-air; staged assault waves —
 launched once three quarters of the personality's assault threshold has
 gathered at the staging point, so a big wave goes, then there is a lull
-while the next gathers (the bar drops 6% a minute after 7:00) — that go
+while the next gathers (the bar drops 6% a minute after 7:00; with
+more than two sides, past Easy, it is at least a quarter of the army:
+AI-ATTACKS.md) — that go
 for harvesters, then production, then defences, then the HQ;
 Menders that are never a wave, raid or guard post of their own
 (`ai/menders.ts`): each pass a Mender goes to the worst-hurt unit close by
