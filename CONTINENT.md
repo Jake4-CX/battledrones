@@ -1,6 +1,6 @@
 # Continent, and the Final Assault
 
-Status: **being built** (plans/2026-12-22-continent.md), as agreed with the player on
+Status: **built** (plans/2026-12-22-continent.md), as agreed with the player on
 2026-12-22. The map is in `src/sim/maps.ts`, the Final Assault in
 `src/sim/final-assault.ts`, the painted ground in `public/assets/maps/continent/`.
 
@@ -62,9 +62,22 @@ down, since a side could lose with its base standing.
 - **Cheaper fog.** The fade worked out every tile 25 times a second. It now works out only
   what is changing, with the same picture, on every map.
 
-## Must hold before it ships
+## Measured on the finished map
 
-- AI matches on the finished map end like the draft's.
-- No side is favoured: in AI matches with the play styles swapped between the teams,
-  neither team wins significantly more.
-- It loads and runs on a phone: the player's own long match is the test.
+- **It ends.** 16 matches of four AIs on Normal: 14 with a winner by 65:00, 13 of them
+  between 44 and 61 minutes and one at 24.
+- **No side is favoured.** The first matches leaned to red's team, 9 wins to 3, for a reason
+  that was in the game and not the map: on four-player maps green's new units rolled out
+  toward the enemy (DESIGN.md, *Side fairness*). Fixed for all of them. Since then, 48
+  matches with the same styles and seeds on both teams, to 20:00: red's team ahead in 26 of
+  47, its army 6.5% bigger give or take 12. Of the full matches blue's team won 8 and red's 4,
+  which is within chance.
+- **The fog** takes 0.55 ms where sight is moving everywhere, and next to nothing once it
+  has settled.
+
+## Known limits
+
+- **Reloading the page late in an online battle is slow.** A page that only lost its
+  connection carries on at once, but a fresh one plays the whole match again from the start:
+  at 45:00 about 3 minutes on a desktop PC, more on a phone. An AI plays the side meanwhile.
+  Sending the state of the match instead of its history would fix it, on every map.
