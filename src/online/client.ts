@@ -8,15 +8,35 @@
  */
 import type { OpenerId } from "../sim/openers";
 import type { Command, Faction, TeamId } from "../sim/types";
+import type { SceneMemory } from "./copy";
 import { BattleMatch } from "./match";
-import { PROTO, chunk, readServerMsg, splitOrder, type ClientMsg, type EndWhy, type Fill, type Plan, type ServerMsg } from "./protocol";
+import { MAX_PARTS, PART, PROTO, chunk, readServerMsg, splitOrder, type ClientMsg, type EndWhy, type Fill, type Plan, type ServerMsg } from "./protocol";
 import { newKey } from "./saved";
 import { GameSocket, browserTimers, type CloseWhy, type NetTimers, type SocketLike } from "./socket";
+import { browserZip, type Zip } from "./zip";
 
 /** How often the page says how far it has played, and pings. */
 const BEAT_MS = 500;
 /** No word from the server for this long: the connection is as good as gone (the HUD says so). */
 export const QUIET_MS = 3000;
+
+/** A page this far behind asks for a copy of the battle again after this long at the earliest. */
+const JUMP_AGAIN_MS = 10_000;
+/** The next part of a copy goes out this often, while less than this much waits before it. */
+const PART_MS = 50;
+const PART_ROOM = 4000;
+
+/** A copy of the battle coming in (REJOIN.md). */
+interface Loading {
+  match: BattleMatch;
+  side: Faction;
+  /** The page has nothing to show until it's here. */
+  fresh: boolean;
+  head: Extract<ServerMsg, { t: "copy" }> | null;
+  parts: string[];
+  /** The log past the copy, as it came. */
+  early: Extract<ServerMsg, { t: "ev" }>[];
+}
 
 export type ClientOptions = {
   /** The server's WebSocket. */
@@ -29,6 +49,8 @@ export type ClientOptions = {
   socket?: (url: string) => SocketLike;
   now?: () => number;
   timers?: NetTimers;
+  /** What packs a copy of the battle (null: this browser can't). */
+  zip?: Zip | null;
 } & ({ code: string } | { plan: Plan });
 
 export type LobbyState = Extract<ServerMsg, { t: "lobby" }>;
@@ -55,6 +77,12 @@ export class OnlineClient {
   onChange: (() => void) | null = null;
   /** The battle starts (or goes on, for a page that came back): `match` and `side` are set. */
   onStart: (() => void) | null = null;
+  /** The match moved on to a copy of the battle: what the page that made it remembered, for the screen. */
+  onMoved: ((memory: SceneMemory | null) => void) | null = null;
+  /** The same, for a page that starts from one. */
+  memory: SceneMemory | null = null;
+  /** The server wants a copy of the battle as it is after this tick. */
+  keepAt: number | null = null;
   private readonly o: ClientOptions;
   private readonly clock: () => number;
   private readonly timers: NetTimers;
@@ -68,12 +96,19 @@ export class OnlineClient {
   /** The battle is loaded here; the tick it was decided on here. */
   private loaded = false;
   private overAt: number | null = null;
+  private readonly zip: Zip | null;
+  private loading: Loading | null = null;
+  private jumpedAt = -Infinity;
+  /** The copy going out, and which connection this is (one made for another is of no use). */
+  private sending: { tick: number; parts: string[]; next: number; timer: unknown } | null = null;
+  private links = 0;
 
   constructor(o: ClientOptions) {
     this.o = o;
     this.code = "code" in o ? o.code : null;
     this.key = o.key;
     this.name = o.name;
+    this.zip = o.zip === undefined ? browserZip() : o.zip;
     this.clock = o.now ?? (() => performance.now());
     this.timers = o.timers ?? browserTimers;
     this.heard = this.clock();
@@ -121,7 +156,7 @@ export class OnlineClient {
   /** The battle is on screen here: the clock needn't wait for this page. */
   ready(): void {
     this.loaded = true;
-    this.post({ t: "ready" });
+    this.sayReady();
   }
 
   orders(cmds: readonly Command[]): void {
@@ -135,6 +170,25 @@ export class OnlineClient {
   /** This page's world after tick `tick` has this check number. */
   check(tick: number, h: string): void {
     this.post({ t: "hash", tick, h });
+  }
+
+  /** The copy the server wanted (keepAt), as match.copy packed it. It goes out bit by bit, behind nothing. */
+  sendCopy(tick: number, text: string): void {
+    this.keepAt = null;
+    if (!this.zip || this.sending) return;
+    const link = this.links;
+    this.zip.pack(text, (data) => {
+      if (!data || link !== this.links || this.sending || this.phase === "ended" || data.length > PART * MAX_PARTS) return;
+      const parts = Array.from({ length: Math.ceil(data.length / PART) }, (_, i) => data.slice(i * PART, (i + 1) * PART));
+      this.sending = { tick, parts, next: 0, timer: this.timers.setInterval(() => this.sendPart(), PART_MS) };
+    });
+  }
+
+  /** This page is far behind: move on to a copy of the battle, if the server has one. */
+  catchUp(): void {
+    if (!this.zip || this.loading || !this.connected() || this.clock() - this.jumpedAt < JUMP_AGAIN_MS) return;
+    this.jumpedAt = this.clock();
+    this.post({ t: "jump" });
   }
 
   /** The battle was decided here on tick `tick`. */
@@ -153,8 +207,9 @@ export class OnlineClient {
 
   close(): void {
     this.phase = "ended";
-    this.onChange = this.onStart = null;
+    this.onChange = this.onStart = this.onMoved = null;
     this.timers.clearInterval(this.beating);
+    this.stopCopies();
     // (a moment for the last word to go out)
     this.timers.setTimeout(() => this.socket.close(), 200);
   }
@@ -165,14 +220,35 @@ export class OnlineClient {
     this.socket.send(JSON.stringify(m));
   }
 
+  private sayReady(): void {
+    this.post(this.zip ? { t: "ready", copies: true } : { t: "ready" });
+  }
+
+  private sendPart(): void {
+    const s = this.sending;
+    if (!s || this.socket.waiting > PART_ROOM) return;
+    this.post({ t: "copy", tick: s.tick, i: s.next, n: s.parts.length, d: s.parts[s.next]! });
+    if (++s.next < s.parts.length) return;
+    this.timers.clearInterval(s.timer);
+    this.sending = null;
+  }
+
+  /** Copies on their way in or out are no more. */
+  private stopCopies(): void {
+    if (this.sending) this.timers.clearInterval(this.sending.timer);
+    this.sending = this.loading = this.keepAt = null;
+  }
+
   private hello(): void {
+    this.links++;
+    this.stopCopies();
     const { build } = this.o;
     const who = { proto: PROTO, build, name: this.name, key: this.key, page: this.page };
     const m = this.match;
-    if (this.code) this.post({ t: "hello", ...who, code: this.code, match: m?.setup.id ?? null, have: m ? m.log.length : -1 });
+    if (this.code) this.post({ t: "hello", ...who, code: this.code, match: m?.setup.id ?? null, have: m ? m.have : -1 });
     else if ("plan" in this.o) this.post({ t: "create", ...who, plan: this.o.plan });
     if (!m) return;
-    if (this.loaded) this.post({ t: "ready" });
+    if (this.loaded) this.sayReady();
     if (this.overAt !== null) this.post({ t: "over", tick: this.overAt });
     this.sendOrders(this.unacked, this.base);
   }
@@ -187,7 +263,7 @@ export class OnlineClient {
 
   private beat(): void {
     const m = this.match;
-    if (m) this.post({ t: "at", have: m.log.length, tick: m.world.tick });
+    if (m) this.post({ t: "at", have: m.have, tick: m.world.tick });
     this.post({ t: "ping", at: this.clock() });
   }
 
@@ -195,6 +271,10 @@ export class OnlineClient {
     const m = readServerMsg(text);
     if (!m || this.phase === "ended") return;
     this.heard = this.clock();
+    this.take(m);
+  }
+
+  private take(m: ServerMsg): void {
     switch (m.t) {
       case "lobby":
         if (m.proto !== PROTO) return this.end("version");
@@ -211,15 +291,29 @@ export class OnlineClient {
         return;
       case "start":
         if (this.phase === "playing") return;
-        this.match = new BattleMatch(m.setup);
-        this.side = m.you;
-        this.phase = "playing";
-        this.onStart?.();
+        if (m.from === 0) return this.begin(new BattleMatch(m.setup), m.you);
+        this.loading = { match: new BattleMatch(m.setup), side: m.you, fresh: true, head: null, parts: [], early: [] };
         return;
+      case "keep":
+        this.keepAt = m.tick;
+        return;
+      case "copy":
+        if (!this.loading && this.match) this.loading = { match: this.match, side: this.side!, fresh: false, head: null, parts: [], early: [] };
+        if (this.loading) this.loading.head = m;
+        return;
+      case "part": {
+        const l = this.loading;
+        if (!l?.head || m.i !== l.parts.length) return;
+        l.parts.push(m.d);
+        if (l.parts.length < l.head.n) return;
+        if (this.zip) this.zip.unpack(l.parts.join(""), (text) => this.unpacked(l, text));
+        else this.unpacked(l, null);
+        return;
+      }
       case "ev": {
-        const have = this.match?.log.length;
-        // (in order: what's held already is skipped; past a gap there is nothing to do with it)
-        if (have === undefined || m.from > have) return;
+        const have = this.match?.have;
+        // (in order: what's held already is skipped; past a gap there is nothing to do with it, unless a copy is about to fill it)
+        if (have === undefined || m.from > have) return void this.loading?.early.push(m);
         const acked = m.ack + 1 - this.base;
         if (acked > 0) {
           this.unacked.splice(0, acked);
@@ -240,8 +334,29 @@ export class OnlineClient {
     }
   }
 
+  private begin(match: BattleMatch, side: Faction): void {
+    this.match = match;
+    this.side = side;
+    this.phase = "playing";
+    this.onStart?.();
+  }
+
+  /** The copy is here: on to it, or, if it is no use, to the log as before. */
+  private unpacked(l: Loading, text: string | null): void {
+    if (this.loading !== l || this.phase === "ended") return;
+    this.loading = null;
+    const copy = text === null ? null : l.match.jump(text, l.head!);
+    if (!copy) this.post({ t: "whole", have: l.match.have });
+    if (l.fresh) {
+      this.memory = copy?.scene ?? null;
+      this.begin(l.match, l.side);
+    } else if (copy) this.onMoved?.(copy.scene);
+    for (const m of l.early) this.take(m);
+  }
+
   private end(why: EndWhy | CloseWhy): void {
     if (this.phase === "ended") return;
+    this.stopCopies();
     this.phase = "ended";
     this.ended = why;
     this.timers.clearInterval(this.beating);

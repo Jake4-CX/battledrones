@@ -24,11 +24,14 @@ import { parseRandomMapId } from "../sim/mapgen";
 import { MAPS, isKnownMapId } from "../sim/maps";
 
 /** Bump when the messages or the turn log change meaning. */
-export const PROTO = 2;
+export const PROTO = 3;
 
 /** A message of log events is filled up to this (characters); the server takes at most MAX_IN from a page. */
 export const MAX_MESSAGE = 8000;
 export const MAX_IN = 16_384;
+/** A copy of the battle (REJOIN.md) goes in parts of this many characters, at most this many of them. */
+export const PART = 12_000;
+export const MAX_PARTS = 64;
 /** The most units one order may name: longer lists are split over several. */
 export const MAX_UNITS = 200;
 /** The most characters of a name. */
@@ -125,11 +128,16 @@ export type EndWhy = (typeof END_WHY)[number];
 
 export type ServerMsg =
   | { t: "lobby"; proto: number; code: string; you: Faction; leader: Faction; seats: SeatView[]; map: string; mutators: MutatorId[] }
-  /** The battle begins, or goes on for a page that came back without it: play `you`. */
-  | { t: "start"; you: Faction; setup: BattleSetup }
+  /** The battle begins, or goes on for a page that came back without it: play `you`. The log comes from event `from` on; if that isn't 0, a copy of the battle at that point comes first. */
+  | { t: "start"; you: Faction; setup: BattleSetup; from: number }
   /** Turn-log events from index `from` on, and the last order number of this page's the server holds. */
   | { t: "ev"; from: number; e: LogEvent[]; ack: number }
   | { t: "pong"; at: number }
+  /** Make a copy of your battle right after this tick, and send it. */
+  | { t: "keep"; tick: number }
+  /** A copy of the battle after tick `tick`, when its log held `have` events and its world had the number `h`: `n` parts follow. */
+  | { t: "copy"; tick: number; have: number; h: string; n: number }
+  | { t: "part"; i: number; d: string }
   /** The battle's clock waits for this seat's page (loading, or fallen behind); null: it goes on. */
   | { t: "hold"; side: Faction | null }
   /** This page is back from a decided battle that others are still playing out: the lobby opens when they're done. */
@@ -147,8 +155,14 @@ export type ClientMsg =
   | { t: "team"; side: Faction; team: TeamId | null }
   | { t: "fill"; side: Faction; fill: Fill | null }
   | { t: "start" }
-  /** The battle is loaded here. */
-  | { t: "ready" }
+  /** The battle is loaded here. `copies`: this browser can make copies of it. */
+  | { t: "ready"; copies?: true }
+  /** Part `i` of `n` of the copy asked for (keep). */
+  | { t: "copy"; tick: number; i: number; n: number; d: string }
+  /** This page is far behind: a copy, if there is one further on. */
+  | { t: "jump" }
+  /** The copy sent is no use here: the log from event `have` on instead. */
+  | { t: "whole"; have: number }
   /** Orders numbered from `seq`, in the order given. */
   | { t: "cmd"; seq: number; c: Command[] }
   /** Events held and the tick played to. */
@@ -289,6 +303,8 @@ const team = (x: unknown): x is TeamId | null => x === null || x === "a" || x ==
 const mutator = (x: unknown): x is MutatorId => (MUTATOR_IDS as readonly unknown[]).includes(x);
 /** A name as every page may show it. */
 export const cleanName = (x: unknown): string => (typeof x === "string" ? x.replace(/[\u0000-\u001f\u007f<>&"]/g, "").trim().slice(0, MAX_NAME).trim() : "");
+/** A part of a packed copy (zip.ts). */
+const isPart = (x: unknown): x is string => typeof x === "string" && x.length > 0 && x.length <= PART && /^[A-Za-z0-9+/=]+$/.test(x);
 const pageId = (x: unknown): string => (typeof x === "string" ? x.slice(0, 40) : "");
 const build = (x: unknown): x is string => typeof x === "string" && x.length > 0 && x.length <= 40;
 
@@ -355,8 +371,14 @@ export function readClientMsg(text: string): ClientMsg | null {
       return int(m.tick) ? { t: "over", tick: m.tick } : null;
     case "ping":
       return num(m.at) ? { t: "ping", at: m.at } : null;
-    case "start":
     case "ready":
+      return m.copies === true ? { t: "ready", copies: true } : { t: "ready" };
+    case "copy":
+      return int(m.tick) && int(m.i) && int(m.n) && m.i >= 0 && m.i < m.n && m.n <= MAX_PARTS && isPart(m.d) ? { t: "copy", tick: m.tick, i: m.i, n: m.n, d: m.d } : null;
+    case "whole":
+      return int(m.have) && m.have >= 0 ? { t: "whole", have: m.have } : null;
+    case "start":
+    case "jump":
     case "bye":
       return { t: m.t };
     default:
@@ -435,7 +457,7 @@ export function readServerMsg(text: string): ServerMsg | null {
     }
     case "start": {
       const setup = readSetup(m.setup);
-      return setup && isFaction(m.you) ? { t: "start", you: m.you, setup } : null;
+      return setup && isFaction(m.you) && int(m.from) && m.from >= 0 ? { t: "start", you: m.you, setup, from: m.from } : null;
     }
     case "ev": {
       if (!int(m.from) || m.from < 0 || !Array.isArray(m.e) || !int(m.ack)) return null;
@@ -444,6 +466,12 @@ export function readServerMsg(text: string): ServerMsg | null {
     }
     case "pong":
       return num(m.at) ? { t: "pong", at: m.at } : null;
+    case "keep":
+      return int(m.tick) ? { t: "keep", tick: m.tick } : null;
+    case "copy":
+      return int(m.tick) && int(m.have) && m.have >= 0 && typeof m.h === "string" && int(m.n) && m.n > 0 && m.n <= MAX_PARTS ? { t: "copy", tick: m.tick, have: m.have, h: m.h, n: m.n } : null;
+    case "part":
+      return int(m.i) && m.i >= 0 && isPart(m.d) ? { t: "part", i: m.i, d: m.d } : null;
     case "hold":
       return m.side === null || isFaction(m.side) ? { t: "hold", side: m.side } : null;
     case "wait":

@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { recordSetup, replay } from "../src/arena/record";
+import { chronicleOf, type Chronicle } from "../src/game/chronicle";
 import { Controller, setLocalSide } from "../src/game/controller";
 import { Battles } from "../src/online/battles";
 import { OnlineClient } from "../src/online/client";
@@ -15,6 +16,7 @@ import type { Plan } from "../src/online/protocol";
 import { DROP_MS } from "../src/online/room";
 import { myKey, remember, letGo, unfinished, forget, type Stores, seatOver } from "../src/online/saved";
 import type { NetTimers, SocketLike } from "../src/online/socket";
+import type { Zip } from "../src/online/zip";
 import { createAiState, tickAi, type AiState } from "../src/sim/ai/commander";
 import { worldHash } from "../src/sim/checksum";
 import { step } from "../src/sim/sim";
@@ -56,6 +58,12 @@ class Net {
   readonly down = new Set<string>();
   readonly open = new Map<string, FakeWs>();
   latency = 40;
+  /** What the pages say goes through this (null: it is lost), and is counted. */
+  meddle: (who: string, text: string) => string | null = (_who, text) => text;
+  /** What each of them said, and when it arrived. */
+  readonly said: { who: string; t: string; at: number }[] = [];
+  /** Characters a second a page's connection takes (its sends queue up behind that). */
+  readonly upload = new Map<string, number>();
   constructor(readonly time: Time) {
     this.battles = new Battles({ max: 10, now: time.now });
     time.timers.setInterval(() => this.battles.pump(), 25);
@@ -82,7 +90,7 @@ class FakeWs implements SocketLike {
   onmessage: SocketLike["onmessage"] = null;
   onerror: SocketLike["onerror"] = null;
   private session: ReturnType<Battles["connect"]> | null = null;
-  constructor(private readonly net: Net, who: string) {
+  constructor(private readonly net: Net, private readonly who: string) {
     this.later(() => {
       if (this.readyState !== 0) return;
       if (net.down.has(who)) return this.closeBy(1006);
@@ -99,8 +107,17 @@ class FakeWs implements SocketLike {
   private later(fn: () => void): void {
     this.net.time.timers.setTimeout(fn, this.net.latency);
   }
+  /** When the last of what was sent will have gone out. */
+  private free = 0;
+  get bufferedAmount(): number {
+    return (Math.max(0, this.free - this.net.time.now()) / 1000) * (this.net.upload.get(this.who) ?? Infinity) || 0;
+  }
   send(data: string): void {
-    this.later(() => this.session?.message(data));
+    const text = this.net.meddle(this.who, data);
+    if (text === null) return;
+    this.free = Math.max(this.free, this.net.time.now()) + (data.length / (this.net.upload.get(this.who) ?? Infinity)) * 1000;
+    this.net.said.push({ who: this.who, t: (JSON.parse(data) as { t: string }).t, at: this.free + this.net.latency });
+    this.net.time.timers.setTimeout(() => this.session?.message(text), this.free - this.net.time.now() + this.net.latency);
   }
   close(): void {
     if (this.readyState === 3) return;
@@ -118,6 +135,19 @@ class FakeWs implements SocketLike {
 
 // ------------------------------------------------------------ pages ---
 
+/** The browser's compression, near enough: beside the game, and done a moment later. */
+const zipOver = (net: Net): Zip => ({
+  pack: (text, done) => void net.time.timers.setTimeout(() => done(btoa(text)), 60),
+  unpack: (data, done) =>
+    void net.time.timers.setTimeout(() => {
+      try {
+        done(atob(data));
+      } catch {
+        done(null);
+      }
+    }, 60)
+});
+
 /** A person's page: its client, and once the battle starts its feed, scene and the "person" giving orders. */
 class Page {
   client!: OnlineClient;
@@ -128,12 +158,16 @@ class Page {
   aborts: string[] = [];
   hashes = new Map<number, string>();
   reloads = 0;
+  story: Chronicle | null = null;
+  /** Copies its battle was moved to. */
+  moves: number[] = [];
+  zips = true;
   constructor(readonly net: Net, readonly name: string, private readonly person: AiState | null = null) {}
   go(into: { plan: Plan } | { code: string }): this {
     this.feed = this.ctrl = null;
     this.client = new OnlineClient({
       ...into, url: "ws://test/play", build: "b", name: this.name, key: this.name.toLowerCase().padEnd(16, "k"),
-      socket: this.net.socket(this.name), now: this.net.time.now, timers: this.net.time.timers
+      socket: this.net.socket(this.name), now: this.net.time.now, timers: this.net.time.timers, zip: this.zips ? zipOver(this.net) : null
     });
     this.client.onStart = () => {
       this.starts++;
@@ -145,7 +179,17 @@ class Page {
       this.feed = new OnlineFeed({ client: this.client, env });
       this.ctrl = new Controller(this.feed.world);
       this.ctrl.trackInFlight();
-      this.feed.attach({ ctrl: this.ctrl, abort: (r) => this.aborts.push(r), alert: (m) => this.alerts.push(m) });
+      const world = this.feed.world;
+      const story = (this.story = chronicleOf(world));
+      this.feed.attach({
+        ctrl: this.ctrl, abort: (r) => this.aborts.push(r), alert: (m) => this.alerts.push(m),
+        memory: () => ({ chronicle: story.snapshot(), scores: [["blue", world.tick]] }),
+        moved: (m) => {
+          this.moves.push(world.tick);
+          expect(m!.scores).toEqual([["blue", world.tick]]);
+          story.restore(m!.chronicle);
+        }
+      });
       setLocalSide("blue");
     };
     return this;
@@ -161,6 +205,8 @@ class Page {
       const cmds = f.commands(w.tick);
       if (!cmds) break;
       step(w, cmds);
+      for (const e of w.fx) this.story!.onFx(e);
+      this.story!.tick();
       f.afterTick(w);
       if (w.tick % 100 === 0) this.hashes.set(w.tick, worldHash(w));
     }
@@ -376,7 +422,7 @@ describe("whole battles", () => {
     cy!.feed!.duel.resign(false);
     run(3000);
     expect(pages.map((p) => p.world.winner)).toEqual(["red", "red", "red"]);
-    const rec = bo!.feed!.battleRecord();
+    const rec = bo!.feed!.battleRecord()!;
     expect(recordSetup(rec).sides).toEqual(["blue", "red", "green"]);
     const again = replay(rec);
     expect(again.divergedAt).toBeNull();
@@ -391,6 +437,169 @@ describe("whole battles", () => {
     expect(ann!.client.lobby!.seats.map((s) => [s.name, s.online])).toEqual([["Ann", true], ["Bo", true], ["Cy", false], [null, false]]);
     expect(ann!.client.lobby!.leader).toBe("blue");
   }, 60_000);
+});
+
+describe("coming back through a copy", () => {
+  const level = (a: Page, b: Page) => {
+    expect(Math.abs(a.world.tick - b.world.tick)).toBeLessThan(10);
+    expect(b.story!.samples.slice(0, 5)).toEqual(a.story!.samples.slice(0, 5));
+const n = Math.min(a.story!.deaths.length, b.story!.deaths.length);
+    expect(b.story!.deaths.slice(0, n)).toEqual(a.story!.deaths.slice(0, n));
+  };
+
+  it("a reload: the battle opens where the copy was, and it is the same battle to the end", () => {
+    const { pages: [ann, bo], code, run } = battle(2);
+    run(52_000);
+    const at = bo!.world.tick;
+    bo!.client.close();
+    bo!.go({ code });
+    run(600);
+    expect(bo!.starts).toBe(2);
+    expect(bo!.moves).toHaveLength(1);
+    expect(at - bo!.moves[0]!).toBeLessThan(230);
+    expect(bo!.world.tick).toBeGreaterThanOrEqual(bo!.moves[0]!);
+    run(15_000);
+    level(ann!, bo!);
+    expect(bo!.feed!.match.aiPlays("red")).toBe(false);
+    expect(bo!.feed!.battleRecord()).toBeNull();
+    expect(ann!.feed!.battleRecord()).not.toBeNull();
+    bo!.hashes.clear();
+    run(60_000);
+    expect(same([ann!, bo!])).toBeGreaterThan(4);
+    // (and its orders count: they are in the log everyone plays)
+    const mine = ann!.feed!.match.log.filter((e) => typeof e === "object" && "type" in e && e.faction === "red").length;
+    run(20_000);
+    expect(ann!.feed!.match.log.filter((e) => typeof e === "object" && "type" in e && e.faction === "red").length).toBeGreaterThan(mine);
+    bo!.feed!.duel.resign(false);
+    run(3000);
+    expect([ann!, bo!].map((p) => p.world.out?.map((o) => o.faction))).toEqual([["red"], ["red"]]);
+    expect([ann!, bo!].flatMap((p) => p.aborts)).toEqual([]);
+  }, 60_000);
+
+  it("alone: closed for a minute, the battle has waited, and opens from the copy", () => {
+    const { time, pages: [ann], code, run } = battle(1);
+    run(45_000);
+    const at = ann!.world.tick;
+    const before = ann!.hashes.get(400);
+    ann!.client.close();
+    time.advance(60_000);
+    ann!.go({ code });
+    run(3000);
+    expect(ann!.moves).toHaveLength(1);
+    expect(ann!.moves[0]).toBeGreaterThan(at - 230);
+    expect(ann!.world.tick).toBeGreaterThan(at - 10);
+    expect(ann!.world.tick).toBeLessThan(at + 60);
+    if (ann!.moves[0]! < 400) expect(ann!.hashes.get(400)).toBe(before);
+  });
+
+  it("away for minutes: it moves on in place, with nothing started again", () => {
+    const { net, pages: [ann, bo], run } = battle(2);
+    run(20_000);
+    net.cut("Bo");
+    run(100_000, [ann!]);
+    net.mend("Bo");
+    const from = bo!.world.tick;
+    run(4000);
+    expect([bo!.starts, bo!.moves.length]).toEqual([1, 1]);
+    expect(bo!.moves[0]! - from).toBeGreaterThan(700);
+    run(6000);
+    level(ann!, bo!);
+    expect(bo!.feed!.match.aiPlays("red")).toBe(false);
+    bo!.hashes.clear();
+    run(30_000);
+    expect(same([ann!, bo!])).toBeGreaterThan(2);
+    expect(bo!.aborts).toEqual([]);
+  });
+
+  it("only half a minute away: it plays what it missed, and has the whole battle", () => {
+    const { net, pages: [ann, bo], run } = battle(2);
+    run(20_000);
+    net.cut("Bo");
+    run(30_000, [ann!]);
+    net.mend("Bo");
+    run(10_000);
+    expect(bo!.moves).toEqual([]);
+    expect(bo!.feed!.battleRecord()).not.toBeNull();
+    expect(Math.abs(ann!.world.tick - bo!.world.tick)).toBeLessThan(10);
+  });
+
+  it.each([
+    ["damaged", (d: string) => d.slice(0, 200) + "AAAA" + d.slice(204)],
+    ["altered", (d: string) => btoa(atob(d).replace(/"hp":\d/g, '"hp":7'))]
+  ])("a copy that is %s is no use: the page plays from the start, and is right", (_what, spoil) => {
+    const { net, pages: [ann, bo], code, run } = battle(2, { map: "riverlands", mutators: [], seats: {} });
+    net.meddle = (_who, text) => {
+      const m = JSON.parse(text) as { t: string; i: number; d: string };
+      return m.t === "copy" ? JSON.stringify({ ...m, d: spoil(m.d) }) : text;
+    };
+    run(32_000);
+    bo!.client.close();
+    bo!.go({ code });
+    run(12_000);
+    expect(net.said.filter((m) => m.t === "whole").map((m) => m.who)).toEqual(["Bo"]);
+    expect([bo!.starts, bo!.moves.length]).toEqual([2, 0]);
+    expect(Math.abs(ann!.world.tick - bo!.world.tick)).toBeLessThan(10);
+    expect(same([ann!, bo!])).toBeGreaterThan(3);
+    expect(bo!.feed!.battleRecord()).not.toBeNull();
+    expect(bo!.aborts).toEqual([]);
+  });
+
+  it("the connection breaks while the copy comes down, or goes up: it starts over, and nothing is lost", () => {
+    const { net, pages: [ann, bo], code, run } = battle(2);
+    run(32_000);
+    bo!.client.close();
+    bo!.go({ code });
+    // (cut at every moment of the way in)
+    for (const ms of [100, 150, 200, 250]) {
+      run(ms);
+      net.cut("Bo");
+      net.mend("Bo");
+    }
+    run(15_000);
+    expect(bo!.moves).toHaveLength(1);
+    level(ann!, bo!);
+    for (let i = 0; i < 40; i++) {
+      run(1000);
+      const last = net.said.at(-1)!;
+      if (net.said.slice(-8).some((m) => m.t === "copy")) (net.cut(last.who), net.mend(last.who));
+    }
+    run(10_000);
+    bo!.client.close();
+    bo!.go({ code });
+    run(15_000);
+    expect(bo!.moves).toHaveLength(2);
+    level(ann!, bo!);
+    expect([ann!, bo!].flatMap((p) => p.aborts)).toEqual([]);
+  });
+
+  it("a slow connection sends its copy between everything else: nobody waits for it", () => {
+    const { net, pages: [ann, bo], run } = battle(2);
+    for (const who of ["Ann", "Bo"]) net.upload.set(who, 30_000);
+    run(30_000);
+    const parts = net.said.filter((m) => m.t === "copy");
+    expect(parts.length).toBeGreaterThan(2);
+    const beats = net.said.filter((m) => m.who === parts[0]!.who && m.t === "at").map((m) => m.at);
+    expect(Math.max(...beats.slice(1).map((t, i) => t - beats[i]!))).toBeLessThan(1100);
+    expect(ann!.world.tick).toBeGreaterThan(270);
+    expect(bo!.world.tick).toBeGreaterThan(270);
+  });
+
+  it("a browser that can't unpack plays from the start, and is never asked for one", () => {
+    const l = lobby(2);
+    const [ann, bo] = l.pages;
+    ann!.client.start();
+    l.time.advance(300);
+    l.run(32_000);
+    bo!.client.close();
+    bo!.zips = false;
+    bo!.go({ code: l.code });
+    l.run(40_000);
+    expect(bo!.moves).toEqual([]);
+    expect(Math.abs(ann!.world.tick - bo!.world.tick)).toBeLessThan(10);
+    const back = l.net.said.map((m) => `${m.who} ${m.t}`).lastIndexOf("Bo hello");
+    expect(l.net.said.slice(back).some((m) => m.who === "Bo" && m.t === "copy")).toBe(false);
+    expect(l.net.said.slice(back).some((m) => m.who === "Ann" && m.t === "copy")).toBe(true);
+  });
 });
 
 describe("what the page shows", () => {

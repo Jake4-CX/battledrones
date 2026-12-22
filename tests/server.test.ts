@@ -7,6 +7,7 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PROTO } from "../src/online/protocol";
 import WebSocket from "ws";
 
 let server;
@@ -62,7 +63,7 @@ function page(headers: Record<string, string> = {}) {
     closed: async () => (await until(() => code !== null), code)
   };
 }
-const hello = (name: string, more: object) => ({ proto: 2, build: "b", name, key: name.toLowerCase().padEnd(16, "k"), ...more });
+const hello = (name: string, more: object) => ({ proto: PROTO, build: "b", name, key: name.toLowerCase().padEnd(16, "k"), ...more });
 
 describe("the game's files", () => {
   it("the page at the root, checked each time", async () => {

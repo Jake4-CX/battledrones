@@ -32,6 +32,7 @@ import type { DuelHud } from "../ui/hud";
 import { SIDE_NAME } from "../game/side-style";
 import { fullscreen } from "../ui/fullscreen";
 import type { OnlineClient } from "./client";
+import type { SceneMemory } from "./copy";
 import type { BattleMatch } from "./match";
 import { splitOrder, type BattleSetup } from "./protocol";
 import { browserStores, forget } from "./saved";
@@ -43,12 +44,19 @@ const WAIT_SHOW_MS = 600;
 /** A page far behind the log plays it this much faster at most (8 ticks a frame caps it anyway). */
 const CATCH_UP_MAX = 60;
 
+/** A page this many ticks behind the log it holds moves on to a copy of the battle instead of playing it all (REJOIN.md). */
+const JUMP_BEHIND = 600;
+
 /** What the feed needs of the scene: GameScene, or a stand-in in tests. */
 export interface OnlineScene {
   readonly ctrl: Controller;
   abort(reason: AbortReason, info?: string): void;
   /** A line in the alert ticker. */
   alert(msg: string): void;
+  /** What the screen remembers of the battle besides the world, for a copy of it. */
+  memory(): SceneMemory;
+  /** The world has moved on to a copy: here is what the page that made it remembered. */
+  moved(memory: SceneMemory | null): void;
 }
 
 /** The browser around the feed (tests pass their own pieces). */
@@ -143,6 +151,14 @@ export class OnlineFeed implements MatchFeed {
   attach(scene: OnlineScene): void {
     this.scene = scene;
     const feed = this;
+    const { client } = this;
+    if (!this.match.whole) scene.moved(client.memory);
+    client.memory = null;
+    client.onMoved = (memory) => {
+      this.stepping = [];
+      this.stalledSince = null;
+      scene.moved(memory);
+    };
     // debug/testing handle (tools/online-smoke.mjs; harmless in production)
     if (this.env.document)
       (globalThis as Record<string, unknown>).__online = {
@@ -186,6 +202,7 @@ export class OnlineFeed implements MatchFeed {
   afterTick(w: World): void {
     const hash = this.match.afterStep(w);
     if (hash !== null) this.client.check(w.tick, hash);
+    if (w.tick === this.client.keepAt) this.client.sendCopy(w.tick, this.match.copy(this.scene?.memory() ?? null));
     const ctrl = this.scene?.ctrl;
     ctrl?.landed(this.stepping.filter((c) => c.faction === this.local));
     ctrl?.settled(w.tick - 1 - SETTLE_TICKS);
@@ -196,6 +213,7 @@ export class OnlineFeed implements MatchFeed {
 
   frame(): void {
     if (this.client.ended === "split") this.abort("split");
+    if (this.match.sealed() - this.world.tick > JUMP_BEHIND && !this.world.winner) this.client.catchUp();
     this.showStatus();
   }
 

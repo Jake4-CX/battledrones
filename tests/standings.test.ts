@@ -105,4 +105,10 @@ describe("after the review", () => {
     // several out: still best first among themselves
     expect(rows.filter((r) => !r.out).every((r, i, a) => i === 0 || a[i - 1]!.score >= r.score)).toBe(true);
   });
+  it("another page takes over what it remembers of a side knocked out", async () => {
+    const { StandingsTracker } = await import("../src/game/standings");
+    const t = new StandingsTracker();
+    t.take([["red", 77]]);
+    expect(t.notes()).toEqual([["red", 77]]);
+  });
 });

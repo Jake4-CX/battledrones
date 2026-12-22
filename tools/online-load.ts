@@ -46,7 +46,7 @@ class Player {
     this.ws = new WebSocket(`ws://127.0.0.1:${PORT}/play`);
     return new Promise((ok, bad) => {
       this.ws.on("error", bad);
-      this.ws.on("open", () => this.say({ proto: 2, build: "load", name: `P${this.n}`, key: `load${this.n}`.padEnd(20, "0"), page: "load", ...first }));
+      this.ws.on("open", () => this.say({ proto: 3, build: "load", name: `P${this.n}`, key: `load${this.n}`.padEnd(20, "0"), page: "load", ...first }));
       this.ws.on("message", (data) => {
         const text = String(data);
         if (measuring) bytes += text.length;

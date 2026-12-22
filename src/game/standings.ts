@@ -106,6 +106,14 @@ export class StandingsTracker {
     for (const f of sidesOf(w)) if (!gone.has(f)) this.kept.set(f, scoreOf(w, f));
   }
 
+  /** The scores noted, and back: a page that joins half way takes over another's (REJOIN.md). */
+  notes(): [string, number][] {
+    return [...this.kept];
+  }
+  take(notes: readonly (readonly [string, number])[]): void {
+    this.kept = new Map(notes);
+  }
+
   rows(w: World): Standing[] {
     return standings(w, this.kept);
   }

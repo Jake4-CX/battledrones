@@ -28,6 +28,7 @@ import { Awareness } from "./awareness-view";
 import { baseGoliath, calldownThreatens, planTicks } from "./awareness";
 import { HINTS } from "./hints";
 import { SurvivalPresenter, finishRun } from "./survival";
+import type { SceneMemory } from "../online/copy";
 import { chronicleOf, type Chronicle, type ChronicleSnapshot } from "./chronicle";
 import { CINE_KEY, Director } from "./director";
 import { FINALE, Finale, LOVE_FINALE, finaleBanner, finaleOutcome, finaleZoom, freeAreaOffset, type FinaleCause } from "./finale";
@@ -690,9 +691,31 @@ export class GameScene {
       this.hud.observeTick();
     }
     this.world.fx = [];
+    this.caughtUp();
+  }
+
+  /** What this screen remembers of the battle besides the world, for a copy of it (REJOIN.md). */
+  memory(): SceneMemory {
+    return { chronicle: this.chronicle.snapshot(), scores: this.hud.scores() };
+  }
+
+  /** The world has moved on to a copy of the battle: so does what's shown of it. */
+  moved(memory: SceneMemory | null): void {
+    if (memory) {
+      this.chronicle.restore(memory.chronicle);
+      this.hud.setScores(memory.scores);
+    }
+    this.finaleAt = null;
+    this.caughtUp();
+    // (knocked out before the copy was made: nothing will say so again)
+    if (isOut(this.world, PLAYER)) this.onKnockedOut();
+  }
+
+  /** The world is at another moment than the one last drawn, with nothing seen of what happened between. */
+  private caughtUp(): void {
     this.simSeconds = this.world.tick / TICK_RATE;
     this.snapshotPrev();
-    // (the Uplinks and crates are new objects after a rewind, and a seek's steps ran with their events unseen)
+    // (the Uplinks and crates are new objects, and their events went unseen)
     this.objFx.resync();
     this.hud.refreshStandings();
   }

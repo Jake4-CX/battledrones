@@ -95,6 +95,17 @@ describe("a copy of a battle", () => {
     expect([worldHash(b.match.world), b.match.world.tick, b.match.have, b.match.whole]).toEqual([before, 20, 20, true]);
   });
 
+  it("the story keeps what only its first tick could tell: the bases, and the Goliaths there were", () => {
+    const a = new Pretend(FOUR);
+    a.play(100);
+    const w = structuredClone(a.match.world);
+    for (const b of w.buildings.values()) if (b.kind === "hq") w.buildings.delete(b.id);
+    const late = chronicleOf(w);
+    expect(late.refs).not.toEqual(a.story.refs);
+    late.restore({ ...a.story.snapshot(), startGoliaths: { ...a.story.startGoliaths, red: 1 } });
+    expect([late.refs, late.startGoliaths.red]).toEqual([a.story.refs, 1]);
+  });
+
   it("never goes back", () => {
     const a = new Pretend(FOUR);
     a.play(100);

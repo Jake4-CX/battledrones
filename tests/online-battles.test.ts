@@ -1,7 +1,7 @@
 /** Many battles on one server (ONLINE.md "Limits"): codes, who may come in, floods, and what is forgotten. */
 import { describe, expect, it, vi } from "vitest";
 import { Battles, EMPTY_MS, LONGEST_MS, SILENT_MS } from "../src/online/battles";
-import { MAX_IN, isCode, readServerMsg, type ServerMsg } from "../src/online/protocol";
+import { MAX_IN, PROTO, isCode, readServerMsg, type ServerMsg } from "../src/online/protocol";
 import { Room, type Link } from "../src/online/room";
 
 const key = (n: string) => n.toLowerCase().padEnd(16, "k");
@@ -16,8 +16,8 @@ function server(max = 3) {
     const say = (m: object) => session.message(JSON.stringify(m));
     return {
       got, link, session, say,
-      create: (name = "Ann") => say({ t: "create", proto: 2, build: "b", name, key: key(name), plan: { map: "riverlands", mutators: [], seats: {} } }),
-      hello: (code: string, name = "Bo", more: object = {}) => say({ t: "hello", proto: 2, build: "b", name, key: key(name), code, match: null, have: -1, ...more }),
+      create: (name = "Ann") => say({ t: "create", proto: PROTO, build: "b", name, key: key(name), plan: { map: "riverlands", mutators: [], seats: {} } }),
+      hello: (code: string, name = "Bo", more: object = {}) => say({ t: "hello", proto: PROTO, build: "b", name, key: key(name), code, match: null, have: -1, ...more }),
       get code() {
         return (got.find((m) => m.t === "lobby") as { code: string }).code;
       },
@@ -141,7 +141,7 @@ describe("battles on one server", () => {
     const t = performance.now();
     for (let i = 0; i < 60; i++) {
       const told: string[] = [];
-      battles.connect({ send: (s) => void told.push(s), close: () => undefined, buffered: () => 0 }).message(JSON.stringify({ t: "create", proto: 2, build: "b", name: "Ann", key: key(`ann${i}`), page: "p", plan: { map: `random-desert-${(i + 77).toString(36)}`, mutators: [], seats: {} } }));
+      battles.connect({ send: (s) => void told.push(s), close: () => undefined, buffered: () => 0 }).message(JSON.stringify({ t: "create", proto: PROTO, build: "b", name: "Ann", key: key(`ann${i}`), page: "p", plan: { map: `random-desert-${(i + 77).toString(36)}`, mutators: [], seats: {} } }));
       expect(JSON.parse(told[0]!)).toMatchObject({ t: "lobby", seats: [{ side: "blue" }, { side: "red" }] });
     }
     expect(performance.now() - t).toBeLessThan(500); // (growing them takes 25 ms each, and stops every battle's clock)
