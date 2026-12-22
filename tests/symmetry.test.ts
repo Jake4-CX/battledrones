@@ -33,7 +33,8 @@ describe("mirror symmetry under the 180° map turn", () => {
   for (const def of MAPS) {
     it(`resource searches pick mirror-image fields on ${def.name}`, () => {
       const w = createMapWorld(def.id);
-      for (const t of samples(w)) {
+      // (about as many on the 250-tile Continent as on the others)
+      for (const t of samples(w, Math.max(5, Math.round(w.width / 16)))) {
         const p = { x: t.x + 0.5, y: t.y + 0.5 };
         const m = ptMirror(w, p);
         const b = nearestReachableResource(w, p.x, p.y, "blue");

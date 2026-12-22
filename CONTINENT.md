@@ -75,6 +75,9 @@ down, since a side could lose with its base standing.
 - **The fog** takes 0.55 ms where sight is moving everywhere, and next to nothing once it
   has settled.
 
+- **Late in a match** (38:00, 268 units, a phone's screen, a processor slowed 4 times): a
+  frame takes 13 ms, and a step of the simulation, ten a second, 35 ms.
+
 ## Known limits
 
 - **Reloading the page late in an online battle is slow.** A page that only lost its
