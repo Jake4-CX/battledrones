@@ -5,7 +5,7 @@ Paints a top-down terrain image for every map in ``art/maps/<id>.json`` from
 the map's tile grid plus the AI-generated material textures and decoration
 sprite sheets in ``art/raw``, then writes the game-ready chunks:
 
-    public/assets/maps/<id>/t_<col>_<row>.webp   48 px per tile, 1024 px chunks
+    public/assets/maps/<id>/t_<col>_<row>.webp   48 px per tile (or the map's own "px"), 1024 px chunks (or its "chunk")
     public/assets/maps/<id>/meta.json
     public/assets/maps/<id>/thumb.webp          256x256 overview (map picker, minimap)
     art/previews/terrain-<id>.jpg               ~1200 px QA preview
@@ -50,8 +50,10 @@ RAW = ROOT / "art" / "raw"
 OUT_DIR = ROOT / "public" / "assets" / "maps"
 PREVIEW_DIR = ROOT / "art" / "previews"
 
-PX = 48  # pixels per tile
-CHUNK = 1024
+PX_USUAL = 48  # pixels per tile, but where a map's JSON says otherwise ("px")
+PX = PX_USUAL  # of the map being painted (render sets it)
+CHUNK_USUAL = 1024      # ... and of a chunk ("chunk"), which must end on a third of a tile
+CHUNK = CHUNK_USUAL
 WEBP_QUALITY = (82, 78, 74, 70, 66, 62)  # highest that fits the budget wins
 BUDGET = 1.5 * 1024 * 1024               # bytes of chunks per map up to 64 x 64 tiles (soft target)
 BUDGET_TILES = 64 * 64                   # bigger maps get the budget scaled by their area
@@ -375,9 +377,10 @@ def tiled(t: np.ndarray, H: int, W: int, k: int, oy: int, ox: int) -> np.ndarray
     return np.tile(v, (reps[0], reps[1], 1))[oy % n: oy % n + H, ox % n: ox % n + W]
 
 
-def tex_layer(t: np.ndarray, H: int, W: int, rng, noise: Noise, variants: int = 3, feat: float = 4.5 * PX,
+def tex_layer(t: np.ndarray, H: int, W: int, rng, noise: Noise, variants: int = 3, feat: float | None = None,
               sharp: float = 3.0) -> np.ndarray:
     """Anti-tiled full-image layer: several dihedral/offset copies mixed by noise."""
+    feat = 4.5 * PX if feat is None else feat
     n = t.shape[0]
     ks = rng.permutation(8)[:variants]
     m = t.mean((0, 1))
@@ -514,8 +517,11 @@ def load_map(mid: str) -> dict:
 
 
 def render(mid: str, debug: bool = False) -> dict:
+    global PX, CHUNK
     t0 = time.time()
     d = load_map(mid)
+    PX, CHUNK = int(d.get("px", PX_USUAL)), int(d.get("chunk", CHUNK_USUAL))
+    k_px = PX / PX_USUAL  # what's given in px (texture scale, relief) is meant for the usual size
     T = d["grid"]
     h, w = T.shape
     H, W = h * PX, w * PX
@@ -529,7 +535,7 @@ def render(mid: str, debug: bool = False) -> dict:
     has = {c: bool((T == c).any()) for c in range(11)}
 
     def tex(mat):
-        return get_texture(biome, mat, cfg["scale"][mat])
+        return get_texture(biome, mat, cfg["scale"][mat] * k_px)
 
     # ---- shared noise fields for organic edges
     n_edge = noise.fbm(H, W, 0.9 * PX, octaves=4, persistence=0.55)   # boundary wobble
@@ -858,7 +864,7 @@ def render(mid: str, debug: bool = False) -> dict:
         fm = cfg.get("forest_mul", 1.0)
         can = tex_layer(tex("forest"), H, W, rng, noise) * (np.asarray(fm, np.float32) if isinstance(fm, tuple) else fm)
         Lc = lum(can)
-        Hc = cfg["forest_h"] * PX * sstep(0.0, 0.55 * PX, e_for) + 7.0 * (Lc - ndi.gaussian_filter(Lc, 6))
+        Hc = cfg["forest_h"] * PX * sstep(0.0, 0.55 * PX, e_for) + 7.0 * k_px * (Lc - ndi.gaussian_filter(Lc, 6 * k_px))
         Hc = ndi.gaussian_filter(Hc, 1.0)
         shade = np.clip(hillshade(Hc), 0.45, 1.5)
         can = can * (0.25 + 0.75 * shade)[..., None]
@@ -889,7 +895,7 @@ def render(mid: str, debug: bool = False) -> dict:
         Hr = hmax * flank * (0.85 + 0.15 * n_big)
         Hr += hmax * (0.32 * ridged - 0.08) * top
         Hr += 0.3 * hmax * sstep(0.5 * PX, 2.0 * PX, inside)   # higher interior
-        Hr += 8.0 * (Lr - ndi.gaussian_filter(Lr, 4)) * sstep(0, 0.2 * PX, inside)
+        Hr += 8.0 * k_px * (Lr - ndi.gaussian_filter(Lr, 4 * k_px)) * sstep(0, 0.2 * PX, inside)
         Hr = ndi.gaussian_filter(Hr, 0.9)
         shade = np.clip(hillshade(Hr), 0.1, 2.2)
         rk = rk * np.asarray(cfg.get("rock_mul", (1.0, 1.0, 1.0)), np.float32)
@@ -1259,7 +1265,7 @@ def place_doodads(img, Hterr, d, cfg, sprites, e_for, e_rock):
 # ----------------------------------------------------------------- output ---
 
 def map_budget(T: np.ndarray) -> float:
-    return BUDGET * max(1.0, T.size / BUDGET_TILES)
+    return BUDGET * max(1.0, T.size * (PX / PX_USUAL) ** 2 / BUDGET_TILES)
 
 
 def write_outputs(mid: str, im: Image.Image, T: np.ndarray, debug: bool) -> dict:

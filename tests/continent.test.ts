@@ -3,6 +3,7 @@ import { ECONOMY, FINAL_ASSAULT, TICK_RATE, TROOPS, UNITS } from "../src/sim/bal
 import { assaultMult, finalAssaultLeft } from "../src/sim/final-assault";
 import { MAPS, createMapWorld, mapBansMutator, mapById } from "../src/sim/maps";
 import { findPath } from "../src/sim/movement";
+import { terrainChunks, terrainPaint } from "../src/game/map-art";
 import { finalAssaultNews, finalAssaultPill } from "../src/game/render/final-assault";
 import { rulesOf } from "../src/sim/rules";
 import { sidesOf } from "../src/sim/sides";
@@ -10,6 +11,11 @@ import { step } from "../src/sim/sim";
 import { troopLimitAt } from "../src/sim/troops";
 import { Terrain, type World } from "../src/sim/types";
 import { hqOf, spawnUnit } from "../src/sim/world";
+
+const PAINTED = import.meta.glob("../art/maps/continent.json", { import: "default", eager: true }) as Record<string, { terrain: string[] }>;
+const META = import.meta.glob("../public/assets/maps/continent/meta.json", { import: "default", eager: true }) as Record<string, Record<string, number>>;
+/** (listed, not loaded) */
+const GROUND = Object.keys(import.meta.glob("../public/assets/maps/continent/*.webp", { query: "?url" }));
 
 /** Continent, its own rules and the Final Assault (CONTINENT.md). */
 const MIN = 60 * TICK_RATE;
@@ -61,6 +67,19 @@ describe("Continent", () => {
     expect(mapBansMutator(def, "veterans")).toBeNull();
     const w = createMapWorld("continent", { mutators: ["richfields", "ludicrous", "veterans"] });
     expect(rulesOf(w)).toMatchObject({ fieldMult: 0.3, armyMult: 2, digMult: 1, mutators: ["veterans"] });
+  });
+
+  it("has its ground painted as it is played, at 20 px a tile: no bigger a picture than the Archipelago's", () => {
+    const w = createMapWorld("continent");
+    const drawn = Object.values(PAINTED)[0]!;
+    expect(drawn.terrain.join("")).toBe(Array.from(w.terrain, (t) => t.toString(36)).join(""));
+    const n = terrainChunks("continent", 250);
+    expect(Object.values(META)[0]).toEqual({ pxPerTile: 20, chunk: 1000, cols: n, rows: n, width: 5000, height: 5000 });
+    expect(terrainPaint("continent")).toEqual({ px: 20, chunk: 1000 });
+    expect(drawn).toMatchObject({ px: 20, chunk: 1000 });
+    expect(250 * 20).toBeLessThan(mapById("archipelago").size * terrainPaint("archipelago").px);
+    const files = Array.from({ length: n * n }, (_, i) => `t_${i % n}_${Math.floor(i / n)}.webp`);
+    expect(GROUND.map((f) => f.split("/").pop()).sort()).toEqual([...files, "thumb.webp"].sort());
   });
 
   it("leaves every other map's fields, armies and rules alone", () => {

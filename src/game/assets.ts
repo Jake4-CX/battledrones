@@ -2,15 +2,11 @@ import * as THREE from "three";
 import type { Biome, BuildingKind, UnitKind } from "../sim/types";
 import { isRandomMapId } from "../sim/mapgen";
 import { mapById } from "../sim/maps";
-import { mapAssetBase, terrainChunkUrl } from "./map-art";
+import { mapAssetBase, terrainChunkUrl, terrainChunks, terrainPaint } from "./map-art";
 import { paintMapPixels, paintTerrainArt } from "./terrain-paint";
 import type { TerrainArt } from "./three/terrain";
 
 export { mapAssetBase } from "./map-art";
-
-/** Painted terrain images: 48 px per tile, split into 1024 px chunks. */
-export const TERRAIN_PX = 48;
-export const TERRAIN_CHUNK = 1024;
 
 export const UNIT_KINDS: UnitKind[] = [
   "harvester", "scout", "stinger", "flak-crawler", "mortar", "mastodon", "lancer",
@@ -19,11 +15,6 @@ export const UNIT_KINDS: UnitKind[] = [
 export const BUILDING_KINDS: BuildingKind[] = [
   "hq", "fab-plant", "airpad", "tech-lab", "depot", "turret", "sam-site", "radar", "assembly-bay", "gantry", "recycler"
 ];
-
-/** Terrain chunk grid for a map (chunks per side). */
-export function terrainChunks(mapSize: number): number {
-  return Math.ceil((mapSize * TERRAIN_PX) / TERRAIN_CHUNK);
-}
 
 /** A biome's rock material (art/textures.py): the 3D cliffs and crags are textured with it. */
 export function rockTextureUrl(biome: Biome): string {
@@ -55,7 +46,7 @@ export async function loadTerrainArt(
     const [art, rock] = await Promise.all([paintTerrainArt(mapById(mapId), progress), loadRock(loader, biome)]);
     return { ...art, rock };
   }
-  const n = terrainChunks(mapSize);
+  const n = terrainChunks(mapId, mapSize);
   let done = 0;
   const total = n * n + 1;
   const chunks: (THREE.Texture | null)[][] = [];
@@ -83,7 +74,8 @@ export async function loadTerrainArt(
     }
   }
   await Promise.all(jobs);
-  return { chunks, rock, pxPerTile: TERRAIN_PX, chunk: TERRAIN_CHUNK };
+  const { px, chunk } = terrainPaint(mapId);
+  return { chunks, rock, pxPerTile: px, chunk };
 }
 
 /** Overview image size (px), as art/terrain.py writes the built-in maps' thumbs. */

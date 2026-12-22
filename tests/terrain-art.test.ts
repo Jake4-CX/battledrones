@@ -4,8 +4,7 @@
  */
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { TERRAIN_CHUNK, TERRAIN_PX } from "../src/game/assets";
-import { MAP_ART, MAP_ART_MAX, terrainChunkUrl } from "../src/game/map-art";
+import { MAP_ART, MAP_ART_MAX, TERRAIN_CHUNK, TERRAIN_PX, terrainChunkUrl, terrainChunks, terrainPaint } from "../src/game/map-art";
 import { PAINT_CHUNK, PAINT_PX } from "../src/game/terrain-paint";
 import { Terrain3D } from "../src/game/three/terrain";
 import { MAPS, createMapWorld } from "../src/sim/maps";
@@ -36,7 +35,7 @@ describe("terrain chunk URLs", () => {
 
 describe("the offline store of map art", () => {
   it("holds every map's ground and thumbnail at once, with room for a few repaints", () => {
-    const files = MAPS.reduce((n, m) => n + Math.ceil((m.size * TERRAIN_PX) / TERRAIN_CHUNK) ** 2 + 1, 0);
+    const files = MAPS.reduce((n, m) => n + terrainChunks(m.id, m.size) ** 2 + 1, 0);
     expect(MAP_ART_MAX).toBeGreaterThanOrEqual(files * 1.25);
   });
 });
@@ -55,7 +54,7 @@ describe("the painted ground", () => {
   // mirrored skirt past the map's edge, which once took its paint from the last chunk and streaked.
   // (a generated map is painted at runtime, at its own px per tile: terrain-paint.ts)
   const cases = [
-    ...MAPS.map((def) => ({ def, px: TERRAIN_PX, chunk: TERRAIN_CHUNK })),
+    ...MAPS.map((def) => ({ def, ...terrainPaint(def.id) })),
     { def: { id: "random-tropical-k3x9a", name: "a generated map", size: 108 }, px: PAINT_PX, chunk: PAINT_CHUNK }
   ];
   for (const { def, px, chunk } of cases)
