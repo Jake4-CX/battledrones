@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:server": "node tools/build-server.mjs",
+    "serve": "npm run build:server && node dist-server/server.mjs",
     "build:pages": "node tools/build-pages.mjs",
     "preview": "vite preview",
     "test": "vitest run && node --test tools/pages-archive.test.mjs",
@@ -23,7 +25,8 @@
   },
   "dependencies": {
     "qrcode-generator": "^2.0.4",
-    "three": "^0.185.1"
+    "three": "^0.185.1",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/three": "^0.185.4",

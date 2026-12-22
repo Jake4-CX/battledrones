@@ -1,0 +1,10 @@
+# The game and its server: docker compose up --build -d, then http://<this machine>:8080
+services:
+  battledrones:
+    build: .
+    init: true
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      MAX_BATTLES: 200

@@ -8,46 +8,25 @@ Read [Battle Drones—a vibe coded RTS with audio-based multiplayer](https://sim
 
 *The rest of this README is written by Claude.*
 
-## Duel a friend online
+## Play online with friends
 
-Play a 1v1 skirmish against a friend, phone to phone or on any two browsers:
+Up to four people on phones or computers, on any map: a duel on a two-player
+map; on **Compass Rose**, **Ring of Fire** or **Continent**, every side for
+itself or in teams, with AIs in the seats nobody takes. It needs the game
+opened from its own server ([Run your own server](#run-your-own-server), or
+`npm run dev` at home), so it isn't there on a plain copy such as GitHub Pages.
 
 1. On the **Skirmish** tab, choose a map and any mutators, then tap
-   **🌐 Duel a friend online**.
-2. Send your friend the invite link (`…/battledrones/#vs=<code>`). You can
-   use the share sheet or Copy, or let them scan the QR code with their
-   camera.
-3. When they open it you're both in the lobby. You play blue and they play
-   red, and each of you picks an opener. **Rematch** swaps sides.
+   **🌐 Duel a friend online** or **🌐 Battle friends online (up to 4)**.
+2. Send everyone the same link: Copy, Share, or let them scan the QR code.
+3. In the lobby each person picks a corner, a team and a starting build. The
+   one who has been there longest sets up the empty seats and taps **Start**.
 
-No accounts and no lobby browser. Both browsers run the whole simulation in
-lockstep and only your orders cross the internet, about one small message
-every 100–200 ms. They go through a tiny WebSocket relay on Fly that pairs
-the two pages by room code and stores nothing
-([`relay/README.md`](relay/README.md)). If a phone drops its connection, it
-reconnects to its seat and the match carries on.
+Anyone can leave, lose their connection or reload and come back to their seat,
+through the link or the menu's **↩ Back to your battle**. An AI plays for them
+meanwhile. No accounts: a name is enough. See [ONLINE.md](ONLINE.md).
 
-## Battle up to three friends online
-
-**Compass Rose**, **Ring of Fire** and **Continent** are four-player maps: four bases, one in
-each corner, the same corner turned four ways. Play them against one to three AI
-commanders (🤖 Opponents on the menu: each one's difficulty, style and team), with AI allies if you
-like (2v2, or any split: TEAMS.md), watch four AIs fight it out, or bring friends:
-
-1. On the **Skirmish** tab, pick **Compass Rose**, **Ring of Fire** or **Continent** and tap
-   **🌐 Battle friends online (up to 4)**.
-2. Each seat in the lobby has its own invite link
-   (`…/battledrones/#ffa=<code>-<seat>`, with Share, Copy and a QR code).
-   Send one to each friend.
-3. They open it, give their name and join. When you tap **Start**, any seat
-   nobody took goes to an AI commander.
-
-It's a free-for-all: a side is out when its HQ and every Goliath are gone,
-and the last one standing wins. Your page hosts the battle, so keep it open
-and in front until it's over. If a friend's connection drops, an AI plays
-their side until they're back. See [FFA.md](FFA.md) for how it works.
-
-Every end screen, for online duels and every other mode, has a
+Every end screen, for online battles and every other mode, has a
 **📋 Copy replay JSON** button. Paste the record into **🎬 Watch a replay**
 on the menu to watch the match again, or open it in the
 [battle record viewer](https://simonw.github.io/battledrones/record-viewer.html).
@@ -71,12 +50,12 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
 
 ## Features
 
-- **1v1 multiplayer**: [duel a friend online](#duel-a-friend-online) on
-  any map, with any mutators. As an experiment, two phones on a table can
+- **Online battles** for two to four people, in teams or not, with AIs in the
+  empty seats: [play online with friends](#play-online-with-friends). As an experiment, two phones on a table can
   also duel with no network at all. They talk through their speakers and
   microphones (🔊 Duel a friend (sound), SOUND-DUEL.md), but the link is a
   constant high-pitched noise that many people find unpleasant.
-- **Four-player free-for-all** on [Compass Rose](#battle-up-to-three-friends-online), Ring of Fire and Continent:
+- **Four-player free-for-all** on Compass Rose, Ring of Fire and Continent:
   against one to three AIs (each with its own difficulty and style), or in teams with AI allies that
   share your sight and come to your aid (TEAMS.md), a live
   scoreboard under the minimap (SCOREBOARD.md), four AIs to watch, or up to four people online with AI
@@ -302,6 +281,20 @@ every order, note and radio line, in the [battle record viewer](https://simonw.g
   on a good spot for you: tap or drag to move it, tap it to build, and a
   bad spot tells you why.
 
+## Run your own server
+
+One small server gives out the game and runs the online battles. With Docker:
+
+```bash
+docker compose up --build -d     # then open http://<this computer's address>:8080
+```
+
+or with Node 20 or later: `npm ci && npm run build && npm run serve`. Everyone
+on the same network can open that address. Behind a proxy with https, pass
+WebSockets through and keep the `Host` header (or send `X-Forwarded-Host`).
+Settings (environment): `PORT`, `HOST`, `MAX_BATTLES` (200), `ORIGINS` (other
+sites whose pages may connect).
+
 ## Development
 
 ```bash
@@ -345,10 +338,10 @@ node tools/model-portraits.mjs --all  # reshoot every HUD portrait from the 3D m
                        #   with battles/showcase/; the game takes ?replay=<record> as well)
                        # radio probe: /radio-probe.html (built into dist/ too) measures a phone-to-phone
                        #   sound link, for multiplayer over audio (reports/Audio modem for lockstep multiplayer.md)
-node tools/online-smoke.mjs  # two pages play an online duel through the deployed relay (against dist/,
-                       #   served as simonw.github.io, the only origin the relay accepts; --shots)
-node tools/ffa-smoke.mjs     # three pages play a four-player battle through the deployed relay (as above)
-cd relay && uv run pytest    # the relay's tests (relay/README.md: running and deploying it)
+npm run serve          # the game (dist/) and online battles from one server, port 8080 (ONLINE.md)
+npx vite-node tools/online-smoke.ts  # three pages play online through our server (against dist/; --shots;
+                       #   --url=<address> for a server that already runs)
+npx vite-node tools/online-load.ts   # how many battles the server carries
 node tools/shots.mjs   # screenshot tour against the dev server (SPECTATE=1, MAP=...)
 node tools/showcase.mjs  # staged close-up skirmish for checking weapon effects
 ```
@@ -398,9 +391,9 @@ npm run art:textures   # just the biome rock textures the 3D cliffs and crags us
 - **`ICONS.md`** — the HUD portraits: why they're shots of the 3D models,
   and how they're framed and finished.
 - **`FFA.md`** — four-player battles: Compass Rose, the free-for-all
-  rules, the AI against three rivals, and online play through the relay.
-- **`relay/README.md`** — the online games' WebSocket relay: its protocol,
-  and how to run and deploy it to Fly.
+  rules and the AI against three rivals.
+- **`ONLINE.md`** — online battles: the server, the lobby, the turn log,
+  leaving and coming back, and how to run it.
 
 ## Architecture
 
@@ -417,9 +410,9 @@ npm run art:textures   # just the biome rock textures the 3D cliffs and crags us
   audio (`audio.ts`).
 - `src/ui/` — DOM-overlay HUD and menu, with portrait/landscape layouts in
   CSS.
-- `src/versus/`, `src/link/` — the 1v1 duel, online and over sound;
-  `src/ffa/` — four-player online battles; `src/net/` — the relay socket
-  both use. Each mode loads as its own chunk when it's wanted.
+- `src/versus/`, `src/link/` — the 1v1 duel over sound;
+  `src/online/` — online battles, for the page and the server; `server/` —
+  the game server. Each mode loads as its own chunk when it's wanted.
 - `src/arena/` — agent battles: each side's view of the world as text, its
   orders, the round loop and battle records. Reads the sim and changes
   nothing in it; only the dev-only battle viewer loads it in the browser.

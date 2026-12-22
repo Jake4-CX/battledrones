@@ -1,7 +1,7 @@
 import { DIFFICULTY, type Difficulty } from "./sim/ai/commander";
 import { MAPS, isKnownMapId, mapById } from "./sim/maps";
 import { mountOpponents } from "./ui/opponents";
-import { seatedSides, teamsLine, teamsOf } from "./game/opponents";
+import { onlineSeats, seatedSides, teamsLine, teamsOf } from "./game/opponents";
 import { BIOMES, RANDOM_MAP_SIZE, RANDOM_PREFIX, isRandomMapId, parseRandomMapId, randomMapId, rollRandomMapId, seedCode, seedFromText } from "./sim/mapgen";
 import type { Biome } from "./sim/types";
 import { sfx } from "./game/audio";
@@ -26,9 +26,10 @@ import { openMapPreview } from "./ui/map-preview";
 // (types only: the sound duel's code is a lazily loaded chunk, reached through loadDuel() alone)
 import type * as DuelLobby from "./versus/lobby";
 import type { VersusFeed } from "./versus/feed";
-import type * as FfaLobby from "./ffa/lobby";
-import type { FfaFeed } from "./ffa/feed";
-import { aiStrategy } from "./game/meta";
+// (types and the saved seat only: online battles come in a chunk of their own, reached through loadOnline())
+import type * as OnlineLobby from "./online/lobby";
+import type { OnlineFeed } from "./online/feed";
+import { browserStores, forget, unfinished } from "./online/saved";
 
 document.addEventListener("contextmenu", (e) => e.preventDefault());
 
@@ -118,41 +119,21 @@ const DUEL_UPDATE = "A new version is ready: reload this phone (and your friend'
  */
 const REMATCH_KEY: typeof DuelLobby.REMATCH_KEY = "battledrones.rematch";
 const DUEL_REMATCH: typeof DuelLobby.REMATCH_DUEL = "duel";
-const DUEL_PLAN_KEY: typeof DuelLobby.DUEL_KEY = "battledrones.duel";
-
-/** A duel rematch stored for this boot is an online one (its plan has a relay room): no rig, no link mode. */
-function onlineRematch(): boolean {
-  try {
-    const plan = JSON.parse(sessionStorage.getItem(DUEL_PLAN_KEY) ?? "null") as { room?: unknown } | null;
-    return typeof plan?.room === "string";
-  } catch {
-    return false;
-  }
-}
 
 /**
- * An online duel's invite link (`#vs=<code>`, net-transport.ts inviteUrl): the room code, or null. The duel
- * chunk checks it again (parseInvite); this only decides whether the menu offers to join.
+ * Online battles (ONLINE.md): the lobby and everything under it in one lazily loaded chunk, fetched when the
+ * online button, a battle's link or "Back to your battle" needs it.
  */
-function inviteCode(): string | null {
-  const m = /^#vs=([0-9A-HJKMNP-TV-Z]{6,16})$/i.exec(location.hash);
+let onlineLoad: Promise<typeof OnlineLobby> | null = null;
+const loadOnline = (): Promise<typeof OnlineLobby> => (onlineLoad ??= import("./online/lobby"));
+
+/** The battle this page's link names (`#play=<code>`, online/protocol.ts battleUrl), or null. */
+function battleCode(): string | null {
+  const m = /^#play=([0-9A-HJKMNP-TV-Z]{8})$/i.exec(location.hash);
   return m ? m[1]!.toUpperCase() : null;
 }
-
-/**
- * The four-player online battle (FFA.md): its lobby and everything under it in one lazily loaded chunk,
- * fetched when a four-player map's online button, an invite link or the host's rematch needs it.
- */
-let ffaLoad: Promise<typeof FfaLobby> | null = null;
-const loadFfa = (): Promise<typeof FfaLobby> => (ffaLoad ??= import("./ffa/lobby"));
-/** The four-player rematch token (src/ffa/feed.ts stores it with the host's plan). */
-const FFA_REMATCH = "ffa";
-
-/** A four-player battle's invite link (`#ffa=<code>-<seat>`, ffa/protocol.ts ffaInviteUrl): the code and seat, or null. */
-function ffaInvite(): { code: string; seat: number } | null {
-  const m = /^#ffa=([0-9A-HJKMNP-TV-Z]{8})-([1-3])$/i.exec(location.hash);
-  return m ? { code: m[1]!.toUpperCase(), seat: Number(m[2]) } : null;
-}
+// (a link pasted over the open game changes only the address: load the page it names)
+addEventListener("hashchange", () => battleCode() && location.reload());
 
 /** Render at device resolution (capped at 2× for phone GPUs) for crisp art. */
 const dpr = () => Math.min(2, Math.max(1, window.devicePixelRatio || 1));
@@ -266,13 +247,9 @@ function showMenu(linkedMap?: string | null): void {
   // rate"). The menu's sound waits for the reconnect tap. (A practice link opens no rig and no guard, so no
   // link mode.)
   const duelRematch = token === DUEL_REMATCH;
-  const duelOnlineRematch = duelRematch && onlineRematch();
-  if (duelRematch && !duelPractice && !duelOnlineRematch) sfx.linkMode = true;
-  // an online duel's invite link (not over a rematch, which has its own room)
-  const invite = duelRematch ? null : inviteCode();
-  // a four-player battle's invite link, or the host's rematch (its new lobby, with the same code)
-  const ffaJoin = duelRematch ? null : ffaInvite();
-  const ffaRematch = token === FFA_REMATCH;
+  if (duelRematch && !duelPractice) sfx.linkMode = true;
+  // an online battle's link: a friend's invitation, or this page's own seat after a reload
+  const invite = duelRematch ? null : battleCode();
   // ?map=<id> (a shared random map, or any built-in): preselect it and keep it as the pick
   if (linkedMap && isKnownMapId(linkedMap)) {
     gameMode.mapId = linkedMap;
@@ -363,9 +340,10 @@ function showMenu(linkedMap?: string | null): void {
       </div>
       <button class="mutbtn oppbtn main"></button>
       <button class="mutbtn main"></button>
+      <button class="cta big backbtn" id="play-back" hidden>↩ Back to your battle</button>
       <button class="cta big" id="play">▶ Play</button>
       <div class="row" id="duelrow" hidden>
-        <button class="cta alt" id="play-online" disabled>🌐 Duel a friend online</button>
+        <button class="cta alt" id="play-online">🌐 Duel a friend online</button>
         <button class="cta alt" id="play-duel" disabled hidden>🔊 Duel a friend (sound)</button>
       </div>
       <div class="row">
@@ -408,13 +386,10 @@ function showMenu(linkedMap?: string | null): void {
   let duelLive = false;
   const syncDuelBtn = () => {
     const on = duelLoaded && !duelLive;
-    for (const b of [duelBtn, onlineBtn]) {
-      b.disabled = !on;
-      b.style.opacity = on ? "" : "0.6";
-    }
+    duelBtn.disabled = !on;
+    duelBtn.style.opacity = on ? "" : "0.6";
   };
-  // (every browser can duel online: the chunk always loads)
-  {
+  if (duelable) {
     syncDuelBtn();
     loadDuel()
       .then(
@@ -567,7 +542,7 @@ function showMenu(linkedMap?: string | null): void {
             ? `${teamsLine(m, gameMode.opponents)}. Knock out every enemy's HQ and Goliaths; allies win together.`
             : "Four commanders, one survivor. Knock out every rival's HQ and Goliaths."
           : "Mine scrap. Build your swarm. Destroy the enemy HQ and its Goliaths.";
-    // a four-player map: no sound duel (two phones only), and online seats up to four
+    // a four-player map: no sound duel (two phones only)
     duelBtn.hidden = !duelable || four;
     onlineBtn.textContent = four ? "🌐 Battle friends online (up to 4)" : "🌐 Duel a friend online";
     const best = menu.querySelector<HTMLElement>("#lsbest")!;
@@ -756,16 +731,14 @@ function showMenu(linkedMap?: string | null): void {
   };
   /**
    * The Duel tap, synchronously, in this order (SOUND-DUEL.md "The tap"); `rematch`: the rematch's reconnect tap.
-   * `online`: a new online duel (relay/README.md), this phone's seat; an online rematch says so itself
-   * (tapPlan). Online there is no rig and no guard.
    */
-  const duelTap = (d: typeof DuelLobby, rematch: boolean, online: DuelLobby.LobbyOptions["online"] = null) => {
+  const duelTap = (d: typeof DuelLobby, rematch: boolean) => {
     // (one lobby at a time: an old one's late release would turn the new one's guard and link mode off)
     if (duelLive) return;
     duelLive = true;
     syncDuelBtn();
     const tap = d.tapPlan(rematch);
-    const silent = !!tap.practice || tap.online || !!online;
+    const silent = !!tap.practice;
     // the game's context before the rig's play-and-record, as the rig's own (src/link/rig.ts "The rate"): from
     // the menu the first touch has made it already and this only resumes it, but the rematch boot makes none
     // until this tap, and after the rig it would be born under play-and-record
@@ -779,11 +752,9 @@ function showMenu(linkedMap?: string | null): void {
       }
     music.stop();
     // full screen: a practice link's at once (last: it consumes the activation), the rig's on the first tap once
-    // it has the microphone, as on iPadOS a full-screen page hides the microphone prompt. A new online host's
-    // waits until the friend is there (the lobby arms it): the share sheet comes first
-    if (!rig) {
-      if (online?.seat !== "host") void fullscreen.enter();
-    } else
+    // it has the microphone, as on iPadOS a full-screen page hides the microphone prompt
+    if (!rig) void fullscreen.enter();
+    else
       rig.ready.then(
         () => {
           if (!duelLive || rig.state === "closed") return; // (this lobby let it go)
@@ -792,7 +763,7 @@ function showMenu(linkedMap?: string | null): void {
         },
         () => undefined // (the lobby tells it)
       );
-    const o = { host: menu, rig, shownMap: shownMap(), mutators: activeMutators(), start: startDuel, onClose: duelClosed, online };
+    const o = { host: menu, rig, shownMap: shownMap(), mutators: activeMutators(), start: startDuel, onClose: duelClosed };
     if (rematch) d.reconnect(o);
     else d.showLobby(o);
   };
@@ -806,88 +777,62 @@ function showMenu(linkedMap?: string | null): void {
     if (duel) duelTap(duel, false);
     else if (duelBroken) duelUpdate();
   });
-  onlineBtn.addEventListener("click", () => {
-    if (mapById(shownMap()).players === 4) return openFfaHost();
-    if (duel) duelTap(duel, false, { seat: "host" });
-    else if (duelBroken) duelUpdate();
-  });
 
-  // ------------------------------------------------------- four-player online ---
-  /** The four-player battle's match: main's begin, with the host's map, rules and this page's side (never saved). */
-  const startFfa = (feed: FfaFeed) => {
-    const s = feed.match.setup;
-    // (the host's Start is a tap: full screen now; a friend's page starts on the host's word, so on its next tap)
-    if (feed.host) void fullscreen.enter();
-    else fullscreen.enterOnGesture();
-    void begin(false, () => duelSetup({ mapId: s.map, mutators: s.mutators, local: feed.local }), feed);
-  };
-  const ffaFailed = (e: unknown) => {
-    console.warn("four-player battle:", e);
-    openDialog({ host: menu, cls: "ffaupdate", html: `<h2>🌐 Four-player battle</h2><p class="sh-sub">${DUEL_UPDATE}</p>
-       <div class="sh-actions"><button class="cta alt sheet-close">Close</button></div>` });
-  };
-  const ffaClosed = () => {
-    if (!starting) music.play("menu", biomeOf(shownMap()));
-  };
-  /** The host's lobby for the shown map (a rematch: the stored plan and code). */
-  const openFfaHost = (plan: { code: string; map: string; mutators: MutatorId[]; difficulty: Difficulty } | null = null) => {
-    sfx.play("click", 0.5);
-    loadFfa().then(
-      (f) =>
-        f.showHostLobby({
-          host: menu,
-          map: plan?.map ?? shownMap(),
-          mutators: plan?.mutators ?? activeMutators(),
-          difficulty: plan?.difficulty ?? gameMode.difficulty,
-          strategy: () => aiStrategy(plan?.difficulty ?? gameMode.difficulty),
-          ...(plan ? { code: plan.code } : {}),
-          start: startFfa,
-          onClose: ffaClosed
-        }),
-      ffaFailed
-    );
-  };
-  if (ffaJoin)
-    loadFfa().then((f) => f.showJoin({ host: menu, code: ffaJoin.code, seat: ffaJoin.seat, start: startFfa, onClose: ffaClosed }), ffaFailed);
-  else if (ffaRematch)
-    loadFfa().then((f) => {
-      const plan = f.takeRematch();
-      if (plan && isKnownMapId(plan.map) && plan.difficulty in DIFFICULTY)
-        openFfaHost({ code: plan.code, map: plan.map, mutators: plan.mutators as MutatorId[], difficulty: plan.difficulty as Difficulty });
-    }, ffaFailed);
-  // an online duel's invite link: one button, whose tap joins the friend's room
-  if (invite) {
-    const scr = (rematchScreen = document.createElement("div"));
-    scr.className = "screen";
-    scr.style.position = "fixed"; // (over the menu, which scrolls)
-    scr.innerHTML = `<div class="loadbox">
-        <p class="sh-sub">🌐 Your friend has challenged you to a duel</p>
-        <button class="cta big" id="duel-join" disabled>⚔️ Join the battle</button>
-        <button class="cta alt" id="duel-menu">Menu</button>
-      </div>`;
-    menu.appendChild(scr);
-    // (the link is used up: a reload or the match's Menu comes back to the menu)
-    const forget = () => history.replaceState(history.state, "", location.pathname + location.search);
-    const btn = scr.querySelector<HTMLButtonElement>("#duel-join")!;
-    btn.addEventListener("click", () => {
-      if (duel) {
-        forget();
-        duelTap(duel, false, { seat: "guest", code: invite });
-      } else if (duelBroken) duelUpdate();
-    });
-    void loadDuel().then(
-      () => (btn.disabled = false),
-      () => {
-        btn.disabled = false;
-        btn.textContent = DUEL_UPDATE;
+  // --------------------------------------------------------- online battles ---
+  const online = (open: (l: typeof OnlineLobby, o: Pick<OnlineLobby.LobbyOptions, "host" | "start" | "onClose">) => void) => {
+    onlineBtn.disabled = true;
+    const onClose = () => {
+      onlineBtn.disabled = false;
+      if (starting) return;
+      music.play("menu", biomeOf(shownMap()));
+      void offerBack();
+    };
+    /** The battle's match: main's begin, with its map, rules and this page's side (never saved). */
+    const start = (feed: OnlineFeed) => {
+      const s = feed.match.setup;
+      // (it starts when the first in the lobby says so: full screen on this page's next tap)
+      fullscreen.enterOnGesture();
+      void begin(false, () => duelSetup({ mapId: s.map, mutators: s.mutators, local: feed.local }), feed);
+    };
+    loadOnline().then(
+      (l) => open(l, { host: menu, start, onClose }),
+      (e: unknown) => {
+        console.warn("online battles:", e);
+        openDialog({ host: menu, cls: "onlineupdate", html: `<h2>🌐 Online battle</h2><p class="sh-sub">A new version is ready: reload the page.</p>
+          <div class="sh-actions"><button class="cta alt sheet-close">Close</button><button class="cta" id="online-reload">Reload</button></div>` })
+          .el.querySelector("#online-reload")!.addEventListener("click", () => fullscreen.reload());
+        onClose();
       }
     );
-    scr.querySelector("#duel-menu")!.addEventListener("click", () => {
-      forget();
-      scr.remove();
-      if (rematchScreen === scr) rematchScreen = null;
-    });
-  }
+  };
+  onlineBtn.addEventListener("click", () => {
+    sfx.play("click", 0.5);
+    const plan = { map: shownMap(), mutators: activeMutators(), seats: onlineSeats(gameMode.opponents, gameMode.difficulty) };
+    online((l, o) => l.openBattle({ ...o, plan }));
+  });
+  // a battle this browser left half way, if it's still on
+  const backBtn = menu.querySelector<HTMLButtonElement>("#play-back")!;
+  const offerBack = async () => {
+    const left = unfinished(browserStores());
+    backBtn.hidden = true;
+    if (!left) return;
+    try {
+      const r = await fetch(new URL(`play/${left.code}`, location.origin + location.pathname), { cache: "no-store" });
+      if (r.status === 404) return forget(left.code, browserStores());
+      backBtn.hidden = ((await r.json()) as { phase?: string }).phase !== "battle";
+      backBtn.dataset.code = left.code;
+    } catch {
+      /* no server here, or no connection: nothing to offer */
+    }
+  };
+  backBtn.addEventListener("click", () => {
+    sfx.play("click", 0.5);
+    backBtn.hidden = true;
+    online((l, o) => l.openBattle({ ...o, code: backBtn.dataset.code! }));
+  });
+  if (invite) online((l, o) => l.openBattle({ ...o, code: invite }));
+  else void offerBack();
+
   // a duel's Rematch: one button, whose tap is the Duel tap paired with the stored role and plan
   if (duelRematch) {
     music.stop();
@@ -896,8 +841,8 @@ function showMenu(linkedMap?: string | null): void {
     scr.style.position = "fixed"; // (over the menu, which scrolls)
     scr.innerHTML = `<div class="loadbox">
         <button class="cta big" id="duel-rematch" disabled>${
-          // (a practice link and an online duel have no sound to reconnect and ask for no microphone)
-          duelPractice || duelOnlineRematch ? "Rematch · tap to start" : "Rematch · tap to reconnect<br /><small>(allow the microphone if asked)</small>"
+          // (a practice link has no sound to reconnect and asks for no microphone)
+          duelPractice ? "Rematch · tap to start" : "Rematch · tap to reconnect<br /><small>(allow the microphone if asked)</small>"
         }</button>
         <button class="cta alt" id="duel-menu">Menu</button>
       </div>`;

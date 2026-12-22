@@ -1,0 +1,20 @@
+# (everything the build doesn't read)
+.git
+.github
+.lab
+.superpowers
+.venv
+.arena-builds
+node_modules
+dist
+dist-server
+_site
+docs
+reports
+tests
+art
+battles/*
+!battles/showcase
+llm-tools-battledrones
+*.log
+*.md

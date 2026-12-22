@@ -57,7 +57,8 @@ you and an AI against two AIs, or any other split a four-player map allows.
     too, unless it is already in the middle of an attack.
 - **Career:** a team win is a win, at the easiest **enemy's** difficulty. Map
   stars and medals stay with free-for-all matches (any team rules them out).
-- **Duels, online battles, the Daily Op, ops and Last Stand** have no teams.
+- **Online battles** have teams too (ONLINE.md).
+- **Duels, the Daily Op, ops and Last Stand** have no teams.
 - **Replays** keep the teams. A match without teams plays exactly as before, to
   the tick, so older replays still work.
 
@@ -71,7 +72,7 @@ for itself were undecided at 30 minutes in all four matches.
 
 ## Not now
 
-Online teams, sharing scrap, orders to an ally, and changing teams mid-match.
+Sharing scrap, orders to an ally, and changing teams mid-match.
 
 ## Approaches considered
 

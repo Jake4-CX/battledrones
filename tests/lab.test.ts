@@ -357,12 +357,12 @@ describe("the checks", () => {
     expect(ids(false, ["src/ui/menus.ts"])).toEqual(["types", "tests"]);
     const quick = checks(false, [], "c3fab02", 8).jobs[1]!.args;
     expect(quick.slice(quick.indexOf("--changed"), quick.indexOf("--changed") + 2)).toEqual(["--changed", "c3fab02"]);
-    expect(ids(true, [])).toEqual(["build", "tests", "duel", "smoke-390x844", "smoke-844x390", "smoke-1280x720"]);
+    expect(ids(true, [])).toEqual(["build", "tests", "duel", "online", "smoke-390x844", "smoke-844x390", "smoke-1280x720"]);
     expect(args([])).not.toContain("--changed");
   });
 
   it("play in a browser only what was built, in the one place the tests leave free", () => {
-    for (const j of checks(true, [], "main", 8).jobs.filter((j) => /smoke|duel/.test(j.id))) expect(j).toMatchObject({ after: ["build"], slots: 1 });
+    for (const j of checks(true, [], "main", 8).jobs.filter((j) => /smoke|duel|online/.test(j.id))) expect(j).toMatchObject({ after: ["build"], slots: 1 });
     expect(checks(true, [], "main", 8).jobs.find((j) => j.id === "tests")!.slots).toBe(7);
   });
 

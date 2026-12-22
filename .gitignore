@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-server/
 _site/
 docs/
 dev-dist/
