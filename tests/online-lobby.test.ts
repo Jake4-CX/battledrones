@@ -1,6 +1,7 @@
 /** What the online lobby says (src/online/lobby-text.ts), and what the menu's opponents make of it. */
 import { describe, expect, it } from "vitest";
 import { DEFAULT_OPPONENTS, onlineSeats } from "../src/game/opponents";
+import { keepAwake } from "../src/online/awake";
 import { startText, teamsText } from "../src/online/lobby-text";
 import type { SeatView } from "../src/online/protocol";
 
@@ -30,5 +31,25 @@ describe("the lobby's words", () => {
       blue: { fill: { difficulty: "easy", style: "any" }, team: "a" }, red: { fill: { difficulty: "hard", style: "rush" }, team: null },
       green: { fill: { difficulty: "easy", style: "any" }, team: "a" }, purple: { fill: null, team: null }
     });
+  });
+});
+
+describe("the screen", () => {
+  it("is asked to stay on, again whenever the page comes back, and let go once at the end", async () => {
+    const seen = new Set<() => void>();
+    const doc = { visibilityState: "visible" as DocumentVisibilityState, addEventListener: (_: string, f: () => void) => void seen.add(f), removeEventListener: (_: string, f: () => void) => void seen.delete(f) };
+    let asked = 0, freed = 0;
+    const nav = { wakeLock: { request: async () => (asked++, { release: async () => void freed++ }) } };
+    const release = keepAwake(doc as never, nav);
+    doc.visibilityState = "hidden";
+    for (const f of seen) f();
+    expect(asked).toBe(1);
+    doc.visibilityState = "visible";
+    for (const f of seen) f();
+    await Promise.resolve();
+    expect(asked).toBe(2);
+    release();
+    expect([seen.size, freed]).toEqual([0, 1]);
+    expect(() => keepAwake(doc as never, {})()).not.toThrow();
   });
 });

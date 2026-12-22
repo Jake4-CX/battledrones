@@ -54,7 +54,7 @@ function write(s: Store | null, v: Saved): void {
   }
 }
 
-const newKey = (): string => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+export const newKey = (): string => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 
 /** This tab's key for a battle it held a seat in, or the browser's if no other tab is using it. */
 export function savedKey(code: string, s: Stores): string | null {
@@ -82,6 +82,9 @@ export function letGo(s: Stores): void {
 
 /** The battle this browser last held a seat in. */
 export const unfinished = (s: Stores): Saved | null => read(s.local);
+
+/** Has a page whose sheet is closed done with its seat? Not if it only lost its way there: the battle may well go on. */
+export const seatOver = (phase: "joining" | "lobby" | "playing" | "ended", ended: string | null): boolean => phase === "lobby" || ended === "gone" || ended === "full";
 
 /** Done with this battle (another one left half way stays, and so does another tab's seat in this one). */
 export function forget(code: string, s: Stores): void {

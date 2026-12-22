@@ -33,7 +33,7 @@ export function startText(seats: readonly SeatView[]): string {
 /** Why the page isn't in the battle any more. */
 export const END_TEXT: Readonly<Record<EndWhy | CloseWhy, string>> = {
   version: "This page and the battle's run different versions of the game. Reload it, then try again.",
-  started: "That battle has started without you.",
+  started: "That battle has started without you. If you were in it, try again in a few seconds.",
   full: "Every corner of that battle is taken.",
   gone: "That battle isn't there any more. (One that everybody has left is kept for 10 minutes.)",
   busy: "The game server is full. Try again in a few minutes.",

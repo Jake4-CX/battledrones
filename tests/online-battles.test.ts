@@ -117,6 +117,36 @@ describe("battles on one server", () => {
     expect(back.why).toBe("gone");
   });
 
+  it("a lobby everyone left is forgotten at once; when the server is full, one nobody is in makes room", () => {
+    const { battles, connect, wait } = server(2);
+    const a = connect(), b = connect(), c = connect(), d = connect(), e = connect();
+    a.create();
+    a.say({ t: "bye" });
+    a.session.closed();
+    wait(1000);
+    expect(battles.count).toBe(0);
+    b.create("Bo");
+    c.create("Cy");
+    b.session.closed();
+    wait(5000);
+    d.create("Di"); // (Bo may be back any moment: a phone that went to send the link)
+    expect(d.why).toBe("busy");
+    wait(60_000);
+    e.create("Ed");
+    expect([e.why, battles.count, battles.status(b.code), battles.status(c.code)]).toEqual([undefined, 2, null, "lobby"]);
+  });
+
+  it("a random map is two corners, and costs the server nothing to name", () => {
+    const battles = new Battles({ max: 200, now: () => 0 });
+    const t = performance.now();
+    for (let i = 0; i < 60; i++) {
+      const told: string[] = [];
+      battles.connect({ send: (s) => void told.push(s), close: () => undefined, buffered: () => 0 }).message(JSON.stringify({ t: "create", proto: 2, build: "b", name: "Ann", key: key(`ann${i}`), page: "p", plan: { map: `random-desert-${(i + 77).toString(36)}`, mutators: [], seats: {} } }));
+      expect(JSON.parse(told[0]!)).toMatchObject({ t: "lobby", seats: [{ side: "blue" }, { side: "red" }] });
+    }
+    expect(performance.now() - t).toBeLessThan(500); // (growing them takes 25 ms each, and stops every battle's clock)
+  });
+
   it("ends one that has gone on for six hours", () => {
     const { battles, connect, wait } = server();
     const a = connect();

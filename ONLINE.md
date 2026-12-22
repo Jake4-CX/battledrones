@@ -72,7 +72,12 @@ so.
 
 **Limits.** 200 battles at once (`MAX_BATTLES`), messages of 16 KB, 40 messages
 a second after a burst of 120, a battle at most 6 hours. A battle nobody is
-connected to is kept for 10 minutes, then forgotten. Battles live in memory: a
+connected to is kept for 10 minutes, then forgotten; a lobby everyone chose to
+leave goes at once, and on a full server one that has been empty for a minute
+makes room for a new battle. A seat's orders may name 600 units a second after a
+burst of 60,000, more than a person can order, so nobody can fill the
+server's memory. There is no limit per address yet: a home server behind Docker
+sees everyone at one address. It belongs with the public list. Battles live in memory: a
 server that restarts forgets them, and pages say so.
 
 ## A battle on the server
@@ -126,7 +131,8 @@ its end.
 - **The end.** The server doesn't play the battle, so it doesn't know who won:
   each page says when its battle is decided. When all have, the battle is over.
 - **Rematch** goes back to the lobby with the same people in the same seats and
-  the same link. Someone still looking at the report is shown as away.
+  the same link. Someone still looking at the report is shown as away; if the
+  battle starts without them, an AI plays for them until they press Rematch.
 - **Out of step.** Pages send a check number of their world every 10 s of play.
   One that differs from the majority is put out ("OUT OF SYNC") and an AI plays
   its seat; opening the link again replays the battle and gets it back. If there

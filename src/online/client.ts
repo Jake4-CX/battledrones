@@ -10,6 +10,7 @@ import type { OpenerId } from "../sim/openers";
 import type { Command, Faction, TeamId } from "../sim/types";
 import { BattleMatch } from "./match";
 import { PROTO, chunk, readServerMsg, splitOrder, type ClientMsg, type EndWhy, type Fill, type Plan, type ServerMsg } from "./protocol";
+import { newKey } from "./saved";
 import { GameSocket, browserTimers, type CloseWhy, type NetTimers, type SocketLike } from "./socket";
 
 /** How often the page says how far it has played, and pings. */
@@ -36,6 +37,8 @@ export class OnlineClient {
   /** The battle's code (null until the server has made one). */
   code: string | null;
   readonly key: string;
+  /** This page alone: another page of the same person numbers its orders by itself. */
+  private readonly page = newKey();
   phase: "joining" | "lobby" | "playing" | "ended" = "joining";
   /** The lobby as the server last showed it. */
   lobby: LobbyState | null = null;
@@ -164,7 +167,7 @@ export class OnlineClient {
 
   private hello(): void {
     const { build } = this.o;
-    const who = { proto: PROTO, build, name: this.name, key: this.key };
+    const who = { proto: PROTO, build, name: this.name, key: this.key, page: this.page };
     const m = this.match;
     if (this.code) this.post({ t: "hello", ...who, code: this.code, match: m?.setup.id ?? null, have: m ? m.log.length : -1 });
     else if ("plan" in this.o) this.post({ t: "create", ...who, plan: this.o.plan });

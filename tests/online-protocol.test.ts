@@ -36,15 +36,15 @@ describe("a battle's link", () => {
 describe("what a page says", () => {
   const good: ClientMsg[] = [
     {
-      t: "create", proto: 2, build: "b", name: "Ann", key: KEY,
+      t: "create", proto: 2, build: "b", name: "Ann", key: KEY, page: "p1",
       plan: {
         map: "compass-rose", mutators: ["glass"], seats: {
           red: { fill: { difficulty: "hard", style: "rush" }, team: "b" }, green: { fill: null, team: null }, blue: { fill: { difficulty: "normal", style: "any" }, team: "a" }
         }
       }
     },
-    { t: "hello", proto: 2, build: "b", name: "Ann", key: KEY, code: "K7QM2XP4", match: null, have: -1 },
-    { t: "hello", proto: 2, build: "b", name: "Ann", key: KEY, code: "K7QM2XP4", match: "K7QM2XP4-1", have: 120 },
+    { t: "hello", proto: 2, build: "b", name: "Ann", key: KEY, page: "p1", code: "K7QM2XP4", match: null, have: -1 },
+    { t: "hello", proto: 2, build: "b", name: "Ann", key: KEY, page: "p1", code: "K7QM2XP4", match: "K7QM2XP4-1", have: 120 },
     { t: "name", name: "Bo" }, { t: "pick", opener: "blitz" }, { t: "sit", side: "green" },
     { t: "team", side: "green", team: "a" }, { t: "team", side: "green", team: null },
     { t: "fill", side: "purple", fill: { difficulty: "easy", style: "any" } }, { t: "fill", side: "purple", fill: null },

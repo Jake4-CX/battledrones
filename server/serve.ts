@@ -33,6 +33,8 @@ export interface BattleHost {
   close(): void;
 }
 
+/** Is this a page's connection to its battle? */
+const forBattle = (req: IncomingMessage): boolean => pathOf(req).endsWith("/play");
 const pathOf = (req: IncomingMessage): string => (req.url ?? "/").split(/[?#]/)[0]!;
 
 /** Only the game's own pages: another site's could play in somebody's name. (Browsers always say where a page is from; tools don't.) */
@@ -56,9 +58,11 @@ export function attachBattles(http: Server, o: BattleOptions = {}): BattleHost {
   const alive = new WeakSet<WebSocket>();
 
   const upgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
-    if (!pathOf(req).endsWith("/play")) return; // (the dev server has a socket of its own)
+    // (Node leaves the connection to us from here: one that breaks with nobody listening would end the whole server)
+    socket.on("error", () => socket.destroy());
+    if (!forBattle(req)) return; // (the dev server has a socket of its own)
     const refuse = !ownPage(req, o.origins ?? []) ? "403 Forbidden" : wss.clients.size >= max * 4 + 100 ? "503 Service Unavailable" : null;
-    if (refuse) return void socket.end(`HTTP/1.1 ${refuse}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+    if (refuse) return void socket.end(`HTTP/1.1 ${refuse}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`, () => socket.destroy());
     wss.handleUpgrade(req, socket, head, (ws) => {
       alive.add(ws);
       const session = battles.connect({
@@ -184,6 +188,7 @@ export async function gameServer(o: GameServerOptions): Promise<GameServer> {
     });
   });
   const play = attachBattles(http, o);
+  http.on("upgrade", (req, socket) => forBattle(req) || socket.destroy());
   await new Promise<void>((done, fail) => http.once("error", fail).listen(o.port, o.host ?? "0.0.0.0", done));
   return {
     port: (http.address() as { port: number }).port,

@@ -24,8 +24,8 @@ class Page implements Link {
   buffered(): number {
     return this.full;
   }
-  hello(match: string | null = null, have = -1) {
-    return this.room.enter(this, { name: this.name, key: key(this.name), match, have });
+  hello(match: string | null = null, have = -1, page = "p1") {
+    return this.room.enter(this, { name: this.name, key: key(this.name), page, match, have });
   }
   say(...msgs: ClientMsg[]): this {
     for (const m of msgs) this.room.receive(this, m);
@@ -109,6 +109,14 @@ describe("the lobby", () => {
     expect(cy.seats).toBe("blue:Ann red:Bo green:- purple:Cy");
     page("Di").hello();
     expect(cy.seats).toBe("blue:Ann red:Bo green:Di purple:Cy");
+  });
+
+  it("a page that never reads what it's sent is let go, before it fills the server", () => {
+    const { pages: [ann, bo] } = battle(FOUR, "Ann", "Bo");
+    bo!.full = 50_000_000;
+    ann!.say({ t: "name", name: "Anna" });
+    expect(bo!.closedWith).not.toBeNull();
+    expect(ann!.lobby.seats[1]!.online).toBe(false);
   });
 
   it("you move to a free corner, never onto somebody", () => {
@@ -221,6 +229,40 @@ describe("the clock", () => {
     const orders = ann!.log.filter((e) => typeof e === "object") as { faction: string; unitIds: number[] }[];
     expect(orders.map((o) => `${o.faction}${o.unitIds[0]}`)).toEqual(["red1", "red2", "red3", "red4"]);
     expect(bo!.last("ev").ack).toBe(4);
+  });
+
+  it("each page of one person numbers its own orders: going back to the first tab, they still arrive, once each", () => {
+    const { pages: [ann, bo], page, run, setup } = started(FOUR, "Ann", "Bo");
+    const stop = (id: number) => ({ type: "stop" as const, faction: "red" as const, unitIds: [id] });
+    const seen = () => (ann!.log.filter((e) => typeof e === "object" && !("ai" in (e as object))) as { unitIds: number[] }[]).map((o) => o.unitIds[0]);
+    run(500, [ann!, bo!]);
+    bo!.say({ t: "cmd", seq: 0, c: [stop(1), stop(2), stop(3)] });
+    run(500, [ann!, bo!]);
+    const tab = page("Bo");
+    tab.hello(null, -1, "p2");
+    tab.say({ t: "ready" });
+    run(1000, [ann!, tab]);
+    tab.say({ t: "cmd", seq: 0, c: [stop(4)] });
+    run(500, [ann!, tab]);
+    // (the first tab wakes: it holds the battle, and sends again what it never heard about)
+    const old = page("Bo");
+    old.hello(setup.id, 5, "p1");
+    old.say({ t: "ready" }, { t: "at", have: 5, tick: 5 }, { t: "cmd", seq: 2, c: [stop(3), stop(5)] });
+    run(500, [ann!]);
+    expect(old.last("ev").ack).toBe(3);
+    expect(seen()).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("a person's orders are all taken; a flood of huge ones isn't, and can't grow the battle without end", () => {
+    const { pages: [ann, bo], run } = started(TWO, "Ann", "Bo");
+    const army = Array.from({ length: 200 }, (_, i) => i + 1);
+    const size = () => ann!.log.reduce<number>((n, e) => n + (typeof e === "object" && "unitIds" in (e as object) ? (e as { unitIds: number[] }).unitIds.length : 0), 0);
+    let seq = 0;
+    const send = (n: number) => bo!.say({ t: "cmd", seq, c: Array.from({ length: n }, () => ({ type: "stop" as const, faction: "red" as const, unitIds: army })) }) && (seq += n);
+    for (let s = 0; s < 20; s++) (send(3), run(1000, [ann!, bo!])); // (a whole army, three times a second)
+    expect(size()).toBe(20 * 3 * 200);
+    for (let s = 0; s < 60; s++) (send(100), run(1000, [ann!, bo!]));
+    expect(size()).toBeLessThan(120_000);
   });
 
   it("waits for a player who falls behind, for a while", () => {
@@ -401,6 +443,41 @@ describe("the end, and a rematch", () => {
     run(5000, [ann!, bo!]);
     expect(room.sealed()).toBe(at);
     expect(ann!.count("end")).toBe(0);
+  });
+
+  it("a rematch starts without whoever is still on the report: an AI plays for them, their page is let go, and they come in through Rematch", () => {
+    const { room, pages: [ann, bo], page, run, tick } = decided();
+    const old = bo!.last("start").setup.id;
+    ann!.say({ t: "over", tick });
+    bo!.say({ t: "over", tick });
+    const back = page("Ann");
+    back.hello();
+    back.say({ t: "start" }, { t: "ready" });
+    expect(bo!.last("end").why).toBe("gone");
+    expect(bo!.count("start")).toBe(1);
+    run(2000, [back]);
+    expect(back.ticks).toBeGreaterThan(15); // (nobody waits 20 s for a page that isn't coming)
+    expect(back.log).toContainEqual({ ai: "red", on: true });
+    // (their old page's connection blinks: it has no say in the new battle)
+    const blink = page("Bo");
+    expect(blink.hello(old, 40)).toBe("gone");
+    run(40_000, [back]);
+    expect(room.phase).toBe("battle");
+    expect(back.ticks).toBeGreaterThan(400);
+    const bo2 = page("Bo");
+    expect(bo2.hello()).toBeNull();
+    expect(bo2.last("start").you).toBe("red");
+    bo2.say({ t: "ready" });
+    run(3000, [back, bo2]);
+    expect(back.log).toContainEqual({ ai: "red", on: false });
+  });
+
+  it("an end that is still to come is no end", () => {
+    const { room, pages: [ann, bo], run } = decided();
+    bo!.say({ t: "over", tick: 2_000_000_000 });
+    run(60_000, [ann!, bo!]);
+    expect(room.phase).toBe("battle");
+    expect(ann!.ticks).toBeGreaterThan(550);
   });
 
   it("someone who says it is over while the others play on can't end it for them", () => {

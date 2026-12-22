@@ -18,12 +18,16 @@ import { OnlineClient, type LobbyState } from "./client";
 import { OnlineFeed } from "./feed";
 import { END_TEXT, startText, teamsText } from "./lobby-text";
 import { MAX_NAME, battleUrl, cleanName, type Plan, type SeatView } from "./protocol";
-import { SEEN_MS, browserStores, forget, letGo, myKey, remember, savedKey } from "./saved";
+import { SEEN_MS, browserStores, forget, letGo, myKey, remember, savedKey, seatOver } from "./saved";
+import { keepAwake } from "./awake";
 import "./lobby.css";
 
 declare const __ONLINE_HASH__: string | undefined;
 /** Every page of a battle must be this build (vite.config.ts): the sim and this code. */
 const BUILD = typeof __ONLINE_HASH__ === "string" ? __ONLINE_HASH__ : "dev";
+
+/** Endings that may be over in a moment: no connection yet, a full server, or this browser's last page counted as still there. */
+const AGAIN = new Set<string>(["nobody", "busy", "started", "flood", "ended"]);
 
 const NAME_KEY = "battledrones.name";
 const DIFFS = Object.keys(DIFFICULTY) as Difficulty[];
@@ -142,6 +146,8 @@ export function openBattle(o: LobbyOptions): void {
   let client: OnlineClient | null = null;
   let seen: ReturnType<typeof setInterval> | null = null;
   let done = false;
+  /** (waiting for friends, and on through the battle: a phone that locks is away) */
+  const sleep = keepAwake(document, navigator);
 
   const clearLink = () => history.replaceState(history.state, "", location.pathname + location.search);
   /** The sheet goes; the battle, if it started, goes on. */
@@ -152,10 +158,11 @@ export function openBattle(o: LobbyOptions): void {
   const close = () => {
     if (done) return;
     finish();
+    sleep();
     if (seen) clearInterval(seen);
+    const over = !!client && seatOver(client.phase, client.ended);
     if (client?.phase !== "ended") client?.leave();
-    // (a seat in a battle that goes on without this page is kept: opened in another tab, or the server full)
-    if (client?.code && client.ended !== "elsewhere") forget(client.code, stores);
+    if (client?.code && over) forget(client.code, stores);
     clearLink();
     o.onClose();
   };
@@ -239,6 +246,14 @@ export function openBattle(o: LobbyOptions): void {
         goBtn.hidden = goBtn.disabled = false;
         goBtn.textContent = "Reload";
         goBtn.onclick = () => location.reload();
+      } else if (c.ended && AGAIN.has(c.ended)) {
+        goBtn.hidden = goBtn.disabled = false;
+        goBtn.textContent = "Try again";
+        goBtn.onclick = () => {
+          finish();
+          sleep();
+          openBattle(o);
+        };
       }
     } else if (c.waiting) says("The others are still finishing the last battle…");
     else if (c.phase === "lobby") {

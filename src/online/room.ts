@@ -12,7 +12,7 @@
  * same tick).
  */
 import { DIFFICULTY, STRATEGIES, type Difficulty, type StrategyName } from "../sim/ai/commander";
-import { mapById } from "../sim/maps";
+import { MAPS } from "../sim/maps";
 import { allowedOpener, pickAiOpener, type OpenerId } from "../sim/openers";
 import { makeRules, strategyFits } from "../sim/rules";
 import { DUO, FACTIONS, cleanTeams } from "../sim/sides";
@@ -43,6 +43,14 @@ const FINISH_MS = 30_000;
 const AWAY_MS = 120_000;
 /** Orders of one seat that may wait for a tick; more than that is no person. */
 const QUEUE_MAX = 256;
+/**
+ * What a seat's orders may add to the log, counted in units named (and a few for the order itself): a whole army
+ * ordered about for minutes on end, then this much a second. The log is kept for as long as the battle.
+ */
+const ORDERS_SAVED = 60_000;
+const ORDERS_A_SECOND = 600;
+/** Characters waiting for a page that doesn't take them, before it is let go (it may connect again). */
+const LINK_DEAD = 4_000_000;
 /** Characters on their way to a page before it is sent more of the log. */
 const LINK_FULL = 256 * 1024;
 
@@ -55,7 +63,7 @@ export interface Link {
 }
 
 /** The close codes a page doesn't come back from by itself (socket.ts says what each means). */
-export const CLOSE = { replaced: 4001, ended: 4004, flood: 4008, busy: 4013 } as const;
+export const CLOSE = { replaced: 4001, ended: 4004, flood: 4008, busy: 4013, slow: 4503 } as const;
 
 interface Corner {
   side: Faction;
@@ -82,9 +90,14 @@ interface Person {
   sent: number;
   /** The tick their page has played to. */
   tick: number;
-  /** The next order number expected of their page, and their orders for the next tick. */
+  /** Which of their pages this is, the next order number expected of it, and of others they had (each counts its own). */
+  page: string;
   seq: number;
+  seqs: Map<string, number>;
+  /** Their orders for the next tick, and what more they may add to the log (ORDERS_SAVED) as of when. */
   queue: Command[];
+  spare: number;
+  spareAt: number;
   /** An AI plays their seat. */
   standIn: boolean;
   lagSince: number | null;
@@ -124,6 +137,8 @@ export class Room {
   private setup: BattleSetup | null = null;
   private battles = 0;
   private log: LogEvent[] = [];
+  /** What the log's orders add up to, as ORDERS_SAVED counts. */
+  private logSize = 0;
   private ticks = 0;
   /** When the next tick ends (null: the clock isn't running). */
   private nextAt: number | null = null;
@@ -143,12 +158,22 @@ export class Room {
     this.now = o.now;
     this.random = o.random;
     this.since = this.emptySince = this.now();
-    const sides = mapById(this.map).players === 4 ? FACTIONS : DUO;
+    const sides = MAPS.find((m) => m.id === this.map)?.players === 4 ? FACTIONS : DUO;
     this.corners = sides.map((side) => {
       const want = o.plan.seats[side];
       const fill: Fill = { difficulty: "normal", style: "any" };
       return { side, fill: want ? want.fill ?? (this.mayBeEmpty(side) ? null : fill) : fill, team: sides.length > 2 ? want?.team ?? null : null };
     });
+  }
+
+  /** Nobody has a corner here, nor a battle to come back to. */
+  get deserted(): boolean {
+    return this.phase === "lobby" && !this.people.length;
+  }
+
+  /** How much there is to remember of the battle: ticks, orders and the units they name. */
+  get size(): number {
+    return this.ticks + this.logSize;
   }
 
   /** Ticks ended so far. */
@@ -159,9 +184,11 @@ export class Room {
   // ------------------------------------------------------------- people ---
 
   /** A page comes in, or comes back: null, or why it can't. */
-  enter(link: Link, hello: { name: string; key: string; match: string | null; have: number }): EndWhy | null {
+  enter(link: Link, hello: { name: string; key: string; page: string; match: string | null; have: number }): EndWhy | null {
     let p = this.people.find((x) => x.key === hello.key);
     const holds = this.setup !== null && hello.match === this.setup.id && hello.have >= 0;
+    // (a page of an earlier battle, still on its report: it has no part in this one until its person asks for the rematch)
+    if (this.phase === "battle" && !holds && hello.match !== null) return "gone";
     if (this.phase === "battle" && !holds && this.isOver()) this.toLobby();
     if (this.phase === "battle" && !p) return "started";
     // (a page that still shows a battle this one has moved on from: its report, or the end of a log it can't get any more)
@@ -172,11 +199,13 @@ export class Room {
       if (!side) return "full";
       p = {
         key: hello.key, name: "", side, pick: "industry", link: null, heard: 0, inLobby: false,
-        ready: false, left: false, sent: 0, tick: 0, seq: 0, queue: [], standIn: false, lagSince: null, lagWaived: false, over: null, waiting: false
+        ready: false, left: false, sent: 0, tick: 0, page: hello.page, seq: 0, seqs: new Map(), queue: [], spare: ORDERS_SAVED, spareAt: this.now(),
+        standIn: false, lagSince: null, lagWaived: false, over: null, waiting: false
       };
       this.people.push(p);
     }
     if (p.link && p.link !== link) p.link.close(CLOSE.replaced, "opened again elsewhere");
+    this.turnTo(p, hello.page);
     p.link = link;
     p.heard = this.now();
     p.name = hello.name || p.name || `Player ${this.people.indexOf(p) + 1}`;
@@ -201,6 +230,15 @@ export class Room {
     if (this.holding) this.tell(p, { t: "hold", side: this.holding });
     this.flush(p);
     return null;
+  }
+
+  /** Which page of theirs it is now: another numbers its orders by itself. */
+  private turnTo(p: Person, page: string): void {
+    if (p.page === page) return;
+    p.seqs.set(p.page, p.seq);
+    if (p.seqs.size > 16) p.seqs.delete(p.seqs.keys().next().value!);
+    p.page = page;
+    p.seq = p.seqs.get(page) ?? 0;
   }
 
   /** The page's connection is gone. */
@@ -299,8 +337,11 @@ export class Room {
       const p = this.sitter(c.side);
       return { side: c.side, fill: c.fill, team: c.team, name: p?.name ?? null, pick: p?.pick ?? null, online: !!p?.inLobby };
     });
-    for (const p of this.people)
-      if (p.inLobby) this.tell(p, { t: "lobby", proto: PROTO, code: this.code, you: p.side, leader: leader.side, seats, map: this.map, mutators: this.plan.mutators });
+    const here = this.people.filter((p) => p.inLobby);
+    for (const p of here)
+      this.tell(p, { t: "lobby", proto: PROTO, code: this.code, you: p.side, leader: leader.side, seats, map: this.map, mutators: this.plan.mutators });
+    // (somebody who doesn't take what they're sent was let go just now: the others see them away)
+    if (here.some((p) => !p.inLobby)) this.showLobby();
   }
 
   private start(): void {
@@ -336,10 +377,13 @@ export class Room {
       // (it plays for a person: Normal, with no income handicap either way)
       standIn: { strategy: style("normal", "any"), difficulty: "normal", seed: rnd() }
     };
+    // (whoever is still on the last battle's report comes in through its Rematch; an AI plays until then)
+    for (const p of this.people) if (p.link && !p.inLobby) this.putOut(p, "gone");
     this.phase = "battle";
     this.since = this.now();
     this.loadBy = this.now() + LOAD_MS;
     this.log = [];
+    this.logSize = 0;
     this.ticks = 0;
     this.nextAt = this.holding = this.decidedAt = null;
     this.controls.length = 0;
@@ -347,6 +391,7 @@ export class Room {
     this.settled.clear();
     for (const p of this.people) {
       Object.assign(p, { inLobby: false, ready: false, left: false, sent: 0, tick: 0, seq: 0, queue: [], standIn: false, lagSince: null, lagWaived: false, over: null, waiting: false });
+      p.seqs.clear();
       this.tell(p, { t: "start", you: p.side, setup: this.setup });
       if (!p.link) this.hand(p, true);
     }
@@ -385,17 +430,29 @@ export class Room {
         p.seq += fresh.length;
         for (const raw of fresh) {
           const c = sanitizeCommand(raw, p.side);
-          if (c && p.queue.length < QUEUE_MAX) p.queue.push(...splitOrder(c));
+          if (c && p.queue.length < QUEUE_MAX && this.affords(p, c)) p.queue.push(...splitOrder(c));
         }
         return;
       }
       case "over":
-        p.over ??= m.tick;
+        if (m.tick <= this.ticks) p.over ??= m.tick;
         return;
       case "hash":
         this.check(p, m.tick, m.h);
         return;
     }
+  }
+
+  /** May this order go into the log? Always for a person's; not for a flood of huge ones. */
+  private affords(p: Person, c: Command): boolean {
+    const cost = 8 + ("unitIds" in c ? c.unitIds.length : 0);
+    const now = this.now();
+    p.spare = Math.min(ORDERS_SAVED, p.spare + ((now - p.spareAt) / 1000) * ORDERS_A_SECOND);
+    p.spareAt = now;
+    if (cost > p.spare) return false;
+    p.spare -= cost;
+    this.logSize += cost;
+    return true;
   }
 
   private bye(p: Person): void {
@@ -423,7 +480,7 @@ export class Room {
       if (this.lying(p)) {
         p.over = null;
         // (a page of theirs that waits for the lobby goes back into the battle)
-        if (p.waiting && p.link) this.enter(p.link, { name: p.name, key: p.key, match: null, have: -1 });
+        if (p.waiting && p.link) this.enter(p.link, { name: p.name, key: p.key, page: p.page, match: null, have: -1 });
       }
     if (!this.people.some((p) => p.over !== null)) {
       this.decidedAt = null;
@@ -563,7 +620,15 @@ export class Room {
   }
 
   private tell(p: Person, m: ServerMsg): void {
-    p.link?.send(JSON.stringify(m));
+    if (!p.link) return;
+    // (the log is only sent as fast as it's taken: flush)
+    if (m.t !== "ev" && p.link.buffered() > LINK_DEAD) {
+      p.link.close(CLOSE.slow, "not reading");
+      p.link = null;
+      p.inLobby = false;
+      return;
+    }
+    p.link.send(JSON.stringify(m));
   }
 
   private putOut(p: Person, why: EndWhy): void {

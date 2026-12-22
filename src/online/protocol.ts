@@ -20,7 +20,8 @@ import { STRATEGIES, DIFFICULTY, type Difficulty, type StrategyName } from "../s
 import { FACTIONS, isFaction } from "../sim/sides";
 import type { BuildingKind, Command, Faction, PowerKind, TeamId, Teams, Track, UnitKind } from "../sim/types";
 import { TRACKS } from "../sim/upgrades";
-import { isKnownMapId } from "../sim/maps";
+import { parseRandomMapId } from "../sim/mapgen";
+import { MAPS, isKnownMapId } from "../sim/maps";
 
 /** Bump when the messages or the turn log change meaning. */
 export const PROTO = 2;
@@ -136,9 +137,9 @@ export type ServerMsg =
   | { t: "end"; why: EndWhy };
 
 export type ClientMsg =
-  | { t: "create"; proto: number; build: string; name: string; key: string; plan: Plan }
-  /** `have`: turn-log events this page holds of `match` (−1: none, a fresh page). */
-  | { t: "hello"; proto: number; build: string; name: string; key: string; code: string; match: string | null; have: number }
+  | { t: "create"; proto: number; build: string; name: string; key: string; page: string; plan: Plan }
+  /** `page`: this page alone (its orders are numbered by itself); `have`: turn-log events this page holds of `match` (−1: none, a fresh page). */
+  | { t: "hello"; proto: number; build: string; name: string; key: string; page: string; code: string; match: string | null; have: number }
   | { t: "name"; name: string }
   | { t: "pick"; opener: OpenerId }
   /** Move to this corner. */
@@ -288,6 +289,7 @@ const team = (x: unknown): x is TeamId | null => x === null || x === "a" || x ==
 const mutator = (x: unknown): x is MutatorId => (MUTATOR_IDS as readonly unknown[]).includes(x);
 /** A name as every page may show it. */
 export const cleanName = (x: unknown): string => (typeof x === "string" ? x.replace(/[\u0000-\u001f\u007f<>&"]/g, "").trim().slice(0, MAX_NAME).trim() : "");
+const pageId = (x: unknown): string => (typeof x === "string" ? x.slice(0, 40) : "");
 const build = (x: unknown): x is string => typeof x === "string" && x.length > 0 && x.length <= 40;
 
 /** undefined: not one. */
@@ -298,10 +300,13 @@ function readFill(x: unknown): Fill | null | undefined {
   return has(DIFFICULTY, f.difficulty) && (f.style === "any" || has(STRATEGIES, f.style)) ? { difficulty: f.difficulty, style: f.style as Fill["style"] } : undefined;
 }
 
+/** Is there such a map? (By a random one's id alone: growing it takes tens of milliseconds, and the server has no use for it.) */
+const namesMap = (x: unknown): x is string => typeof x === "string" && (MAPS.some((m) => m.id === x) || parseRandomMapId(x) !== null);
+
 function readPlan(x: unknown): Plan | null {
   if (!x || typeof x !== "object") return null;
   const p = x as Record<string, unknown>;
-  if (typeof p.map !== "string" || !isKnownMapId(p.map) || !Array.isArray(p.mutators) || !p.mutators.every(mutator)) return null;
+  if (!namesMap(p.map) || !Array.isArray(p.mutators) || !p.mutators.every(mutator)) return null;
   if (!p.seats || typeof p.seats !== "object") return null;
   const seats: Plan["seats"] = {};
   for (const f of FACTIONS) {
@@ -322,11 +327,11 @@ export function readClientMsg(text: string): ClientMsg | null {
   switch (m.t) {
     case "create": {
       const plan = readPlan(m.plan);
-      return int(m.proto) && build(m.build) && isKey(m.key) && plan ? { t: "create", proto: m.proto, build: m.build, name: cleanName(m.name), key: m.key, plan } : null;
+      return int(m.proto) && build(m.build) && isKey(m.key) && plan ? { t: "create", proto: m.proto, build: m.build, name: cleanName(m.name), key: m.key, page: pageId(m.page), plan } : null;
     }
     case "hello":
       return int(m.proto) && build(m.build) && isKey(m.key) && isCode(m.code) && int(m.have) && (m.match === null || typeof m.match === "string")
-        ? { t: "hello", proto: m.proto, build: m.build, name: cleanName(m.name), key: m.key, code: m.code, match: m.match === null ? null : (m.match as string).slice(0, 40), have: m.have }
+        ? { t: "hello", proto: m.proto, build: m.build, name: cleanName(m.name), key: m.key, page: pageId(m.page), code: m.code, match: m.match === null ? null : (m.match as string).slice(0, 40), have: m.have }
         : null;
     case "name":
       return typeof m.name === "string" ? { t: "name", name: cleanName(m.name) } : null;

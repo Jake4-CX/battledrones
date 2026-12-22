@@ -8,6 +8,10 @@ import { CLOSE, Room, type Link } from "./room";
 
 /** A battle nobody is connected to is kept this long. */
 export const EMPTY_MS = 600_000;
+/** On a full server, a lobby nobody has been in for this long makes room for a new battle. */
+const SPARE_MS = 60_000;
+/** A battle whose history grows past this is no game (Room.size: some 50 MB; hours of four busy people come to a tenth). */
+const SIZE_MAX = 6_000_000;
 /** The longest a lobby or a battle goes on. */
 export const LONGEST_MS = 6 * 3_600_000;
 /** A connection that says nothing useful for this long is closed. */
@@ -66,8 +70,19 @@ export class Battles {
     for (const room of this.rooms.values()) {
       if (!this.safely(room, () => room.pump())) continue;
       const empty = room.emptySince !== null && now - room.emptySince > EMPTY_MS;
-      if (empty || now - room.since > LONGEST_MS) this.drop(room);
+      if (empty || room.deserted || room.size > SIZE_MAX || now - room.since > LONGEST_MS) this.drop(room);
     }
+  }
+
+  /** Room for one more battle, if need be in place of a lobby everyone has been away from for a while. */
+  private hasPlace(): boolean {
+    if (this.rooms.size < this.max) return true;
+    const now = this.now();
+    const [longest] = [...this.rooms.values()]
+      .filter((r) => r.phase === "lobby" && r.emptySince !== null && now - r.emptySince >= SPARE_MS)
+      .sort((a, b) => a.emptySince! - b.emptySince!);
+    if (longest) this.drop(longest);
+    return !!longest;
   }
 
   private drop(room: Room): void {
@@ -140,7 +155,7 @@ export class Battles {
           if (!into) return refuse("gone");
           if (into.build !== m.build) return refuse("version");
         } else {
-          if (this.rooms.size >= this.max) return refuse("busy");
+          if (!this.hasPlace()) return refuse("busy");
           let code = newCode();
           while (this.rooms.has(code)) code = newCode();
           into = new Room({ code, build: m.build, plan: m.plan, now: this.now, random: Math.random });
@@ -148,7 +163,7 @@ export class Battles {
         }
         const there = into;
         let why: EndWhy | null = null;
-        const who = { name: m.name, key: m.key, match: m.t === "hello" ? m.match : null, have: m.t === "hello" ? m.have : -1 };
+        const who = { name: m.name, key: m.key, page: m.page, match: m.t === "hello" ? m.match : null, have: m.t === "hello" ? m.have : -1 };
         if (!this.safely(there, () => void (why = there.enter(link, who)))) return refuse("gone");
         if (why) return refuse(why);
         room = there;

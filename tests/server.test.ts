@@ -3,6 +3,7 @@
 import { gunzipSync } from "node:zlib";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -106,6 +107,26 @@ describe("battles over WebSockets", () => {
     a.ws.close();
     b.ws.close();
   });
+  it("a connection that is refused, or asks for something else, and then breaks harms nobody and isn't kept", async () => {
+    const ask = (path: string, headers = "") =>
+      new Promise<string>((done) => {
+        let got = "";
+        const s = connect(port, "127.0.0.1", () => s.write(`GET ${path} HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n${headers}\r\n`));
+        s.on("data", (d) => (got += d, s.resetAndDestroy(), done(got)));
+        s.on("close", () => done(got));
+        s.on("error", () => undefined);
+      });
+    expect(await ask("/play", "Origin: https://other.example\r\n")).toContain("403");
+    expect(await ask("/x")).toBe(""); // (closed on them, not left open)
+    // (and one that breaks at once, before any answer)
+    for (const path of ["/play", "/x"]) {
+      const s = connect(port, "127.0.0.1", () => (s.write(`GET ${path} HTTP/1.1\r\nHost: x\r\nOrigin: https://other.example\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`), setTimeout(() => s.resetAndDestroy(), 5)));
+      s.on("error", () => undefined);
+    }
+    await new Promise((r) => setTimeout(r, 200));
+    expect((await get("/play/health")).status).toBe(200);
+  });
+
   it("a page from another site can't connect", async () => {
     expect(await page({ origin: "https://evil.example" }).closed()).toBe(1006);
     expect(await page({ origin: "null" }).closed()).toBe(1006);

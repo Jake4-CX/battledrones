@@ -13,7 +13,7 @@ import { OnlineClient } from "../src/online/client";
 import { OnlineFeed, type FeedEnv } from "../src/online/feed";
 import type { Plan } from "../src/online/protocol";
 import { DROP_MS } from "../src/online/room";
-import { myKey, remember, letGo, unfinished, forget, type Stores } from "../src/online/saved";
+import { myKey, remember, letGo, unfinished, forget, type Stores, seatOver } from "../src/online/saved";
 import type { NetTimers, SocketLike } from "../src/online/socket";
 import { createAiState, tickAi, type AiState } from "../src/sim/ai/commander";
 import { worldHash } from "../src/sim/checksum";
@@ -331,6 +331,30 @@ describe("whole battles", () => {
     expect(pages.map((p) => p.aborts)).toEqual([["server"], ["server"]]);
   });
 
+  it("one starts the rematch while the other still reads the report: that page keeps its report, and Rematch leads into the battle", () => {
+    const { net, pages: [ann, bo], code, run } = battle(2, { map: "riverlands", mutators: [], seats: {} }, false);
+    run(3000);
+    bo!.feed!.duel.resign(false);
+    run(3000);
+    expect(ann!.world.winner).toBe("blue");
+    ann!.feed!.duel.rematch();
+    run(500);
+    ann!.go({ code });
+    run(500);
+    ann!.client.start();
+    run(3000);
+    net.cut("Bo");
+    net.mend("Bo");
+    run(5000);
+    expect([bo!.aborts, bo!.world.winner, ann!.feed!.match.aiPlays("red")]).toEqual([[], "blue", true]);
+    expect(ann!.world.tick).toBeGreaterThan(40);
+    bo!.go({ code });
+    run(5000);
+    expect([bo!.client.side, bo!.feed!.match.setup.id]).toEqual(["red", ann!.feed!.match.setup.id]);
+    expect(ann!.feed!.match.aiPlays("red")).toBe(false);
+    expect(same([ann!, bo!])).toBeGreaterThan(0);
+  });
+
   it("the same seat opened elsewhere ends it here", () => {
     const { net, pages, code, run } = battle(2, FOUR, false);
     run(3000);
@@ -420,6 +444,12 @@ describe("the seat this browser keeps", () => {
     expect(myKey("00000000", tab(local, at))).not.toBe(key);
     expect(myKey(null, one)).not.toBe(key);
   });
+  it("is kept however the page loses the battle, and forgotten when its person leaves the lobby or it's gone", () => {
+    for (const why of ["nobody", "started", "version", "busy", "flood", "ended", "elsewhere", "split"] as const) expect(seatOver("ended", why), why).toBe(false);
+    for (const why of ["gone", "full"] as const) expect(seatOver("ended", why), why).toBe(true);
+    expect([seatOver("lobby", null), seatOver("joining", null), seatOver("playing", null)]).toEqual([true, false, false]);
+  });
+
   it("offers the battle left, until it's forgotten; blocked storage is no trouble", () => {
     const at = { t: 5000 };
     const s = tab(store(), at);
