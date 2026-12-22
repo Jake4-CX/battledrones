@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { STRATEGIES } from "../src/sim/ai/commander";
 import { UNITS } from "../src/sim/balance";
+import { mapById } from "../src/sim/maps";
 import type { Faction, World } from "../src/sim/types";
 import { checks, whyFailed } from "../tools/lab/checks";
 import { forPage, liveRun } from "../tools/lab/page-data";
@@ -329,6 +330,12 @@ describe("the questions", () => {
         for (const [p, q] of pairs)
           for (const of of [spec.who, spec.openers!, spec.aiSeeds!] as Partial<Record<Faction, unknown>>[]) expect([p, of[p]]).toEqual([p, of[q]]);
       }
+  });
+
+  it("never leave a corner of the map with nobody in it", () => {
+    for (const [name, a] of all()) for (const { spec } of a.matches) if (spec.play !== "match") expect(mapById(spec.map).players, `${name}: ${spec.map}`).not.toBe(4);
+    expect(() => ask("beatable", { map: "compass-rose" })).toThrow(/compass-rose.*four/s);
+    expect(() => ask("styles", { map: "continent" })).toThrow(/continent.*four/s);
   });
 
   it("take tuned numbers into every match, and refuse a name or a map there isn't", () => {

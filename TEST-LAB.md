@@ -39,16 +39,19 @@ Only one run goes at a time: a second is refused, naming the first.
 
 A question is declared once: what it asks, its matches, and rules that settle it, such as
 "at least 13 of 16 end within 65 minutes". The rules are fixed before the first match.
+Matches of one against one are only played on maps for two: on a map for four they would
+leave two corners standing with nobody to play them.
 
 | Question | Matches | Settled by |
 |---|---|---|
 | `continent` | the 16 of CONTINENT.md | matches end |
 | `sides` | every AI style against itself, on one map | neither end of the map wins too often |
 | `quick` | one on every map but Continent | matches still end |
-| `styles` | every pair of styles (tools/pacing.ts) | blue and red even; the pacing table |
-| `beatable` | the scripted beginner against the Easy AI | the beginner wins often enough |
+| `styles` | every pair of styles, on the maps for two (tools/pacing.ts) | blue and red even; the pacing table |
+| `beatable` | the scripted beginner against the Easy AI, on the maps for two | the beginner wins often enough |
 
 **Stopping early.** A run stops when no result still to come could change the answer.
+`styles` is always played whole: its table would lean if some pairs were missing.
 A match itself plays to its end. Ending it once one team was far ahead (4 times the worth of
 its rivals for 2 minutes) was tried on 216 matches: never wrong, but only 2% less to play.
 
@@ -66,6 +69,19 @@ replays only its B. The store is local (`.lab/`, not in git).
   power it crowded onto few cores. A count of 8 and the lowest priority halve the time.
 - **One packed file** starts and runs quicker than loading the source each time.
 - **Long test files are split**, so the last one doesn't hold up the rest.
+- **Browser checks draw with the graphics card** (tools/gl.mjs, `PW_GPU=1`). Without it Chrome
+  drew on the processor and took about 90% of the whole computer at a raised priority: it
+  undoes any limit it is started with. With the card it takes about 8%, so these checks
+  now run beside the tests.
+
+| | Before | Now |
+|---|---|---|
+| 16 whole Continent matches | 16 min | 8 min, then nothing until the rules change |
+| Every pair of styles, 300 matches | not timed | 3 min |
+| All tests, the build, the browser checks | about 6 min added up, less the sound link's tests | 2 min 10 s, with them |
+
+(Ryzen 7 9700X, 8 cores, 16 threads, Windows saving power, 2026-12-22. The 16 Continent
+matches had the same results, to the minute, as before.)
 
 ## How it is made
 

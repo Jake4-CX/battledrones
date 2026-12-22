@@ -196,7 +196,7 @@ async function askIt(name: string): Promise<number> {
   const now = () => settle(q.rules, played.map((p) => p.result), left);
   run.jobs = tasks.map((t) => t.view);
   count();
-  const exit = await go(run, tasks, () => !flag("--all") && now() !== "open", (broken) => {
+  const exit = await go(run, tasks, () => !flag("--all") && !q.lines && now() !== "open", (broken) => {
     run.lines = q.lines && played.length ? q.lines(played) : [];
     if (played.some((p) => p.result.more)) {
       const out = `.lab/out/${run.id}.jsonl`;

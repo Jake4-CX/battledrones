@@ -15,7 +15,7 @@ export interface Asked {
   asks: string;
   matches: { label: string; spec: Spec }[];
   rules: Rule<Result>[];
-  /** What else the results say, a line each. */
+  /** What else the results say, a line each: only fair with every match in, so such a question is always played whole. */
   lines?(played: readonly { spec: Spec; result: Result }[]): string[];
 }
 interface Question {
@@ -23,6 +23,8 @@ interface Question {
   about: string;
   /** Asked about one map: it must be named, or may be. */
   perMap?: "must" | "may";
+  /** Only a map for two will do. */
+  forTwo?: true;
   make(map: string | undefined): Asked;
 }
 
@@ -32,6 +34,8 @@ const TEAMS: MatchSpec["teams"] = { blue: "a", green: "a", red: "b", purple: "b"
 const isFour = (map: string): boolean => mapById(map).players === 4;
 /** Every map an ordinary match is played on: Continent's take an hour, and have a question of their own. */
 const ORDINARY = MAPS.map((m) => m.id).filter((id) => id !== "continent");
+/** One side against one: on a map for four, two corners would stand there with nobody to play them, and still have to fall. */
+const FOR_TWO = ORDINARY.filter((id) => !isFour(id));
 const wonBy = (side: Faction) => (r: Result): boolean => r.won.includes(side);
 const share = (n: number, of: number): number => Math.ceil(n * of);
 
@@ -96,12 +100,13 @@ export const QUESTIONS: Question[] = [
   },
   {
     name: "styles",
-    about: "every pair of styles on every map but Continent (or one, --map): the pacing panel",
+    about: "every pair of styles on every map for two (or one, --map): the pacing panel",
     perMap: "may",
+    forTwo: true,
     make: (m) => {
       const matches: Asked["matches"] = [];
       let job = 0;
-      for (const map of m ? [m] : ORDINARY)
+      for (const map of m ? [m] : FOR_TWO)
         for (const blue of STYLES)
           for (const red of STYLES) {
             if (blue === red) continue;
@@ -121,10 +126,11 @@ export const QUESTIONS: Question[] = [
     name: "beatable",
     about: "a scripted beginner on a phone against the Easy AI: do people win? (or one map, --map)",
     perMap: "may",
+    forTwo: true,
     make: (m) => {
       const matches: Asked["matches"] = [];
       let job = 0;
-      for (const map of m ? [m] : ORDINARY)
+      for (const map of m ? [m] : FOR_TWO)
         for (const ai of DIFFICULTY.easy.pool)
           for (const opener of OPENER_IDS)
             matches.push({ label: `${mapById(map).name}: ${opener} v ${ai}`, spec: { play: "beginner", map, player: "beginner", ai, level: "easy", opener, seed: 300 + ++job * 31 } });
@@ -161,6 +167,7 @@ export function ask(name: string, o: AskOptions): Asked {
   if (o.map !== undefined && !q.perMap) throw new Error(`${name} has its own maps: leave out --map`);
   if (o.map === undefined && q.perMap === "must") throw new Error(`${name} is about one map: say which with --map`);
   if (o.map !== undefined && !isKnownMapId(o.map)) throw new Error(`no such map: ${o.map} (there are ${MAPS.map((m) => m.id).join(", ")})`);
+  if (o.map !== undefined && q.forTwo && isFour(o.map)) throw new Error(`${o.map} is a map for four, and ${name} plays one against one`);
   const a = q.make(o.map);
   return o.tune ? { ...a, matches: a.matches.map((m) => ({ ...m, spec: { ...m.spec, tune: o.tune! } })) } : a;
 }
