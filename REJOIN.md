@@ -1,0 +1,105 @@
+# Fast rejoining
+
+A page that comes back to an online battle ([ONLINE.md](ONLINE.md)) carries on
+from a recent copy of it, instead of playing the whole battle again from the
+start. Built on the game server and its turn log.
+
+## Why
+
+The server never plays the battle. It keeps everyone's orders, and each page
+works the battle out from them. So all it could send a page that came back was
+the orders from the start. Late on Continent that is several minutes of catching up on a
+desktop PC, and longer on a phone.
+
+## Goals
+
+- Back in the battle within seconds, on every map, however long it has gone on.
+- It works for somebody playing alone against AIs, with no other page to ask.
+- A phone that was locked for minutes catches up the same way.
+- The battle, the AIs' plans and the end report are exactly what they would
+  have been.
+- With no copy, or one that is no use, it plays from the start as before.
+
+Not in this step: battles that outlive a restart of the server, and the replay
+of a battle on a page that came back (below).
+
+## Approaches
+
+1. **Another player's page sends a copy when somebody returns.** Nothing goes
+   out until it's needed. But a person alone has nobody to ask, and the one
+   asked may be asleep or slow just then.
+2. **The server keeps a recent copy, made by the players' pages in turn.**
+   Always there, at the price of some upload. **Chosen** (approved 2026-12-22).
+3. **The server plays every battle itself.** It would always know everything,
+   but it would then need a processor core for a handful of battles, instead of
+   one for hundreds.
+
+## A copy
+
+Everything a page knows about the battle after a tick:
+
+- the world: units, buildings, fog, scrap, shots in the air, powers, upgrades;
+- each AI's state and its side memory (the plans kept beside it: drops, sieges,
+  garrisons, dodges). Without those the battle drifts within seconds;
+- the report's story so far, and the scores of the sides knocked out.
+
+`src/online/copy.ts` turns it into text and back, exactly: numbers to the last
+bit, maps and sets in their order, grids as runs, and an object held in two
+places still one object. The text is compressed by the browser
+(`CompressionStream`). A browser without that is never asked for a copy and
+plays from the start as before.
+
+An AI's side memory is registered in one place (`src/sim/ai/memory.ts`), so a
+plan added later is in the copy without anybody remembering to put it there. A test
+refuses a `WeakMap` anywhere else in `src/sim/ai`.
+
+## How a copy reaches the server
+
+1. Every 20 s of play the server asks one page for a copy of its world after a
+   coming check tick (`keep`). Pages take turns. One that is behind, loading or
+   played by an AI isn't asked.
+2. The page makes it right after that tick and sends it in parts, one at a time
+   as the connection takes them, so its orders are never stuck behind it.
+3. The server keeps it once the pages' check numbers for that tick are settled
+   and the page that sent it wasn't the odd one out. It holds one copy, and
+   can't read it.
+
+A copy still on its way after 60 s is given up, and the next page is asked. The
+most a copy may be is 768,000 characters, four times the largest seen.
+
+## Coming back
+
+- **A fresh page** (a reload, a closed tab, another device) gets the setup, the
+  copy, and the log from the copy's tick on. The battle opens there. An AI plays
+  the seat until the page has caught up, as before.
+- **A page more than a minute behind** (a locked phone, a tab in the
+  background) asks for the copy (`jump`) and moves to it in place, so music and
+  full screen carry on. Until it comes, it plays on from where it is.
+- **Is it right?** The page checks that the copy is of this battle and that its
+  check number is the one the server settled on, before it touches anything. If
+  not, it asks for the log instead (`whole`) and plays from where it was.
+
+A copy comes from another player's browser, so nothing in it is trusted: only
+plain data is read, the text in it can't carry markup, and sizes are limited.
+Somebody could still alter what the check number doesn't cover, such as an AI's
+plans. The page that used it then falls out of step and is put out, as with any
+page that differs.
+
+## What it can't do
+
+- **Copy replay JSON** isn't offered on a page that came back through a copy. It
+  has no orders from before it. Pages that stayed in have the whole battle.
+- A copy is up to about 20 s old, so that much is still played to catch up.
+- Restarting the server ends its battles.
+
+## Testing
+
+- The packer: every kind of value, shared objects, and refusal of anything else.
+- Whole battles over the fake network: a reload with others there and alone;
+  somebody back from minutes away; a copy that is damaged, of another battle or
+  altered; a page put out while its copy was on its way; worlds, AI memory and
+  story the same to the end.
+- `tools/online-smoke.ts`: in real browsers, a reload that must come back
+  through a copy, a person alone, and a page left behind for over a minute.
+- Late on Continent: the time to come back at a phone's size and a quarter of
+  the processor.
