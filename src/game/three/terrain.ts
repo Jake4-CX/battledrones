@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import { ECONOMY } from "../../sim/balance";
-import { Vis } from "../../sim/fog";
 import { rulesOf } from "../../sim/rules";
 import { Terrain, type Biome, type Faction, type World } from "../../sim/types";
 import { Canopy } from "./canopy";
+import { FOG_TARGET, FogFade } from "../fog-fade";
 import { canopyMat, fogged, fowUniforms, modelMat } from "./materials";
 import { patchCrag, patchGround, patchLiquid, type GroundUniforms, type LiquidUniforms, type RockUniforms } from "./terrain-glsl";
 import { bridgeGeometry, type DeckSpan } from "./terrain-bridges";
@@ -40,12 +40,6 @@ const NEAR = 6;
 const FLAT = 4;
 /** Near-skirt grid lines past the lattice-fine first tile: coarser as it flattens. */
 const NEAR_LINES = [1.5, 2, 2.5, 3, FLAT, 5, NEAR];
-/**
- * Fog texel targets (see the fog shader in materials.ts). Unexplored is already a full shroud at a
- * tile's heart; Uncharted's 1 also pushes it right up to the explored edge, past the edge's mist bank.
- */
-export const FOG_TARGET = { visible: 0, explored: 0.5, unexplored: 0.94, uncharted: 1 };
-
 const TILE_H: Record<number, number> = {
   [Terrain.Ground]: 0,
   [Terrain.Road]: -0.02,
@@ -211,12 +205,8 @@ export class Terrain3D {
   private lat: Float32Array;
   private latW: number;
   private fogTex: THREE.DataTexture;
-  private fogCur: Float32Array;
-  private fogBlur: Float32Array;
-  private fogData: Uint8Array;
+  private fog: FogFade;
   private fogAcc = 0;
-  /** The shroud over unexplored ground (and past the map's edge, which mirrors it): FOG_TARGET. */
-  private shroud: number;
   private piles: Pile[] = [];
   /** The trees, thinned over squads in the woods (null: no woods). */
   private canopy: Canopy | null = null;
@@ -245,7 +235,7 @@ export class Terrain3D {
    * skirt past the edge by the map tile it mirrors (terrain-glsl.ts), so the shroud hides all of it.
    */
   constructor(private world: World, private player: Faction, art: TerrainArt | null, opts: { uncharted?: boolean } = {}) {
-    this.shroud = opts.uncharted ? FOG_TARGET.uncharted : FOG_TARGET.unexplored;
+    const shroud = opts.uncharted ? FOG_TARGET.uncharted : FOG_TARGET.unexplored;
     this.W = world.width;
     this.H = world.height;
     this.look = LOOK[world.biome];
@@ -264,10 +254,8 @@ export class Terrain3D {
     // fog: one texel per tile (plus a border), linearly filtered into soft edges
     const fw = this.W + 2;
     const fh = this.H + 2;
-    this.fogData = new Uint8Array(fw * fh).fill(255);
-    this.fogCur = new Float32Array(fw * fh).fill(1);
-    this.fogBlur = new Float32Array(fw * fh);
-    this.fogTex = new THREE.DataTexture(this.fogData, fw, fh, THREE.RedFormat, THREE.UnsignedByteType);
+    this.fog = new FogFade(this.W, this.H, shroud);
+    this.fogTex = new THREE.DataTexture(this.fog.data, fw, fh, THREE.RedFormat, THREE.UnsignedByteType);
     this.fogTex.magFilter = THREE.LinearFilter;
     this.fogTex.minFilter = THREE.LinearFilter;
     this.fogTex.needsUpdate = true;
@@ -991,43 +979,7 @@ export class Terrain3D {
     if (this.fogAcc < 40) return; // ~25 Hz is plenty for a soft fade
     const step = Math.min(1, this.fogAcc / 250);
     this.fogAcc = 0;
-    const w = this.world;
-    const vis = w.fog[this.player].vis;
-    const FW = this.W + 2;
-    for (let y = 0; y < this.H + 2; y++)
-      for (let x = 0; x < FW; x++) {
-        const tx = x - 1;
-        const ty = y - 1;
-        const inside = tx >= 0 && ty >= 0 && tx < this.W && ty < this.H;
-        const v = inside ? vis[ty * this.W + tx] : Vis.Unexplored;
-        const target = v === Vis.Visible ? FOG_TARGET.visible : v === Vis.Explored ? FOG_TARGET.explored : this.shroud;
-        const i = y * FW + x;
-        const cur = this.fogCur[i]!;
-        this.fogCur[i] = cur + (target - cur) * step;
-      }
-    // a soft 3×3 blur on the CPU (a few thousand texels) keeps the shader to one fog lookup
-    const FH = this.H + 2;
-    const c = this.fogCur;
-    const b = this.fogBlur;
-    for (let y = 0; y < FH; y++)
-      for (let x = 0; x < FW; x++) {
-        let sum = 0;
-        let wsum = 0;
-        for (let dy = -1; dy <= 1; dy++) {
-          const yy = y + dy;
-          if (yy < 0 || yy >= FH) continue;
-          for (let dx = -1; dx <= 1; dx++) {
-            const xx = x + dx;
-            if (xx < 0 || xx >= FW) continue;
-            const wgt = (dx === 0 ? 2 : 1) * (dy === 0 ? 2 : 1);
-            sum += c[yy * FW + xx]! * wgt;
-            wsum += wgt;
-          }
-        }
-        b[y * FW + x] = sum / wsum;
-      }
-    for (let i = 0; i < b.length; i++) this.fogData[i] = Math.round(b[i]! * 255);
-    this.fogTex.needsUpdate = true;
+    if (this.fog.update(this.world.fog[this.player].vis, step)) this.fogTex.needsUpdate = true;
   }
 
   dispose(): void {
