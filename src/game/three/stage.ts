@@ -135,7 +135,7 @@ export class Stage {
   private ratio: number;
   private view = new AdaptiveView();
   /** What the player set (GRAPHICS.md), and the shortest time between frames under their limit (ms). */
-  private drawing: Drawing = { fps: "screen", sharpness: "auto", shadows: "auto" };
+  private drawing: Drawing = { fps: "screen", sharpness: "auto", shadows: "auto", detail: "auto" };
   private limitMs = 0;
   /** The shadow map's full size: a lighter one on phones. */
   private readonly shadowSize: number;

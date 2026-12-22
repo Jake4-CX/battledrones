@@ -1,6 +1,6 @@
 /**
  * The graphics choices (GRAPHICS.md), in a dialog of their own over the pause
- * menu: battery saver, frame rate, sharpness and shadows for this device, and
+ * menu: battery saver, frame rate, sharpness, detail and shadows for this device, and
  * a line saying how the game runs with them. Every tap takes effect at once.
  */
 import { openDialog, type Dialog } from "./dialog";
@@ -10,6 +10,7 @@ const ROWS: { k: keyof Graphics; label: string; options: [Graphics[keyof Graphic
   { k: "saver", label: "🔋 Battery saver", options: [[false, "Off"], [true, "On"]] },
   { k: "fps", label: "Frame rate", options: [[30, "30"], [60, "60"], ["screen", "Screen"]] },
   { k: "sharpness", label: "Sharpness", options: [["auto", "Auto"], ["high", "High"], ["medium", "Medium"], ["low", "Low"]] },
+  { k: "detail", label: "Detail", options: [["auto", "Auto"], ["high", "High"], ["medium", "Medium"], ["low", "Low"]] },
   { k: "shadows", label: "Shadows", options: [["auto", "Auto"], ["on", "On"], ["off", "Off"]] }
 ];
 
@@ -32,7 +33,7 @@ function fill(host: HTMLElement, now: () => DrawingNow): () => void {
     ROWS.map(
       (r, i) => `<div class="gfx-row" data-i="${i}"><span class="gfx-k" id="gfx-${r.k}">${r.label}</span>
         <div class="gfx-seg" role="group" aria-labelledby="gfx-${r.k}">${r.options.map(([, label], j) => `<button data-j="${j}">${label}</button>`).join("")}</div></div>`
-    ).join("") + `<p class="gfx-now"></p><p class="gfx-note">Battery saver draws less often, softer and without shadows, so a phone stays cooler.</p>`;
+    ).join("") + `<p class="gfx-now"></p><p class="gfx-note">Battery saver draws less often, softer, with less detail and no shadows, so a phone stays cooler.</p>`;
   const sync = () => {
     const g = graphics();
     const shown = effective(g);

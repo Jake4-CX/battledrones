@@ -12,19 +12,22 @@ export interface Graphics {
   /** How sharp the 3D picture is; "auto": as sharp as the device keeps up with (three/adapt.ts). */
   sharpness: "auto" | "high" | "medium" | "low";
   shadows: "auto" | "on" | "off";
+  /** How much of the ground, water and lava is loaded and drawn (SCENERY.md); "auto": by the device. */
+  detail: "auto" | DetailLevel;
 }
+export type DetailLevel = "high" | "medium" | "low";
 export type Drawing = Omit<Graphics, "saver">;
 
 /** What battery saver sets. */
-export const SAVER: Drawing = { fps: 30, sharpness: "medium", shadows: "off" };
+export const SAVER: Drawing = { fps: 30, sharpness: "medium", shadows: "off", detail: "low" };
 
 /** The share of the screen's own sharpness each choice draws at. */
 export const SHARP = { high: 1, medium: 0.67, low: 0.5 } as const;
 
 /** Phones and tablets (`touch`) stop at 60: twice that only warms them. */
-export const defaults = (touch: boolean): Graphics => ({ saver: false, fps: touch ? 60 : "screen", sharpness: "auto", shadows: "auto" });
+export const defaults = (touch: boolean): Graphics => ({ saver: false, fps: touch ? 60 : "screen", sharpness: "auto", shadows: "auto", detail: "auto" });
 
-const ALLOWED = { saver: [false, true], fps: [30, 60, "screen"], sharpness: ["auto", "high", "medium", "low"], shadows: ["auto", "on", "off"] } as const;
+const ALLOWED = { saver: [false, true], fps: [30, 60, "screen"], sharpness: ["auto", "high", "medium", "low"], shadows: ["auto", "on", "off"], detail: ["auto", "high", "medium", "low"] } as const;
 
 /** The choices as saved, keeping what makes sense of them. */
 export function parseGraphics(raw: string | null, touch: boolean): Graphics {
@@ -46,6 +49,10 @@ export function parseGraphics(raw: string | null, touch: boolean): Graphics {
 /** What is drawn by, battery saver counted in. */
 export const effective = (g: Graphics): Graphics => (g.saver ? { saver: true, ...SAVER } : g);
 
+/** The detail to draw at: Auto spares phones the big textures, and a device with no graphics card (`software`) all of them. */
+export const detailLevel = (g: Graphics, touch: boolean, software = false): DetailLevel =>
+  g.detail !== "auto" ? g.detail : software ? "low" : touch ? "medium" : "high";
+
 /** How the game runs right now, for the panel. */
 export interface DrawingNow {
   fps: number;
@@ -64,17 +71,19 @@ const KEY = "battledrones.graphics";
 let current: Graphics | null = null;
 const listeners = new Set<(g: Graphics) => void>();
 
+/** A phone or a tablet. */
+export const onTouch = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+
 /** This device's choices. */
 export function graphics(): Graphics {
   if (current) return current;
-  const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   let raw: string | null = null;
   try {
     raw = localStorage.getItem(KEY);
   } catch {
     /* storage unavailable: the defaults */
   }
-  return (current = parseGraphics(raw, touch));
+  return (current = parseGraphics(raw, onTouch()));
 }
 
 /** Change some of them: saved, and drawn by at once. */

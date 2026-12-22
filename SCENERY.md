@@ -1,6 +1,6 @@
 # Sharper ground, better water and lava
 
-Status: **proposed** on 2026-12-22, waiting for the player's approval
+Status: **approved** by the player on 2026-12-22
 (plans/2026-12-22-scenery.md). Looks only: no rule of a match changes.
 
 ## Intent
