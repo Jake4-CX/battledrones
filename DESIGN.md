@@ -1626,6 +1626,10 @@ is blue's turned 180°). A mirror match with the same seeds stays an exact
 mirror image through its opening (`tests/symmetry.test.ts`, every case of
 which fails on the old code); later, fights between interleaved unit ids
 drift it apart at float precision, which is noise, not bias.
+On four-player maps the roll-out side was still turned for red only: green's
+new units came out toward the enemy, purple's behind the base. Found by
+mirror matches on Continent (both teams the same styles and seeds) and fixed
+for all four corners; over 48 of them, 20 minutes each, neither team leads.
 
 | Riverlands / Dune Sea / Frostbite / Ashlands / Proving Grounds | Before | After |
 |---|---|---|

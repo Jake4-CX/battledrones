@@ -44,7 +44,7 @@ import {
 import { borderMask, openTo } from "./ceasefire";
 import { applySpawnRank, bannedBy, incomeOf, rulesOf } from "./rules";
 import { atan2, hypot } from "./fmath";
-import { NEIGHBOURS, QUARTER, sidesOf, turnTile } from "./sides";
+import { NEIGHBOURS, QUARTER, sidesOf, turnTile, turnVec } from "./sides";
 import { troopBlocker } from "./troops";
 import { cancelResearch, carryOf, hqGate, levelOf, mineRateOf, startResearch, trackCost } from "./upgrades";
 
@@ -406,9 +406,11 @@ function findSpawnSpot(w: World, b: Footprint, kind: UnitKind, homeOnly = true):
   // Prefer the back of the base (blue: the south side, where the bay doors
   // face on the art), then ring out. Searched in the side's own frame — red
   // plays the map rotated 180°, so its "south" is north and its scan order
-  // runs backwards — or red's units would roll out toward the enemy and
-  // blue's away from it (part of the old Ashlands red-side bias).
-  const flip = b.faction === "red";
+  // runs backwards, and green's and purple's are a quarter turn away — or
+  // some sides' units would roll out toward the enemy and others' away from
+  // it (part of the old Ashlands red-side bias, and of a green one).
+  const q = QUARTER[b.faction];
+  const mid = (size - 1) / 2;
   const live = mc === "air" ? null : liveGround(w, mc);
   let shut: { x: number; y: number } | null = null;
   // (a Goliath is too big to step out right at the cradle's edge)
@@ -416,16 +418,15 @@ function findSpawnSpot(w: World, b: Footprint, kind: UnitKind, homeOnly = true):
     const ring: { x: number; y: number; pref: number }[] = [];
     for (let i = -r; i <= size + r - 1; i++)
       for (let j = -r; j <= size + r - 1; j++) {
-        const dy = flip ? size - 1 - i : i;
-        const dx = flip ? size - 1 - j : j;
-        if (Math.max(dx < 0 ? -dx : dx - size + 1, dy < 0 ? -dy : dy - size + 1) !== r) continue;
-        const tx = Math.floor(b.tx) + dx;
-        const ty = Math.floor(b.ty) + dy;
+        if (Math.max(j < 0 ? -j : j - size + 1, i < 0 ? -i : i - size + 1) !== r) continue;
+        // (j, i) from the footprint's corner in the side's frame, turned about its middle
+        const [dx, dy] = turnVec(q, j - mid, i - mid);
+        const tx = Math.floor(b.tx) + mid + dx;
+        const ty = Math.floor(b.ty) + mid + dy;
         if (!inBounds(w, tx, ty)) continue;
         if (!openTo(w, b.faction, tx, ty)) continue;
         if (mc !== "air" && (!passable(w, tx, ty, mc) || (homeOnly && !onHomeLand(w, b.faction, tx, ty)))) continue;
-        const back = flip ? dy - (size - 1) : -dy; // own-frame "south" first
-        ring.push({ x: tx + 0.5, y: ty + 0.5, pref: back + Math.abs(dx - (size - 1) / 2) * 0.5 });
+        ring.push({ x: tx + 0.5, y: ty + 0.5, pref: -i + Math.abs(j - mid) * 0.5 }); // own-frame "south" first
       }
     ring.sort((p, q) => p.pref - q.pref);
     // (where it can walk away from, not a yard closed in by buildings: ROUTES.md)
@@ -435,7 +436,9 @@ function findSpawnSpot(w: World, b: Footprint, kind: UnitKind, homeOnly = true):
   }
   if (shut) return { x: shut.x, y: shut.y };
   // (boxed in: by the bay doors, but never off the map)
-  return { x: b.tx + size / 2, y: Math.min(w.height - 0.5, Math.max(0.5, flip ? b.ty + size + 1 : b.ty - 1)) };
+  const [ox, oy] = turnVec(q, 0, -(size / 2 + 1));
+  const on = (v: number, max: number) => Math.min(max - 0.5, Math.max(0.5, v));
+  return { x: on(b.tx + size / 2 + ox, w.width), y: on(b.ty + size / 2 + oy, w.height) };
 }
 
 function applyRally(w: World, u: Unit, rally: { x: number; y: number } | null): void {
