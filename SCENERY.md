@@ -22,12 +22,13 @@ on every map, and let each device choose how much of it to load and draw.
 
 | Detail | Ground and lava material | Extra download, per map style | Water and lava |
 |---|---|---|---|
-| High | large (1,024 px a material) | about 0.6 to 1 MB | new |
-| Medium | small (512 px a material) | about 0.2 to 0.25 MB | new |
+| High | large (1,024 px a material) | 0.5 to 0.95 MB | new |
+| Medium | small (512 px a material) | 0.18 to 0.25 MB | new |
 | Low | none | nothing | as today |
 
-Lava maps also fetch one crust picture, at most 150 KB (Medium) or 400 KB (High).
-**Auto** is Medium on phones and tablets and High on computers. Battery saver uses Low.
+Lava maps also fetch one crust picture, 115 KB (Medium) or 342 KB (High).
+**Auto** is Medium on phones and tablets, High on computers, and Low on a device that
+draws without a graphics card. Battery saver uses Low.
 
 ## How the ground works
 
@@ -57,6 +58,23 @@ small ones too, at 48. It isn't fixed, but it is what decides the memory:
 So the numbers stay as they are. The detail texture is shared by the whole map, adds
 about 6 MB at High and 1.4 MB at Medium, and is far finer than any of them (more than
 200 pixels a tile at High).
+
+## How the liquids work
+
+- **The current** (`src/game/three/flow.ts`) is worked out once a match, like electricity
+  through a sheet of metal the shape of the river: it follows bends, splits at forks and
+  is still in lakes, dead ends and the open sea.
+- **Waves and crust** are pictures the current carries, two copies set off half a turn
+  apart, each shown only while it hasn't been dragged far, so nothing ever stretches.
+
+## Measured (2026-12-22)
+
+- **Low** is the old game, pixel for pixel, on Riverlands, Ashlands and Frostbite, and
+  asks for no new file.
+- **Drawing time** on this PC's graphics card, at a phone's resolution: no difference to
+  be seen. With the processor doing the drawing, which makes the most of it: High and
+  Medium take 0 to 14% longer than before (water and lava maps most, Continent none).
+- A phone's own speed and warmth can only be tried on a phone.
 
 ## Rules
 
