@@ -1,0 +1,19 @@
+[
+  {
+    "run": "2026-12-23T00-28-18-check",
+    "feature": "fast-rejoin",
+    "date": "2026-12-23",
+    "title": "check --full",
+    "asks": "Is this ready to merge?",
+    "answer": "yes",
+    "rules": [],
+    "jobs": "7 done",
+    "secs": 200,
+    "commit": "4037f8c",
+    "lines": [
+      "Tests: 2,395 passed, 124 of 124 files",
+      "The types cover src, tests, and of the tools only what the tests import.",
+      "The rules or the AI changed: ask quick, and beatable, styles or sides where they could tell."
+    ]
+  }
+]
