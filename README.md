@@ -394,6 +394,8 @@ npm run art:textures   # just the biome rock textures the 3D cliffs and crags us
   rules and the AI against three rivals.
 - **`ONLINE.md`** — online battles: the server, the lobby, the turn log,
   leaving and coming back, and how to run it.
+- **`REJOIN.md`** — coming back to an online battle from a copy of it: what
+  a copy holds, how it travels, and what it costs.
 
 ## Architecture
 
