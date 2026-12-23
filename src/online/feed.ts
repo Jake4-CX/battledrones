@@ -32,9 +32,10 @@ import type { DuelHud } from "../ui/hud";
 import { SIDE_NAME } from "../game/side-style";
 import { fullscreen } from "../ui/fullscreen";
 import type { OnlineClient } from "./client";
+import type { SceneMemory } from "./copy";
 import type { BattleMatch } from "./match";
 import { splitOrder, type BattleSetup } from "./protocol";
-import { browserStores, forget } from "./saved";
+import { browserStores, distrust, forget } from "./saved";
 
 /** An order drained this many ticks ago and not stepped yet never will be: it stops counting as on its way. */
 const SETTLE_TICKS = 150;
@@ -43,12 +44,21 @@ const WAIT_SHOW_MS = 600;
 /** A page far behind the log plays it this much faster at most (8 ticks a frame caps it anyway). */
 const CATCH_UP_MAX = 60;
 
+/** A page this many ticks behind the log it holds moves on to a copy of the battle instead of playing it all (REJOIN.md). */
+const JUMP_BEHIND = 600;
+/** An error on the page this soon (ticks) after it moved to a copy is taken for the copy's fault. */
+const TRIAL_TICKS = 100;
+
 /** What the feed needs of the scene: GameScene, or a stand-in in tests. */
 export interface OnlineScene {
   readonly ctrl: Controller;
   abort(reason: AbortReason, info?: string): void;
   /** A line in the alert ticker. */
   alert(msg: string): void;
+  /** What the screen remembers of the battle besides the world, for a copy of it. */
+  memory(): SceneMemory;
+  /** The world has moved on to a copy: here is what the page that made it remembered. */
+  moved(memory: SceneMemory | null): void;
 }
 
 /** The browser around the feed (tests pass their own pieces). */
@@ -60,6 +70,10 @@ export interface FeedEnv {
   leaveLink(): void;
   /** Done with this battle: the menu doesn't offer it again. */
   forget(code: string): void;
+  /** The next page plays this battle from the start, without a copy. */
+  distrust(code: string): void;
+  /** Hear of errors on the page; what's returned stops that. */
+  onError(fn: () => void): () => void;
   setTimeout(fn: () => void, ms: number): unknown;
   now(): number;
 }
@@ -76,6 +90,13 @@ function browserEnv(): FeedEnv {
     reload: () => fullscreen.reload(),
     leaveLink: () => history.replaceState(history.state, "", location.pathname + location.search),
     forget: (code) => forget(code, browserStores()),
+    distrust: (code) => distrust(code, browserStores()),
+    onError: (fn) => {
+      // (without an error in it, it's the browser grumbling about a layout, or some other site's script)
+      const on = (e: ErrorEvent) => void (e.error && fn());
+      window.addEventListener("error", on);
+      return () => window.removeEventListener("error", on);
+    },
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     now: () => performance.now()
   };
@@ -104,6 +125,8 @@ export class OnlineFeed implements MatchFeed {
   /** The seats an AI played at the last step, to say when one changes hands. */
   private standIns = new Set<Faction>();
   private status: HTMLElement | null = null;
+  /** Just moved to a copy: until which tick, and how to stop listening for errors. */
+  private trial: { until: number; stop: () => void } | null = null;
   private statusText = "";
 
   constructor({ client, env }: OnlineFeedOptions) {
@@ -143,6 +166,18 @@ export class OnlineFeed implements MatchFeed {
   attach(scene: OnlineScene): void {
     this.scene = scene;
     const feed = this;
+    const { client } = this;
+    if (!this.match.whole) {
+      this.tryOut();
+      scene.moved(client.memory);
+    }
+    client.memory = null;
+    client.onMoved = (memory) => {
+      this.stepping = [];
+      this.stalledSince = null;
+      this.tryOut();
+      scene.moved(memory);
+    };
     // debug/testing handle (tools/online-smoke.mjs; harmless in production)
     if (this.env.document)
       (globalThis as Record<string, unknown>).__online = {
@@ -186,6 +221,8 @@ export class OnlineFeed implements MatchFeed {
   afterTick(w: World): void {
     const hash = this.match.afterStep(w);
     if (hash !== null) this.client.check(w.tick, hash);
+    if (w.tick === this.client.keepAt && !w.winner) this.makeCopy(w.tick);
+    if (this.trial && w.tick >= this.trial.until) this.trial = (this.trial.stop(), null);
     const ctrl = this.scene?.ctrl;
     ctrl?.landed(this.stepping.filter((c) => c.faction === this.local));
     ctrl?.settled(w.tick - 1 - SETTLE_TICKS);
@@ -196,6 +233,7 @@ export class OnlineFeed implements MatchFeed {
 
   frame(): void {
     if (this.client.ended === "split") this.abort("split");
+    if (this.match.sealed() - this.world.tick > JUMP_BEHIND && !this.world.winner) this.client.catchUp();
     this.showStatus();
   }
 
@@ -206,13 +244,14 @@ export class OnlineFeed implements MatchFeed {
   /** Catch up on log it holds, and keep a couple of ticks in hand. */
   speed(): number {
     const ahead = this.match.sealed() - this.world.tick;
-    if (ahead > 30) return Math.min(CATCH_UP_MAX, ahead / 5);
+    // (the seat is its person's again within a dozen ticks: no dawdling on the way there)
+    if (ahead > 12) return Math.min(CATCH_UP_MAX, Math.max(4, ahead / 5));
     if (ahead > 8) return 1.5;
     if (ahead > 4) return 1.1;
     return ahead <= 1 ? 0.95 : 1;
   }
 
-  battleRecord(): BattleRecord {
+  battleRecord(): BattleRecord | null {
     return this.match.record();
   }
 
@@ -236,6 +275,28 @@ export class OnlineFeed implements MatchFeed {
       out.push(...splitOrder(c, first));
     }
     return out;
+  }
+
+  private makeCopy(tick: number): void {
+    try {
+      this.client.sendCopy(tick, this.match.copy(this.scene?.memory() ?? null));
+    } catch (e) {
+      this.client.keepAt = null; // (the battle goes on; another page may manage)
+      console.warn("no copy of the battle:", e);
+    }
+  }
+
+  /** The battle has moved to a copy somebody else made. If the page breaks on it, it loads again and plays from the start. */
+  private tryOut(): void {
+    this.trial?.stop();
+    const stop = this.env.onError(() => {
+      stop();
+      if (!this.client.code || this.leaving) return;
+      this.leaving = true;
+      this.env.distrust(this.client.code);
+      this.env.reload();
+    });
+    this.trial = { until: this.world.tick + TRIAL_TICKS, stop };
   }
 
   private isOut(): boolean {

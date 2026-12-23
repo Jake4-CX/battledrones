@@ -150,6 +150,9 @@ export interface Hud {
   observeTick(): void;
   /** Redraw the scoreboard now (after a seek). */
   refreshStandings(): void;
+  /** What the scoreboard remembers of each side, and back (REJOIN.md). */
+  scores(): [string, number][];
+  setScores(notes: readonly (readonly [string, number])[]): void;
   destroy(): void;
 }
 
@@ -1996,7 +1999,8 @@ export function createHud(api: HudApi): Hud {
     const rematch = () => relaunch(rematchToken());
     const duel = api.duel;
     // every end screen: the match as JSON for 🎬 Watch a replay (one played here, a duel, or the replay itself)
-    const replay = api.battleRecord ? [{ id: "copy-replay", label: COPY_REPLAY, cls: "alt", on: () => copyReplay() }] : [];
+    // (not where there is none: a page that came back half way hasn't seen it all, REJOIN.md)
+    const replay = api.battleRecord?.() ? [{ id: "copy-replay", label: COPY_REPLAY, cls: "alt", on: () => copyReplay() }] : [];
     // (Last Stand only ends one way; a draw anywhere goes to the report, titled DRAW)
     if (surv && !ops && winner !== "draw" && winner !== null) {
       surv.showEnd(endEl, winner, Math.round(api.matchSeconds()), rematch, () => fullscreen.reload());
@@ -2077,6 +2081,8 @@ export function createHud(api: HudApi): Hud {
     togglePause,
     hotkey,
     observeTick: () => tracker.observe(w),
+    scores: () => tracker.notes(),
+    setScores: (notes) => tracker.take(notes),
     refreshStandings: () => {
       standAt = -Infinity;
       renderStandings();

@@ -37,6 +37,9 @@ export const GONE_TICKS = 300;
 export const RETURN_TICKS = 12;
 /** Pages check their worlds against each other every this many ticks (match.ts HASH_EVERY). */
 const CHECK_EVERY = 100;
+/** A page is asked for a copy of the battle this often (ticks), and given this long to send it (REJOIN.md). */
+const COPY_EVERY = 200;
+export const COPY_WAIT_MS = 60_000;
 /** Once the battle is decided for those waiting in the lobby, a page still catching up on it has this long. */
 const FINISH_MS = 30_000;
 /** In the lobby, somebody away this long loses their corner to a newcomer who finds no other. */
@@ -64,6 +67,16 @@ export interface Link {
 
 /** The close codes a page doesn't come back from by itself (socket.ts says what each means). */
 export const CLOSE = { replaced: 4001, ended: 4004, flood: 4008, busy: 4013, slow: 4503 } as const;
+
+/** A copy of the battle after a tick, as a page packed it: the server can't read it. */
+interface Kept {
+  tick: number;
+  /** The log's length then. */
+  have: number;
+  /** The check number the pages settled on. */
+  h: string;
+  parts: readonly string[];
+}
 
 interface Corner {
   side: Faction;
@@ -98,6 +111,14 @@ interface Person {
   queue: Command[];
   spare: number;
   spareAt: number;
+  /** Their browser can make copies of the battle; the tick of the last one asked for. */
+  copies: boolean;
+  asked: number;
+  /** The copy on its way to them, and its next part (the log waits behind it). */
+  parcel: { of: Kept; next: number } | null;
+  /** The last copy given to this page, and whether it may still say that it's no use (once). */
+  given: Kept | null;
+  mayRefuse: boolean;
   /** An AI plays their seat. */
   standIn: boolean;
   lagSince: number | null;
@@ -149,6 +170,9 @@ export class Room {
   /** Check numbers told so far, by tick and seat, and those settled: the number and how many agreed on it. */
   private readonly told = new Map<number, Map<Faction, string>>();
   private readonly settled = new Map<number, { h: string; by: number }>();
+  /** The newest copy of the battle, and the one asked for (`have`: −1 until that tick has ended). */
+  private kept: Kept | null = null;
+  private due: { from: Person; tick: number; since: number; have: number; n: number; parts: string[] } | null = null;
 
   constructor(o: RoomOptions) {
     this.code = o.code;
@@ -184,7 +208,7 @@ export class Room {
   // ------------------------------------------------------------- people ---
 
   /** A page comes in, or comes back: null, or why it can't. */
-  enter(link: Link, hello: { name: string; key: string; page: string; match: string | null; have: number }): EndWhy | null {
+  enter(link: Link, hello: { name: string; key: string; page: string; match: string | null; have: number; plain?: boolean }): EndWhy | null {
     let p = this.people.find((x) => x.key === hello.key);
     const holds = this.setup !== null && hello.match === this.setup.id && hello.have >= 0;
     // (a page of an earlier battle, still on its report: it has no part in this one until its person asks for the rematch)
@@ -200,12 +224,15 @@ export class Room {
       p = {
         key: hello.key, name: "", side, pick: "industry", link: null, heard: 0, inLobby: false,
         ready: false, left: false, sent: 0, tick: 0, page: hello.page, seq: 0, seqs: new Map(), queue: [], spare: ORDERS_SAVED, spareAt: this.now(),
-        standIn: false, lagSince: null, lagWaived: false, over: null, waiting: false
+        copies: false, asked: -1, parcel: null, given: null, mayRefuse: false, standIn: false, lagSince: null, lagWaived: false, over: null, waiting: false
       };
       this.people.push(p);
     }
     if (p.link && p.link !== link) p.link.close(CLOSE.replaced, "opened again elsewhere");
     this.turnTo(p, hello.page);
+    // (whatever was on its way to or from the page they had is lost)
+    p.parcel = p.given = null;
+    if (this.due?.from === p) this.due = null;
     p.link = link;
     p.heard = this.now();
     p.name = hello.name || p.name || `Player ${this.people.indexOf(p) + 1}`;
@@ -223,9 +250,12 @@ export class Room {
     p.left = false;
     if (holds) p.sent = Math.min(hello.have, this.log.length);
     else {
-      // (a fresh page: it plays the battle from the start, and numbers its orders from 0)
-      Object.assign(p, { ready: false, sent: 0, tick: 0, seq: 0, queue: [], over: null, waiting: false });
-      this.tell(p, { t: "start", you: p.side, setup: this.setup! });
+      // (a fresh page: it plays the battle from the newest copy, or else from the start, and numbers its orders from 0)
+      const kept = hello.plain ? null : this.kept;
+      const from = kept?.have ?? 0;
+      Object.assign(p, { ready: false, copies: false, sent: from, tick: 0, seq: 0, queue: [], over: null, waiting: false });
+      this.tell(p, { t: "start", you: p.side, setup: this.setup!, from });
+      if (kept) this.sendCopy(p, kept);
     }
     if (this.holding) this.tell(p, { t: "hold", side: this.holding });
     this.flush(p);
@@ -271,6 +301,8 @@ export class Room {
         return;
       default:
         if (this.phase === "battle" && !p.waiting) this.inBattle(p, m);
+        // (a copy of a battle that has since ended was no use to it, and there is no log any more)
+        else if (m.t === "whole") this.putOut(p, "gone", p.left);
     }
   }
 
@@ -389,10 +421,11 @@ export class Room {
     this.controls.length = 0;
     this.told.clear();
     this.settled.clear();
+    this.kept = this.due = null;
     for (const p of this.people) {
-      Object.assign(p, { inLobby: false, ready: false, left: false, sent: 0, tick: 0, seq: 0, queue: [], standIn: false, lagSince: null, lagWaived: false, over: null, waiting: false });
+      Object.assign(p, { inLobby: false, ready: false, left: false, sent: 0, tick: 0, seq: 0, queue: [], copies: false, asked: -1, parcel: null, given: null, mayRefuse: false, standIn: false, lagSince: null, lagWaived: false, over: null, waiting: false });
       p.seqs.clear();
-      this.tell(p, { t: "start", you: p.side, setup: this.setup });
+      this.tell(p, { t: "start", you: p.side, setup: this.setup, from: 0 });
       if (!p.link) this.hand(p, true);
     }
   }
@@ -403,12 +436,13 @@ export class Room {
     this.since = this.now();
     // (a page still playing the end of it gets all that's left)
     for (const p of this.people) if (p.link && !p.waiting) this.flush(p, Infinity);
-    this.setup = null;
+    this.setup = this.kept = this.due = null;
     this.log = [];
     this.people = this.people.filter((p) => !p.left);
     for (const p of this.people) {
       p.inLobby = p.waiting;
       p.waiting = false;
+      p.parcel = null;
     }
     this.showLobby();
   }
@@ -419,6 +453,19 @@ export class Room {
     switch (m.t) {
       case "ready":
         p.ready = true;
+        p.copies = !!m.copies;
+        return;
+      case "copy":
+        return this.takePart(p, m);
+      case "jump":
+        if (!this.kept || p.parcel || p.given === this.kept || this.kept.tick <= p.tick + CHECK_EVERY) return;
+        p.sent = Math.max(p.sent, this.kept.have);
+        return this.sendCopy(p, this.kept);
+      case "whole":
+        if (!p.mayRefuse) return;
+        p.mayRefuse = false;
+        p.parcel = null;
+        p.sent = Math.min(m.have, this.log.length);
         return;
       case "at":
         p.tick = Math.min(Math.max(p.tick, m.tick), this.ticks);
@@ -497,6 +544,8 @@ export class Room {
     else this.emptySince ??= now;
     if (this.phase !== "battle") return;
     if (this.isOver()) {
+      // (somebody may still be playing the end of it)
+      for (const p of this.people) if (p.link && !p.waiting) this.flush(p);
       if (this.people.some((p) => p.waiting)) this.toLobby();
       return;
     }
@@ -565,16 +614,68 @@ export class Room {
       p.queue.length = 0;
     }
     this.log.push(this.ticks++);
+    if (this.due?.tick === this.ticks) this.due.have = this.log.length;
+    if (this.ticks % COPY_EVERY === 1) this.askForCopy(now);
+  }
+
+  // ------------------------------------------------------------- copies ---
+
+  /** Ask the next page in turn for a copy of its world at the next check, unless one is still coming in. */
+  private askForCopy(now: number): void {
+    const due = this.due;
+    const allHere = !!due?.n && due.parts.length >= due.n;
+    if (due && !allHere && now - due.since < COPY_WAIT_MS && due.from.link && !due.from.standIn) return;
+    const [p] = this.people
+      .filter((q) => this.playing(q) && q.ready && q.copies && !q.standIn && this.behind(q) <= LAG_TICKS / 2)
+      .sort((a, b) => a.asked - b.asked);
+    this.due = null;
+    if (!p) return;
+    const tick = Math.ceil(this.ticks / CHECK_EVERY) * CHECK_EVERY;
+    p.asked = tick;
+    this.due = { from: p, tick, since: now, have: -1, n: 0, parts: [] };
+    this.tell(p, { t: "keep", tick });
+  }
+
+  private takePart(p: Person, m: Extract<ClientMsg, { t: "copy" }>): void {
+    const due = this.due;
+    if (due?.from !== p || m.tick !== due.tick || m.i !== due.parts.length || m.i >= m.n || (due.n && m.n !== due.n)) return;
+    due.n = m.n;
+    due.parts.push(m.d);
+    this.keepCopy();
+  }
+
+  /** The copy asked for is all here, and the pages agree on that tick: it's the one to hand out. */
+  private keepCopy(): void {
+    const due = this.due;
+    const right = due && this.settled.get(due.tick);
+    if (!right || due.have < 0 || !due.n || due.parts.length < due.n) return;
+    this.kept = { tick: due.tick, have: due.have, h: right.h, parts: due.parts };
+    this.due = null;
+  }
+
+  /** Send them this copy; what they get of the log comes after it. */
+  private sendCopy(p: Person, of: Kept): void {
+    this.tell(p, { t: "copy", tick: of.tick, have: of.have, h: of.h, n: of.parts.length });
+    p.parcel = { of, next: 0 };
+    p.given = of;
+    p.mayRefuse = true;
   }
 
   private hand(p: Person, toAi: boolean): void {
     p.standIn = toAi;
     this.controls.push({ ai: p.side, on: toAi });
+    // (nobody waits for their word on the worlds any more)
+    if (toAi) for (const tick of [...this.told.keys()]) this.count(tick);
   }
 
   /** Send a page the log it doesn't have, as fast as its connection takes it. */
   private flush(p: Person, limit = LINK_FULL): void {
-    while (p.link && p.sent < this.log.length && p.link.buffered() < limit)
+    while (p.link && p.parcel && p.link.buffered() < limit) {
+      const { of, next } = p.parcel;
+      this.tell(p, { t: "part", i: next, d: of.parts[next]! });
+      p.parcel = next + 1 < of.parts.length ? { of, next: next + 1 } : null;
+    }
+    while (p.link && !p.parcel && p.sent < this.log.length && p.link.buffered() < limit)
       for (const e of chunk(this.log.slice(p.sent, p.sent + 4000), 48)) {
         this.tell(p, { t: "ev", from: p.sent, e, ack: p.seq - 1 });
         p.sent += e.length;
@@ -595,6 +696,13 @@ export class Room {
     if (!told) this.told.set(tick, (told = new Map()));
     if (told.has(p.side)) return;
     told.set(p.side, h);
+    this.count(tick);
+  }
+
+  /** Is this tick's number settled by what the pages have said? */
+  private count(tick: number): void {
+    const told = this.told.get(tick);
+    if (!told) return;
     const count = new Map<string, number>();
     for (const x of told.values()) count.set(x, (count.get(x) ?? 0) + 1);
     const [top, by] = [...count].sort((a, b) => b[1] - a[1])[0]!;
@@ -604,6 +712,7 @@ export class Room {
     if (count.size > 1 && by * 2 <= voters) return this.split();
     this.settled.set(tick, { h: top, by });
     for (const x of this.people) if (told.has(x.side) && told.get(x.side) !== top) this.putOut(x, "split");
+    this.keepCopy();
   }
 
   /** The worlds differ and nobody can say whose is right: no result for anyone, and the lobby for whoever comes back. */
@@ -631,12 +740,13 @@ export class Room {
     p.link.send(JSON.stringify(m));
   }
 
-  private putOut(p: Person, why: EndWhy): void {
+  private putOut(p: Person, why: EndWhy, left = true): void {
+    if (this.due?.from === p) this.due = null;
     this.tell(p, { t: "end", why });
     p.link?.close(CLOSE.ended, why);
     p.link = null;
     p.inLobby = false;
-    p.left = true;
+    p.left = left;
   }
 }
 

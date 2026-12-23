@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { BattleMatch } from "../src/online/match";
 import {
-  MAX_MESSAGE, MAX_UNITS, battleUrl, chunk, parseBattle, readClientMsg, readServerMsg, sanitizeCommand, splitOrder,
+  PROTO, PART, MAX_MESSAGE, MAX_UNITS, battleUrl, chunk, parseBattle, readClientMsg, readServerMsg, sanitizeCommand, splitOrder,
   type BattleSetup, type ClientMsg, type ServerMsg
 } from "../src/online/protocol";
 
@@ -36,19 +36,19 @@ describe("a battle's link", () => {
 describe("what a page says", () => {
   const good: ClientMsg[] = [
     {
-      t: "create", proto: 2, build: "b", name: "Ann", key: KEY, page: "p1",
+      t: "create", proto: PROTO, build: "b", name: "Ann", key: KEY, page: "p1",
       plan: {
         map: "compass-rose", mutators: ["glass"], seats: {
           red: { fill: { difficulty: "hard", style: "rush" }, team: "b" }, green: { fill: null, team: null }, blue: { fill: { difficulty: "normal", style: "any" }, team: "a" }
         }
       }
     },
-    { t: "hello", proto: 2, build: "b", name: "Ann", key: KEY, page: "p1", code: "K7QM2XP4", match: null, have: -1 },
-    { t: "hello", proto: 2, build: "b", name: "Ann", key: KEY, page: "p1", code: "K7QM2XP4", match: "K7QM2XP4-1", have: 120 },
+    { t: "hello", proto: PROTO, build: "b", name: "Ann", key: KEY, page: "p1", code: "K7QM2XP4", match: null, have: -1 },
+    { t: "hello", proto: PROTO, build: "b", name: "Ann", key: KEY, page: "p1", code: "K7QM2XP4", match: "K7QM2XP4-1", have: 120 },
     { t: "name", name: "Bo" }, { t: "pick", opener: "blitz" }, { t: "sit", side: "green" },
     { t: "team", side: "green", team: "a" }, { t: "team", side: "green", team: null },
     { t: "fill", side: "purple", fill: { difficulty: "easy", style: "any" } }, { t: "fill", side: "purple", fill: null },
-    { t: "start" }, { t: "ready" }, { t: "cmd", seq: 3, c: [{ type: "stop", faction: "red", unitIds: [4] }] },
+    { t: "start" }, { t: "ready" }, { t: "ready", copies: true }, { t: "copy", tick: 300, i: 0, n: 64, d: "AbC+/9==" }, { t: "jump" }, { t: "whole", have: 12 }, { t: "cmd", seq: 3, c: [{ type: "stop", faction: "red", unitIds: [4] }] },
     { t: "at", have: 10, tick: 9 }, { t: "hash", tick: 100, h: "1a2b" }, { t: "over", tick: 900 }, { t: "ping", at: 12.5 }, { t: "bye" }
   ];
   it.each(good.map((m) => [m.t, m] as const))("%s", (_t, m) => expect(readClientMsg(JSON.stringify(m))).toEqual(m));
@@ -60,6 +60,8 @@ describe("what a page says", () => {
       '{"t":"cmd","seq":-1,"c":[]}', '{"t":"pick","opener":"constructor"}', '{"t":"over","tick":1.5}',
       JSON.stringify({ ...good[1], key: "short" }), JSON.stringify({ ...good[1], code: "nope" }),
       JSON.stringify({ ...good[0], plan: { map: "atlantis", mutators: [], seats: {} } }),
+      '{"t":"copy","tick":300,"i":3,"n":3,"d":"AA"}', '{"t":"copy","tick":300,"i":0,"n":65,"d":"AA"}', '{"t":"copy","tick":300,"i":0,"n":1,"d":"<b>"}', '{"t":"copy","tick":300,"i":0,"n":1,"d":""}',
+      JSON.stringify({ t: "copy", tick: 300, i: 0, n: 2, d: "A".repeat(PART + 1) }), '{"t":"whole","have":-1}',
       JSON.stringify({ t: "name", name: "x".repeat(20_000) })
     ]) expect(readClientMsg(bad), bad.slice(0, 80)).toBeNull();
     expect(readClientMsg('{"t":"name","name":"<b>\\u0007Ann & \\"Bo\\" the third of her name"}')).toEqual({ t: "name", name: "bAnn  Bo the thi" });
@@ -88,26 +90,28 @@ describe("what a page says", () => {
 describe("what the server says", () => {
   const good: ServerMsg[] = [
     {
-      t: "lobby", proto: 2, code: "K7QM2XP4", you: "red", leader: "blue", map: "compass-rose", mutators: ["glass"],
+      t: "lobby", proto: PROTO, code: "K7QM2XP4", you: "red", leader: "blue", map: "compass-rose", mutators: ["glass"],
       seats: [
         { side: "blue", fill: { difficulty: "normal", style: "any" }, team: "a", name: "Ann", pick: "blitz", online: true },
         { side: "red", fill: { difficulty: "hard", style: "rush" }, team: null, name: null, pick: null, online: false }
       ]
     },
-    { t: "start", you: "blue", setup: duo }, { t: "start", you: "green", setup: three },
+    { t: "start", you: "blue", setup: duo, from: 0 }, { t: "start", you: "green", setup: three, from: 1200 },
+    { t: "keep", tick: 300 }, { t: "copy", tick: 300, have: 412, h: "0a1b2c3d", n: 3 }, { t: "part", i: 2, d: "AbC+/9==" },
     { t: "ev", from: 0, e: [{ ai: "red", on: true }, { type: "stop", faction: "red", unitIds: [4] }, 0], ack: -1 },
     { t: "pong", at: 3 }, { t: "wait" }, { t: "hold", side: "red" }, { t: "hold", side: null }, { t: "end", why: "gone" }
   ];
   it.each(good.map((m, i) => [`${m.t} ${i}`, m] as const))("%s", (_t, m) => expect(readServerMsg(JSON.stringify(m))).toEqual(m));
 
   it("a broken setup or log is refused whole", () => {
-    const start = (s: unknown) => readServerMsg(JSON.stringify({ t: "start", you: "blue", setup: s }));
+    const start = (s: unknown) => readServerMsg(JSON.stringify({ t: "start", you: "blue", setup: s, from: 0 }));
     expect(start({ ...duo, map: "atlantis" })).toBeNull();
     expect(start({ ...duo, seats: duo.seats.slice(0, 1) })).toBeNull();
     expect(start({ ...duo, seats: [duo.seats[0], duo.seats[0]] })).toBeNull();
     expect(start({ ...duo, teams: { blue: "z" } })).toBeNull();
     expect(readServerMsg('{"t":"ev","from":0,"e":[{"type":"teleport","faction":"red"}],"ack":-1}')).toBeNull();
     expect(readServerMsg('{"t":"end","why":"because"}')).toBeNull();
+    for (const bad of ['{"t":"keep","tick":0.5}', '{"t":"copy","tick":1,"have":1,"h":"a","n":0}', '{"t":"copy","tick":1,"have":-1,"h":"a","n":1}', '{"t":"part","i":0,"d":"\\u0000"}']) expect(readServerMsg(bad), bad).toBeNull();
   });
 });
 
@@ -138,6 +142,6 @@ describe("the match a setup makes", () => {
     expect(t.world.sides).toEqual(["blue", "red", "green"]);
     expect(t.world.teams).toEqual({ blue: "a", green: "a" });
     expect(t.record()).toMatchObject({ teams: { blue: "a", green: "a" }, seats: { blue: { player: "online:Ann" }, red: { player: "ai:boom:easy" } } });
-    expect(t.record().seats.purple).toBeUndefined();
+    expect(t.record()!.seats.purple).toBeUndefined();
   });
 });

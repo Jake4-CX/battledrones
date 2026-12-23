@@ -536,9 +536,14 @@ export class EntityRenderer {
 
   // ------------------------------------------------------------- sync ---
 
+  /** The world is at another moment than the one last drawn: what's gone since goes quietly. */
+  resync(): void {
+    this.lastTick = Infinity;
+  }
+
   sync(alpha: number, prev: Map<number, { x: number; y: number }>, dtMs: number): void {
     const w = this.world;
-    // (a replay seek back: what's gone just isn't there yet, and a love scene that hasn't happened is off)
+    // (a replay's seek, or a move to a copy of the battle: what's gone just isn't there, and a love scene that hasn't happened is off)
     const rewound = w.tick < this.lastTick;
     this.lastTick = w.tick;
     if (this.lovers && w.winner !== "draw") this.lovers = null;
@@ -605,7 +610,7 @@ export class EntityRenderer {
           });
           for (let i = 0; i < 5; i++) this.fx.dust(v.cx + (Math.random() - 0.5) * v.size, v.cy + (Math.random() - 0.5) * v.size);
         } else this.group.remove(root);
-      } else if (v.squad && v.visible) this.leave(id, v);
+      } else if (v.squad && v.visible && !rewound) this.leave(id, v);
       else if (v.goliath && !rewound) {
         // a Goliath topples, slams down and sinks away before it goes
         v.goliath.startFall();

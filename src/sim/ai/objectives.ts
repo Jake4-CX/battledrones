@@ -7,6 +7,7 @@ import type { Command, Crate, Faction, Unit, Uplink, World } from "../types";
 import { canGetWithin, dist, moveClassOf } from "../world";
 import type { AiMode, AiState } from "./commander";
 import { AA_COVER, aaSources, aaStrengthAt } from "./intel";
+import { sideMemory } from "./memory";
 import { hypot } from "../fmath";
 
 /**
@@ -46,7 +47,7 @@ interface Memo {
   runners: Map<number, number[]>;
 }
 
-const memos = new WeakMap<AiState, Memo>();
+const memos = sideMemory<Memo>("objectives");
 function memo(s: AiState): Memo {
   let m = memos.get(s);
   if (!m) {

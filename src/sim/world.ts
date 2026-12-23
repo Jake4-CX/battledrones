@@ -110,7 +110,8 @@ export function passable(w: World, tx: number, ty: number, mc: MoveClass): boole
 /** Movement classes that walk (air flies anywhere, so it has one region). */
 export type LandClass = Exclude<MoveClass, "air">;
 
-const regionCache = new WeakMap<World, Partial<Record<LandClass, Int32Array>>>();
+/** `terrain`: the grid it was worked out from (a world put back to a saved copy has another). */
+const regionCache = new WeakMap<World, { terrain: Uint8Array; by: Partial<Record<LandClass, Int32Array>> }>();
 
 const standsOn = (info: TerrainInfo, mc: LandClass): boolean =>
   mc === "hover" ? info.hover : mc === "foot" ? info.footSpeed > 0 : info.ground;
@@ -126,8 +127,9 @@ const standsOn = (info: TerrainInfo, mc: LandClass): boolean =>
  * whenever a tile's terrain changes.
  */
 export function regionLabels(w: World, mc: LandClass): Int32Array {
-  let byClass = regionCache.get(w);
-  if (!byClass) regionCache.set(w, (byClass = {}));
+  let c = regionCache.get(w);
+  if (!c || c.terrain !== w.terrain) regionCache.set(w, (c = { terrain: w.terrain, by: {} }));
+  const byClass = c.by;
   const have = byClass[mc];
   if (have) return have;
   const W = w.width;

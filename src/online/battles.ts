@@ -163,7 +163,7 @@ export class Battles {
         }
         const there = into;
         let why: EndWhy | null = null;
-        const who = { name: m.name, key: m.key, page: m.page, match: m.t === "hello" ? m.match : null, have: m.t === "hello" ? m.have : -1 };
+        const who = { name: m.name, key: m.key, page: m.page, match: m.t === "hello" ? m.match : null, have: m.t === "hello" ? m.have : -1, plain: m.t === "hello" && !!m.plain };
         if (!this.safely(there, () => void (why = there.enter(link, who)))) return refuse("gone");
         if (why) return refuse(why);
         room = there;

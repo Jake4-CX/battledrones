@@ -4,10 +4,12 @@
 //   1. The lobby: the host makes a two against two on Compass Rose from the menu; Ann and Bo open the link, give
 //      their names, choose corners, teams and starting builds, and an AI is left the last corner.
 //   2. The battle: every page plays the same world; allies share sight; Bo reloads and is back in the same
-//      seat; Ann leaves for the menu and comes back with "Back to your battle"; the host goes offline for a while.
+//      seat, through a copy of the battle (REJOIN.md); Ann leaves for the menu and comes back with "Back to your
+//      battle"; the host goes offline for half a minute, and their page moves on to a copy in place.
 //   3. The end: the host and Ann resign, so Bo and the AI win. Every page shows its report.
 //   4. Rematch: the host and Ann are back in one lobby under the same link. Both leave.
-//   5. A duel of two on Riverlands, to a resignation.
+//   5. Somebody alone against AIs reloads, and carries on where they were.
+//   6. A duel of two on Riverlands, to a resignation.
 //
 // Fails on any console error. Prints "ONLINE SMOKE OK".
 // Usage: npm run build && npx vite-node tools/online-smoke.ts [--shots] [--url=http://localhost:8080/]
@@ -125,6 +127,17 @@ async function sameWorld(ps: Someone[], least: number): Promise<void> {
   check(compared >= least, `only ${compared} check numbers to compare`);
   log(`the worlds agree at ${compared} checks`);
 }
+/** How a page came to its battle: played from the start, or from a copy, and what its screen knows of the time before. */
+const came = (p: Someone): Promise<{ whole: boolean; tick: number; samples: number }> =>
+  p.page.evaluate(() => {
+    const { feed } = (window as any).__online;
+    return { whole: feed.match.whole, tick: feed.world.tick, samples: (window as any).__bd.scene.chronicle.samples.length };
+  });
+async function throughCopy(p: Someone, who: string): Promise<void> {
+  const c = await came(p);
+  check(!c.whole && c.tick >= 100 && c.samples >= 2, `${who} didn't come back through a copy: ${JSON.stringify(c)}`);
+  log(`${who} opened the battle at tick ${c.tick}, from a copy`);
+}
 /** Every page's list of seats an AI is playing for somebody. */
 const standIns = (p: Someone): Promise<string[]> => p.page.evaluate(() => [...(window as any).__online.feed.standIns] as string[]).catch(() => ["?"]);
 async function makeBattle(p: Someone, name: string): Promise<string> {
@@ -204,6 +217,8 @@ try {
 
   await bo.page.reload({ waitUntil: "networkidle" });
   await inBattle(bo);
+  await throughCopy(bo, "Bo");
+  await shot(bo, "2-back");
   check((await bo.page.evaluate(() => (window as any).__bd.player)) === "red", "Bo came back in another seat");
   await goTo(three, "Bo reloaded the page and is back", (await tick(host)) + 60);
   check(await run(three, 20_000, async () => (await all(three, standIns)).every((s) => !s.length)), "an AI still plays for Bo");
@@ -225,10 +240,17 @@ try {
   check(await run(three, 40_000, async () => (await standIns(bo)).includes("blue")), "no AI took over for the host, who is offline");
   log("the host is offline, and an AI plays for them");
   await shot(host, "2-offline");
+  // (long enough for a copy well ahead of the host's page)
+  const left = await tick(host);
+  check(await run([ann, bo], 60_000, async () => (await tick(bo)) > left + 330), "the battle didn't go on without the host");
   await host.offline(false);
+  // (a page asks by itself once it is a minute behind; here it is told to)
+  check(await run([ann, bo], 30_000, () => host.page.evaluate(() => { const { feed } = (window as any).__online; feed.client.catchUp(); return !feed.match.whole; })), "the host's page didn't move on to a copy");
+  log(`the host's page moved on from tick ${left} to ${await tick(host)}`);
+  await shot(host, "2-moved");
   check(await run(three, 40_000, async () => (await all(three, standIns)).every((s) => !s.length)), "the host's seat isn't theirs again");
   await goTo(three, "the host is back online", (await tick(bo)) + 40);
-  await sameWorld(three, 6);
+  await sameWorld(three, 2);
 
   log("3. the end");
   await resign(three, host, "blue");
@@ -253,14 +275,34 @@ try {
   check(!(await host.page.locator(".on-wrap").count()) && host.page.url() === BASE, `Leave: ${host.page.url()}`);
   check(await host.page.locator("#play-back").isHidden(), "the menu offers a battle the host left in its lobby");
 
-  log("5. a duel");
+  log("5. alone");
   await all(three, (p) => p.page.context().close());
+  const eve = await someone("eve", "riverlands", 390, 844);
+  three.push(eve);
+  await makeBattle(eve, "Eve");
+  await tap(eve, "#on-go");
+  await inBattle(eve);
+  await goTo([eve], "it starts", 125);
+  await eve.page.reload({ waitUntil: "networkidle" });
+  await inBattle(eve);
+  await throughCopy(eve, "Eve");
+  await goTo([eve], "Eve plays on", 160);
+  check(await run([eve], 20_000, async () => !(await standIns(eve)).length), "an AI still plays for Eve");
+  await eve.page.locator("#btn-menu").tap();
+  await eve.page.locator("#p-resign").tap();
+  await eve.page.locator("#p-yes").tap();
+  check(await reported([eve]), "Eve's report didn't show");
+  check(!(await eve.page.locator("#copy-replay").count()), "a page that didn't see it all offers its replay");
+  await shot(eve, "5-report");
+  await eve.page.context().close();
+
+  log("6. a duel");
   const cy = await someone("cy", "riverlands", 360, 740), di = await someone("di", "riverlands", 844, 390);
   three.push(cy, di);
   await join(di, await makeBattle(cy, "Cy"), "Di");
   await sleep(500);
   check((await cy.page.locator(".on-seat").count()) === 2, "a duel has two seats");
-  await all([cy, di], (p) => shot(p, "5-lobby"));
+  await all([cy, di], (p) => shot(p, "6-lobby"));
   await tap(cy, "#on-go");
   await all([cy, di], inBattle);
   await goTo([cy, di], "it starts", 110);
@@ -269,7 +311,8 @@ try {
   check(await reported([cy, di]), "the duel's report didn't show");
   const ends = (await all([cy, di], (p) => text(p, ".aar-head"))).map((h) => h.replace(/\s+/g, " "));
   check(/VICTORY/.test(ends[0]!) && /DEFEAT/.test(ends[1]!), `the duel's reports: ${ends.join(" | ")}`);
-  await all([cy, di], (p) => shot(p, "5-report"));
+  check(await cy.page.locator("#copy-replay").count(), "a page that saw it all doesn't offer its replay");
+  await all([cy, di], (p) => shot(p, "6-report"));
 } catch (e) {
   fail(e instanceof Error ? e.stack ?? e.message : String(e));
   await all(three, (p) => shot(p, "9-failed").catch(() => undefined));

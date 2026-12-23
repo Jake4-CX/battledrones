@@ -616,6 +616,11 @@ export class Controller {
     this.version++;
   }
 
+  /** The battle has moved on without this screen: a drop still waiting for its squads is off. */
+  movedOn(): void {
+    this.pendingDrop = null;
+  }
+
   /** The orders not applied yet: those in flight, then those not drained yet (a stall drains nothing). */
   private unapplied(): Command[] | null {
     return this.flights && [...this.flights.map((f) => f.c), ...this.queue];

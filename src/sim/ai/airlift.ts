@@ -10,6 +10,7 @@ import { canGetWithin, dist, moveClassOf, onHomeLand, regionAt, sideFrame } from
 import type { AiState, Difficulty, StrategyName } from "./commander";
 import { airspace, route } from "./condor";
 import { AA_COVER, USELESS, aaSources, aaStrengthAt, aaWeight, effectiveness, type Sighting } from "./intel";
+import { sideMemory } from "./memory";
 import { cos, sin } from "../fmath";
 import { otherSide } from "../sides";
 
@@ -161,7 +162,7 @@ interface Memo {
   strikes: Map<number, number>;
 }
 
-const memos = new WeakMap<AiState, Memo>();
+const memos = sideMemory<Memo>("airlift");
 function memo(s: AiState): Memo {
   let m = memos.get(s);
   if (!m) {

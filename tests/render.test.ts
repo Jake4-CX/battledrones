@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EntityRenderer } from "../src/game/render/entities";
 import { ObjectiveRenderer } from "../src/game/render/objectives";
+import { PowerRenderer } from "../src/game/render/powers";
 import { createMapWorld } from "../src/sim/maps";
 import { restoreWorld } from "../src/game/restore";
 import { Canopy } from "../src/game/three/canopy";
@@ -496,5 +497,44 @@ describe("upgrade levels on the field (VISIBLE-LEVELS.md)", () => {
     s.sync();
     expect(model(s, near.id).def).toBe(buildingDef("hq", "red", 1));
     expect(model(s, far.id).def).toBe(buildingDef("hq", "red", 0));
+  });
+});
+
+describe("the world has moved on unseen (REJOIN.md): what went meanwhile is just gone", () => {
+  const going = (r: EntityRenderer) => {
+    const x = r as unknown as { leaving: unknown[]; toppling: unknown[] };
+    return [x.leaving.length, x.toppling.length];
+  };
+
+  it("nobody topples for a death that wasn't seen, and the next one does", () => {
+    const { r, w, sync } = setup();
+    const [a, b] = [spawnUnit(w, "trooper", "blue", 8, 10), spawnUnit(w, "trooper", "blue", 12, 10)];
+    const g = spawnUnit(w, "goliath", "blue", 10, 14);
+    sync(2);
+    w.units.delete(a.id);
+    w.units.delete(g.id);
+    w.tick += 900;
+    r.resync();
+    sync();
+    expect([...views(r).keys()]).toEqual([b.id]);
+    expect(going(r)).toEqual([0, 0]);
+    w.units.delete(b.id);
+    w.tick++;
+    sync();
+    expect(going(r)).toEqual([1, 0]);
+  });
+
+  it("a drop pod that has landed is off the sky, and one on its way is in it", () => {
+    const w = createWorld(64, 64);
+    const scene = new THREE.Scene();
+    const r = new PowerRenderer({ scene } as never, w, {} as never, { player: "blue" } as never);
+    const pod = (id: number) => ({ id, faction: "blue", power: "droppod", x: 9, y: 9, radius: 2, startTick: 0, landTick: 40, shells: [] }) as World["powers"]["active"][number];
+    const { pods, group } = r as unknown as { pods: Map<number, ModelInstance>; group: THREE.Group };
+    w.powers.active.push(pod(5));
+    r.resync();
+    expect([[...pods.keys()], group.children.length]).toEqual([[5], 1]);
+    w.powers.active.splice(0, 1, pod(8), { ...pod(9), power: "emp" });
+    r.resync();
+    expect([[...pods.keys()], group.children.length]).toEqual([[8], 1]);
   });
 });

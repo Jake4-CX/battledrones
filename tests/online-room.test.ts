@@ -1,7 +1,7 @@
 /** A battle on the server (ONLINE.md "A battle on the server"): its lobby, its clock, who is there and who isn't. Pages here are bare links: tests/online-client.test.ts plays whole battles. */
 import { describe, expect, it } from "vitest";
 import { readServerMsg, type BattleSetup, type ClientMsg, type Plan, type ServerMsg } from "../src/online/protocol";
-import { DROP_MS, LOAD_MS, Room, STALL_MAX_MS, type Link } from "../src/online/room";
+import { COPY_WAIT_MS, DROP_MS, LOAD_MS, Room, STALL_MAX_MS, type Link } from "../src/online/room";
 
 const FOUR: Plan = { map: "compass-rose", mutators: [], seats: {} };
 const TWO: Plan = { map: "riverlands", mutators: [], seats: {} };
@@ -406,6 +406,249 @@ describe("check numbers", () => {
     ann!.say(hash(100, "aa"), hash(100, "cc"), hash(5000, "x"), hash(37, "x"));
     bo!.say(hash(100, "aa"), hash(5000, "y"), hash(37, "y"));
     expect(ann!.count("end") + bo!.count("end")).toBe(0);
+  });
+});
+
+describe("copies of the battle", () => {
+  const D = "QUJD";
+  const send = (tick: number, i: number, n: number, d = D): ClientMsg => ({ t: "copy", tick, i, n, d });
+  const hash = (tick: number, h: string): ClientMsg => ({ t: "hash", tick, h });
+  /** Everyone's page can make copies. */
+  function able(plan: Plan, ...names: string[]) {
+    const b = started(plan, ...names);
+    for (const p of b.pages) p.say({ t: "ready", copies: true });
+    return b;
+  }
+  /** The battle's copy of tick 100 is in and settled; it runs on to about 150. */
+  function kept(...names: string[]) {
+    const b = able(FOUR, ...names);
+    b.run(11_000, b.pages);
+    const maker = b.pages.find((p) => p.count("keep"))!;
+    maker.say(send(100, 0, 2, "QUE="), send(100, 1, 2, "QkI="));
+    for (const p of b.pages) p.say(hash(100, "aa"));
+    b.run(4000, b.pages);
+    return { ...b, maker };
+  }
+  const parts = (p: Page) => p.got.filter((m) => m.t === "part").map((m) => (m as { d: string }).d);
+
+  it("one page at a time is asked, in turn, for a tick still to come at which the worlds are checked", () => {
+    const { pages, run } = able(FOUR, "Ann", "Bo", "Cy");
+    const asked: string[] = [];
+    for (let k = 0; k < 4; k++) {
+      const before = pages.map((p) => p.count("keep"));
+      run(1000, pages);
+      const now = pages.filter((p, i) => p.count("keep") > before[i]!);
+      expect(now, `round ${k}`).toHaveLength(1);
+      expect(now[0]!.last("keep").tick).toBe(100 + 200 * k);
+      asked.push(now[0]!.name);
+      run(10_000, pages);
+      for (const p of pages) p.say(hash(100 + 200 * k, "aa"));
+      now[0]!.say(send(100 + 200 * k, 0, 1));
+      run(9000, pages);
+    }
+    expect(asked.slice(0, 3).sort()).toEqual(["Ann", "Bo", "Cy"]);
+    expect(asked[3]).toBe(asked[0]);
+  });
+
+  it("not one that can't make them, is behind, or has an AI in its seat", () => {
+    const { pages: [ann, bo, cy], run } = started(FOUR, "Ann", "Bo", "Cy");
+    bo!.say({ t: "ready", copies: true });
+    cy!.say({ t: "ready", copies: true }, { t: "bye" });
+    run(3000, [ann!, bo!]);
+    expect([ann!, bo!, cy!].map((p) => p.count("keep"))).toEqual([0, 1, 0]);
+  });
+
+  it("a page that comes back fresh gets the setup, the copy, and the log from there", () => {
+    const { pages: [ann], page, run } = kept("Ann", "Bo");
+    const back = page("Bo");
+    expect(back.hello(null, -1, "p2")).toBeNull();
+    const have = ann!.log.indexOf(99) + 1;
+    expect(back.last("start")).toMatchObject({ you: "red", from: have });
+    expect(back.last("copy")).toEqual({ t: "copy", tick: 100, have, h: "aa", n: 2 });
+    expect(parts(back)).toEqual(["QUE=", "QkI="]);
+    back.say({ t: "ready", copies: true });
+    run(500, [ann!]);
+    const evs = back.got.filter((m) => m.t === "ev") as Extract<ServerMsg, { t: "ev" }>[];
+    expect(evs[0]!.from).toBe(have);
+    expect(evs.flatMap((m) => m.e)).toEqual(ann!.log.slice(have));
+  });
+
+  it("somebody alone too, and the battle waits for them where it was", () => {
+    const { pages: [ann], page, room, run } = kept("Ann");
+    room.lost(ann!);
+    run(60_000);
+    const back = page("Ann");
+    back.hello(null, -1, "p2");
+    expect(back.last("copy").tick).toBe(100);
+    expect(back.log.length).toBeLessThan(80);
+  });
+
+  it("without one the whole log goes, and when a copy is no use too", () => {
+    const { pages: [ann, bo], page, run } = able(FOUR, "Ann", "Bo");
+    run(5000, [ann!, bo!]);
+    const early = page("Bo");
+    early.hello(null, -1, "p2");
+    expect([early.last("start").from, early.count("copy")]).toEqual([0, 0]);
+    expect(early.log).toEqual(ann!.log);
+    const b = kept("Ann", "Bo");
+    const back = b.page("Bo");
+    back.hello(null, -1, "p2");
+    const n = back.got.length;
+    back.say({ t: "whole", have: 0 });
+    b.run(100, [b.pages[0]!]);
+    expect(back.got.slice(n).find((m) => m.t === "ev")).toMatchObject({ from: 0 });
+    expect(back.log).toEqual(b.pages[0]!.log);
+    // (once: asking on and on brings nothing)
+    back.say({ t: "whole", have: 0 });
+    b.run(100);
+    expect(back.got.filter((m) => m.t === "ev" && m.from === 0)).toHaveLength(1);
+  });
+
+  it("a page left far behind may have it, one that isn't may not", () => {
+    const { pages: [ann, bo], run } = kept("Ann", "Bo");
+    bo!.say({ t: "jump" });
+    run(100, [ann!, bo!]);
+    expect(bo!.count("copy")).toBe(0);
+    run(30_000, [ann!]); // (Bo's phone sleeps: an AI plays, and Ann makes the next copy)
+    ann!.say(send(300, 0, 1), hash(300, "bb"));
+    expect(ann!.ticks).toBeGreaterThan(310);
+    bo!.say({ t: "jump" });
+    run(100, [ann!]);
+    expect(bo!.last("copy")).toMatchObject({ tick: 300, h: "bb", n: 1 });
+    expect(bo!.log).toEqual(ann!.log);
+    // (each copy once: asking on and on brings nothing)
+    bo!.say({ t: "jump" }, { t: "jump" });
+    run(100, [ann!]);
+    expect(bo!.count("copy")).toBe(1);
+  });
+
+  it("kept only once the worlds are settled", () => {
+    const { pages, page, run } = able(FOUR, "Ann", "Bo", "Cy");
+    run(11_000, pages);
+    pages.find((p) => p.count("keep"))!.say(send(100, 0, 1), hash(100, "aa"));
+    const back = page("Ann");
+    back.hello(null, -1, "p2");
+    expect(back.count("copy")).toBe(0);
+  });
+
+  it("not kept from the odd one out", () => {
+    const { pages, page, run } = able(FOUR, "Ann", "Bo", "Cy");
+    run(11_000, pages);
+    const maker = pages.find((p) => p.count("keep"))!;
+    maker.say(send(100, 0, 1), hash(100, "bad"));
+    for (const p of pages) if (p !== maker) p.say(hash(100, "aa"));
+    expect(maker.last("end").why).toBe("split");
+    const back = page(maker.name);
+    back.hello(null, -1, "p2");
+    expect(back.count("copy")).toBe(0);
+  });
+
+  it("parts in order, for the tick asked about, from the page asked; the rest is no copy", () => {
+    const { pages, page, run } = able(FOUR, "Ann", "Bo");
+    run(11_000, pages);
+    const maker = pages.find((p) => p.count("keep"))!;
+    const other = pages.find((p) => p !== maker)!;
+    other.say(send(100, 0, 1));
+    maker.say(send(300, 0, 1), send(100, 1, 2), send(100, 0, 2, "Zmlyc3Q="), send(100, 0, 2), send(100, 1, 3), send(100, 1, 2, "bGFzdA=="), send(100, 2, 2));
+    for (const p of pages) p.say(hash(100, "aa"));
+    const back = page(other.name);
+    back.hello(null, -1, "p2");
+    expect(parts(back)).toEqual(["Zmlyc3Q=", "bGFzdA=="]);
+  });
+
+  it("one that doesn't come is given up, sooner if its page is gone", () => {
+    const { pages: [ann, bo], room, run } = able(FOUR, "Ann", "Bo");
+    run(11_000, [ann!, bo!]);
+    const [slow, other] = ann!.count("keep") ? [ann!, bo!] : [bo!, ann!];
+    run(COPY_WAIT_MS - 20_000, [ann!, bo!]);
+    expect([slow.count("keep"), other.count("keep")]).toEqual([1, 0]);
+    run(30_000, [ann!, bo!]);
+    expect(other.count("keep")).toBe(1);
+    room.lost(other);
+    run(21_000, [slow]);
+    expect(slow.count("keep")).toBeGreaterThan(1);
+  });
+
+  it("somebody goes quiet between two votes: the copy counts as soon as an AI has their seat", () => {
+    const { pages: [ann, bo], page, run } = able(FOUR, "Ann", "Bo");
+    run(8000, [ann!, bo!]);
+    run(4000, [ann!]); // (Bo's phone is locked: no word, but the connection stands)
+    const maker = ann!.count("keep") ? ann! : bo!;
+    expect(maker).toBe(ann);
+    ann!.say(send(100, 0, 1), hash(100, "aa"));
+    run(20_000, [ann!]);
+    const back = page("Bo");
+    back.hello(null, -1, "p2");
+    expect(back.last("copy")).toMatchObject({ tick: 100, h: "aa" });
+  });
+
+  it("one that is all here but can't be settled doesn't hold up the next", () => {
+    const { pages, run } = able(FOUR, "Ann", "Bo", "Cy");
+    run(11_000, pages);
+    const maker = pages.find((p) => p.count("keep"))!;
+    maker.say(send(100, 0, 1), hash(100, "aa"));
+    run(11_000, pages);
+    expect(pages.reduce((n, p) => n + p.count("keep"), 0)).toBe(2);
+  });
+
+  it("the battle is over for the others: a page still in it gets its copy, and the rest of the log", () => {
+    const { pages: [ann, bo], run } = kept("Ann", "Bo");
+    run(30_000, [ann!]);
+    ann!.say(send(300, 0, 1), hash(300, "bb"));
+    ann!.say({ t: "at", have: ann!.log.length, tick: ann!.ticks }, { t: "over", tick: ann!.ticks });
+    run(31_000, [ann!]);
+    bo!.say({ t: "jump" });
+    run(100);
+    expect([bo!.count("copy"), parts(bo!).length]).toEqual([1, 1]);
+  });
+
+  it("one that is no use after the battle has given way to the lobby: the page is told it's gone", () => {
+    const { pages: [ann, bo], page, run } = kept("Ann", "Bo");
+    const back = page("Bo");
+    back.hello(null, -1, "p2");
+    const tick = ann!.ticks;
+    ann!.say({ t: "at", have: ann!.log.length, tick }, { t: "over", tick });
+    page("Ann").hello(null, -1, "p2");
+    run(31_000);
+    back.say({ t: "whole", have: 0 });
+    expect(back.last("end").why).toBe("gone");
+    void bo;
+  });
+
+  it("a page that had trouble with one asks for the battle from the start", () => {
+    const { room, page } = kept("Ann", "Bo");
+    const back = page("Bo");
+    room.enter(back, { name: "Bo", key: key("Bo"), page: "p2", match: null, have: -1, plain: true });
+    expect([back.last("start").from, back.count("copy")]).toEqual([0, 0]);
+  });
+
+  it("a link that takes little gets the copy bit by bit, and the log after it", () => {
+    const { pages: [ann], page, run } = kept("Ann", "Bo");
+    const back = page("Bo");
+    back.full = 1e6;
+    back.hello(null, -1, "p2");
+    run(200, [ann!]);
+    expect([back.count("copy"), parts(back).length, back.count("ev")]).toEqual([1, 0, 0]);
+    back.full = 0;
+    run(100, [ann!]);
+    expect(parts(back)).toHaveLength(2);
+    expect(back.got.filter((m) => m.t !== "hold").map((m) => m.t).join(" ")).toMatch(/copy part part (?!.*part).*ev/);
+  });
+
+  it("nothing of it is left in the rematch", () => {
+    const { pages: [ann, bo], page, run } = kept("Ann", "Bo");
+    const tick = ann!.ticks;
+    for (const p of [ann!, bo!]) p.say({ t: "at", have: p.log.length, tick }, { t: "over", tick });
+    const a = page("Ann"), b = page("Bo");
+    a.hello(null, -1, "p2");
+    b.hello(null, -1, "p2");
+    run(100);
+    a.say({ t: "start" });
+    for (const p of [a, b]) p.say({ t: "ready", copies: true });
+    run(2000, [a, b]);
+    const back = page("Bo");
+    back.hello(null, -1, "p3");
+    expect([back.last("start").from, back.count("copy")]).toEqual([0, 0]);
   });
 });
 

@@ -188,6 +188,25 @@ export class PowerRenderer {
     }
   }
 
+  private addPod(c: { id: number; faction: Faction }): void {
+    const pod = instance(podDef(c.faction));
+    pod.root.visible = false;
+    this.group.add(pod.root);
+    this.pods.set(c.id, pod);
+  }
+
+  /** The world is at another moment than the one last drawn: the pods on their way are those it has now. */
+  resync(): void {
+    const coming = this.world.powers.active.filter((c) => c.power === "droppod");
+    for (const [id, pod] of this.pods) {
+      if (coming.some((c) => c.id === id)) continue;
+      this.group.remove(pod.root);
+      this.pods.delete(id);
+      this.podTrail.delete(id);
+    }
+    for (const c of coming) if (!this.pods.has(c.id)) this.addPod(c);
+  }
+
   private started(ev: Extract<FxEvent, { type: "calldown" }>): void {
     const { x, y } = ev;
     const name = POWER_NAMES[ev.power];
@@ -198,12 +217,7 @@ export class PowerRenderer {
     if (ours) sfx.play("uplink", 0.8);
     else this.sound("siren", x, y, 0.9, threatened || ev.power === "hammer" ? 0.5 : 0);
     if (ev.power === "hammer") this.sound("charge", x, y, 0.8, this.opts.spectator ? 0 : 0.3);
-    if (ev.power === "droppod") {
-      const pod = instance(podDef(ev.faction));
-      pod.root.visible = false;
-      this.group.add(pod.root);
-      this.pods.set(ev.id, pod);
-    }
+    if (ev.power === "droppod") this.addPod(ev);
     // (what our strikes destroy is cheered by the callouts: a kill streak named for it, "Direct hit!")
     if (this.friendly(ev.faction)) return;
     if (this.opts.spectator) {

@@ -10,6 +10,8 @@
 /** What a GameSocket uses of a WebSocket (the browser's, or a test's). */
 export interface SocketLike {
   readonly readyState: number;
+  /** Bytes sent and not yet gone out. */
+  readonly bufferedAmount?: number;
   send(data: string): void;
   close(code?: number, reason?: string): void;
   onopen: ((ev: unknown) => void) | null;
@@ -82,6 +84,11 @@ export class GameSocket {
 
   get open(): boolean {
     return this.isOpen;
+  }
+
+  /** Bytes still on their way out. */
+  get waiting(): number {
+    return this.ws?.bufferedAmount ?? 0;
   }
 
   /** One message. Lost while there is no open connection. */
