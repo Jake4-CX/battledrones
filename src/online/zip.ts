@@ -9,8 +9,8 @@ export interface Zip {
   unpack(data: string, done: (text: string | null) => void): void;
 }
 
-/** The longest text a copy may unpack to (the largest seen is a million characters). */
-export const MAX_TEXT = 16_000_000;
+/** The longest text a copy may unpack to (the largest seen is under a million characters). */
+export const MAX_TEXT = 4_000_000;
 
 async function through(stream: GenericTransformStream, bytes: Uint8Array, most: number): Promise<Uint8Array> {
   const parts: Uint8Array[] = [];

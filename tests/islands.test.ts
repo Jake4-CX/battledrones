@@ -465,6 +465,31 @@ describe("island taps (review fixes)", () => {
     expect(sent).toBe(true);
   });
 
+  it("a drop still waiting is off once the battle has moved on without this screen (REJOIN.md)", async () => {
+    const { w, c } = await setup();
+    const [condor] = own(w, "blue", "condor");
+    // land the starting squad beside the HQ first
+    const squad = condor!.passengers!.pop()!;
+    const b = besideHq(w, "blue");
+    squad.x = b.x;
+    squad.y = b.y;
+    w.units.set(squad.id, squad);
+    c.selectUnits([squad.id]);
+    c.tapWorld(condor!.x, condor!.y, { kind: "ownUnit", id: condor!.id }); // board
+    step(w, c.drainCommands());
+    c.tapWorld(54.5, 54.5, { kind: "ground" }); // the island, before it's aboard
+    const now = c.drainCommands();
+    expect(now.some((k) => k.type === "attackMove" || k.type === "move")).toBe(false);
+    c.movedOn();
+    let sent = false;
+    for (let i = 0; i < 20 * TICK_RATE && !sent; i++) {
+      step(w, []);
+      c.prune();
+      sent = c.drainCommands().some((k) => k.type === "unload" && k.x === 54.5);
+    }
+    expect(sent).toBe(false);
+  });
+
   it("no island tip for units that can get there: squads already on it, aircraft", async () => {
     const { w, c } = await setup();
     const sq = spawnUnit(w, "trooper", "blue", 53.5, 53.5);

@@ -18,7 +18,7 @@ import { OnlineClient, type LobbyState } from "./client";
 import { OnlineFeed } from "./feed";
 import { END_TEXT, startText, teamsText } from "./lobby-text";
 import { MAX_NAME, battleUrl, cleanName, type Plan, type SeatView } from "./protocol";
-import { SEEN_MS, browserStores, forget, letGo, myKey, remember, savedKey, seatOver } from "./saved";
+import { SEEN_MS, browserStores, distrusts, forget, letGo, myKey, remember, savedKey, seatOver } from "./saved";
 import { keepAwake } from "./awake";
 import "./lobby.css";
 
@@ -297,7 +297,7 @@ export function openBattle(o: LobbyOptions): void {
   const connect = (name: string) => {
     says(("code" in o ? savedKey(o.code, stores) : null) ? "Getting back into your battle…" : "Connecting…");
     const key = myKey("code" in o ? o.code : null, stores);
-    const c = (client = new OnlineClient({ url: serverUrl(), build: BUILD, name, key, ...("code" in o ? { code: o.code } : { plan: o.plan }) }));
+    const c = (client = new OnlineClient({ url: serverUrl(), build: BUILD, name, key, ...("code" in o ? { code: o.code, noCopy: distrusts(o.code, stores) } : { plan: o.plan }) }));
     seen = setInterval(keep, SEEN_MS);
     c.onChange = show;
     c.onStart = () => {

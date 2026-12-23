@@ -706,6 +706,7 @@ export class GameScene {
       this.hud.setScores(memory.scores);
     }
     this.finaleAt = null;
+    this.ctrl.movedOn();
     this.caughtUp();
     // (knocked out before the copy was made: nothing will say so again)
     if (isOut(this.world, PLAYER)) this.onKnockedOut();
@@ -717,6 +718,8 @@ export class GameScene {
     this.snapshotPrev();
     // (the Uplinks and crates are new objects, and their events went unseen)
     this.objFx.resync();
+    this.entities.resync();
+    this.powerFx.resync();
     this.hud.refreshStandings();
   }
 

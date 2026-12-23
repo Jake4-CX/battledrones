@@ -12,9 +12,10 @@ import { Controller, setLocalSide } from "../src/game/controller";
 import { Battles } from "../src/online/battles";
 import { OnlineClient } from "../src/online/client";
 import { OnlineFeed, type FeedEnv } from "../src/online/feed";
+import { packData, readData, type BattleCopy } from "../src/online/copy";
 import type { Plan } from "../src/online/protocol";
 import { DROP_MS } from "../src/online/room";
-import { myKey, remember, letGo, unfinished, forget, type Stores, seatOver } from "../src/online/saved";
+import { myKey, remember, letGo, unfinished, forget, distrust, distrusts, type Stores, seatOver } from "../src/online/saved";
 import type { NetTimers, SocketLike } from "../src/online/socket";
 import type { Zip } from "../src/online/zip";
 import { createAiState, tickAi, type AiState } from "../src/sim/ai/commander";
@@ -61,6 +62,8 @@ class Net {
   /** What the pages say goes through this (null: it is lost), and is counted. */
   meddle: (who: string, text: string) => string | null = (_who, text) => text;
   /** What each of them said, and when it arrived. */
+  /** What a page packs into a copy goes through this first. */
+  spoil: (text: string) => string = (t) => t;
   readonly said: { who: string; t: string; at: number }[] = [];
   /** Characters a second a page's connection takes (its sends queue up behind that). */
   readonly upload = new Map<string, number>();
@@ -137,7 +140,7 @@ class FakeWs implements SocketLike {
 
 /** The browser's compression, near enough: beside the game, and done a moment later. */
 const zipOver = (net: Net): Zip => ({
-  pack: (text, done) => void net.time.timers.setTimeout(() => done(btoa(text)), 60),
+  pack: (text, done) => void net.time.timers.setTimeout(() => done(btoa(net.spoil(text))), 60),
   unpack: (data, done) =>
     void net.time.timers.setTimeout(() => {
       try {
@@ -162,11 +165,17 @@ class Page {
   /** Copies its battle was moved to. */
   moves: number[] = [];
   zips = true;
+  /** A battle it had trouble opening from a copy (saved.ts), and who hears of errors on the page. */
+  wary: string | null = null;
+  private onError: (() => void) | null = null;
+  crashes = 0;
   constructor(readonly net: Net, readonly name: string, private readonly person: AiState | null = null) {}
   go(into: { plan: Plan } | { code: string }): this {
-    this.feed = this.ctrl = null;
+    this.feed = this.ctrl = this.onError = null;
+    const noCopy = "code" in into && this.wary === into.code;
+    this.wary = null;
     this.client = new OnlineClient({
-      ...into, url: "ws://test/play", build: "b", name: this.name, key: this.name.toLowerCase().padEnd(16, "k"),
+      ...into, noCopy, url: "ws://test/play", build: "b", name: this.name, key: this.name.toLowerCase().padEnd(16, "k"),
       socket: this.net.socket(this.name), now: this.net.time.now, timers: this.net.time.timers, zip: this.zips ? zipOver(this.net) : null
     });
     this.client.onStart = () => {
@@ -174,6 +183,7 @@ class Page {
       setLocalSide(this.client.side!);
       const env: Partial<FeedEnv> = {
         document: null, reload: () => void this.reloads++, leaveLink: () => undefined, forget: () => undefined,
+        distrust: (code) => void (this.wary = code), onError: (fn) => ((this.onError = fn), () => void (this.onError = null)),
         setTimeout: (fn, ms) => this.net.time.timers.setTimeout(fn, ms), now: this.net.time.now
       };
       this.feed = new OnlineFeed({ client: this.client, env });
@@ -194,8 +204,18 @@ class Page {
     };
     return this;
   }
-  /** One 100 ms frame, as GameScene.update: a page behind plays several ticks. */
+  /** One frame; an error in it is one on the page, as in a browser. */
   frame(): void {
+    try {
+      this.play();
+    } catch (e) {
+      if (!this.onError) throw e;
+      this.crashes++;
+      this.onError();
+    }
+  }
+  /** 100 ms, as GameScene.update: a page behind plays several ticks. */
+  private play(): void {
     const f = this.feed;
     if (!f) return;
     for (let i = 0; i < 8 && !f.world.winner; i++) {
@@ -524,14 +544,12 @@ const n = Math.min(a.story!.deaths.length, b.story!.deaths.length);
   });
 
   it.each([
-    ["damaged", (d: string) => d.slice(0, 200) + "AAAA" + d.slice(204)],
-    ["altered", (d: string) => btoa(atob(d).replace(/"hp":\d/g, '"hp":7'))]
+    ["damaged", (t: string) => t.slice(0, -30)],
+    ["altered", (t: string) => t.replace(/"hp":\d/g, '"hp":7')],
+    ["empty of an AI's plans", (t: string) => packData({ ...(readData(t) as BattleCopy), ais: (readData(t) as BattleCopy).ais.map(([f, s]) => [f, s, null]) })]
   ])("a copy that is %s is no use: the page plays from the start, and is right", (_what, spoil) => {
-    const { net, pages: [ann, bo], code, run } = battle(2, { map: "riverlands", mutators: [], seats: {} });
-    net.meddle = (_who, text) => {
-      const m = JSON.parse(text) as { t: string; i: number; d: string };
-      return m.t === "copy" ? JSON.stringify({ ...m, d: spoil(m.d) }) : text;
-    };
+    const { net, pages: [ann, bo], code, run } = battle(2);
+    net.spoil = spoil;
     run(32_000);
     bo!.client.close();
     bo!.go({ code });
@@ -543,6 +561,33 @@ const n = Math.min(a.story!.deaths.length, b.story!.deaths.length);
     expect(bo!.feed!.battleRecord()).not.toBeNull();
     expect(bo!.aborts).toEqual([]);
   });
+
+  it("a copy that opens and then breaks the page: it loads once more, and plays from the start", () => {
+    const { net, pages: [ann, bo], code, run } = battle(2);
+    net.spoil = (t) => t.replaceAll('"garrison":', '"garrizon":').replaceAll('"seen":{"$s"', '"sean":{"$s"').replaceAll('"plans":', '"planz":');
+    run(52_000);
+    bo!.client.close();
+    bo!.go({ code });
+    for (let i = 0; i < 100 && !bo!.crashes; i++) run(100);
+    expect([bo!.crashes, bo!.reloads, bo!.wary]).toEqual([1, 1, code]);
+    bo!.client.close();
+    bo!.go({ code });
+    run(20_000);
+    expect(bo!.moves).toHaveLength(1);
+    expect(bo!.feed!.battleRecord()).not.toBeNull();
+    level(ann!, bo!);
+    // (only the first while after a copy: trouble later on has nothing to do with it)
+    net.spoil = (t) => t;
+    run(45_000);
+    bo!.client.close();
+    bo!.go({ code });
+    run(20_000);
+    expect(bo!.moves).toHaveLength(2);
+    ann!.world.units = null as never;
+    bo!.world.units = null as never;
+    expect(() => bo!.frame()).toThrow();
+    expect(bo!.reloads).toBe(1);
+  }, 60_000);
 
   it("the connection breaks while the copy comes down, or goes up: it starts over, and nothing is lost", () => {
     const { net, pages: [ann, bo], code, run } = battle(2);
@@ -558,11 +603,17 @@ const n = Math.min(a.story!.deaths.length, b.story!.deaths.length);
     run(15_000);
     expect(bo!.moves).toHaveLength(1);
     level(ann!, bo!);
-    for (let i = 0; i < 40; i++) {
-      run(1000);
-      const last = net.said.at(-1)!;
-      if (net.said.slice(-8).some((m) => m.t === "copy")) (net.cut(last.who), net.mend(last.who));
+    net.latency = 200;
+    let cuts = 0;
+    for (let i = 0; i < 1600; i++) {
+      run(50);
+      const up = [ann!, bo!].find((p) => (p.client as unknown as { sending: { next: number } | null }).sending?.next);
+      if (!up || cuts >= 4) continue;
+      cuts++;
+      net.cut(up.name);
+      net.mend(up.name);
     }
+    expect(cuts).toBeGreaterThanOrEqual(3);
     run(10_000);
     bo!.client.close();
     bo!.go({ code });
@@ -582,6 +633,24 @@ const n = Math.min(a.story!.deaths.length, b.story!.deaths.length);
     expect(Math.max(...beats.slice(1).map((t, i) => t - beats[i]!))).toBeLessThan(1100);
     expect(ann!.world.tick).toBeGreaterThan(270);
     expect(bo!.world.tick).toBeGreaterThan(270);
+  });
+
+  it("the network's own buffers hide what waits: no more than two parts are under way at once", () => {
+    const { net, pages: [ann, bo], run } = battle(2);
+    let under = 0, most = 0;
+    // (each part takes a second, whatever the browser says about it)
+    net.latency = 500;
+    net.meddle = (_who, text) => {
+      if (JSON.parse(text).t !== "copy") return text;
+      most = Math.max(most, ++under);
+      net.time.timers.setTimeout(() => under--, 500);
+      return text;
+    };
+    run(40_000);
+    expect(net.said.filter((m) => m.t === "copy").length).toBeGreaterThan(5);
+    expect(most).toBeLessThanOrEqual(2);
+    void ann;
+    void bo;
   });
 
   it("a browser that can't unpack plays from the start, and is never asked for one", () => {
@@ -673,6 +742,16 @@ describe("the seat this browser keeps", () => {
     for (const why of ["nobody", "started", "version", "busy", "flood", "ended", "elsewhere", "split"] as const) expect(seatOver("ended", why), why).toBe(false);
     for (const why of ["gone", "full"] as const) expect(seatOver("ended", why), why).toBe(true);
     expect([seatOver("lobby", null), seatOver("joining", null), seatOver("playing", null)]).toEqual([true, false, false]);
+  });
+
+  it("a battle whose copy broke the page is played from the start once, by this tab", () => {
+    const s = tab(null, { t: 0 });
+    expect(distrusts("K7QM2XP4", s)).toBe(false);
+    distrust("K7QM2XP4", s);
+    expect([distrusts("K7QM2XP4", s), distrusts("K7QM2XP4", s)]).toEqual([true, false]);
+    distrust("K7QM2XP4", s);
+    expect(distrusts("AAAABBBB", s)).toBe(false);
+    distrust("K7QM2XP4", { ...s, session: null });
   });
 
   it("offers the battle left, until it's forgotten; blocked storage is no trouble", () => {

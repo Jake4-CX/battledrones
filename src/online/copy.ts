@@ -39,6 +39,8 @@ const GRIDS = { Uint8Array, Uint8ClampedArray, Int8Array, Uint16Array, Int16Arra
 type Grid = InstanceType<(typeof GRIDS)[keyof typeof GRIDS]>;
 /** The most cells in all of a copy's grids (the largest map has some forty grids of 62,500). */
 const MAX_CELLS = 20_000_000;
+/** The most objects, lists and the like in one copy (the largest seen: 23,000). */
+const MAX_THINGS = 200_000;
 const MAX_DEPTH = 100;
 /** Names and ids: nothing that could be markup where a page shows it. */
 const TEXT = /^[^\u0000-\u001f\u007f<>&"'`\\]{0,200}$/;
@@ -104,7 +106,7 @@ export function readData(text: string): unknown {
   const get = (v: unknown, depth: number): unknown => {
     if (typeof v === "string") return TEXT.test(v) ? v : bad("text");
     if (v === null || typeof v !== "object") return v;
-    if (depth > MAX_DEPTH) return bad("too deep");
+    if (depth > MAX_DEPTH || seen.length > MAX_THINGS) return bad("too much");
     const list = (x: unknown): unknown[] => (Array.isArray(x) ? x : bad("a list"));
     if (Array.isArray(v)) {
       const a: unknown[] = [];

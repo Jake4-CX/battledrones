@@ -208,7 +208,7 @@ export class Room {
   // ------------------------------------------------------------- people ---
 
   /** A page comes in, or comes back: null, or why it can't. */
-  enter(link: Link, hello: { name: string; key: string; page: string; match: string | null; have: number }): EndWhy | null {
+  enter(link: Link, hello: { name: string; key: string; page: string; match: string | null; have: number; plain?: boolean }): EndWhy | null {
     let p = this.people.find((x) => x.key === hello.key);
     const holds = this.setup !== null && hello.match === this.setup.id && hello.have >= 0;
     // (a page of an earlier battle, still on its report: it has no part in this one until its person asks for the rematch)
@@ -251,10 +251,11 @@ export class Room {
     if (holds) p.sent = Math.min(hello.have, this.log.length);
     else {
       // (a fresh page: it plays the battle from the newest copy, or else from the start, and numbers its orders from 0)
-      const from = this.kept?.have ?? 0;
+      const kept = hello.plain ? null : this.kept;
+      const from = kept?.have ?? 0;
       Object.assign(p, { ready: false, copies: false, sent: from, tick: 0, seq: 0, queue: [], over: null, waiting: false });
       this.tell(p, { t: "start", you: p.side, setup: this.setup!, from });
-      if (this.kept) this.sendCopy(p, this.kept);
+      if (kept) this.sendCopy(p, kept);
     }
     if (this.holding) this.tell(p, { t: "hold", side: this.holding });
     this.flush(p);
@@ -300,6 +301,8 @@ export class Room {
         return;
       default:
         if (this.phase === "battle" && !p.waiting) this.inBattle(p, m);
+        // (a copy of a battle that has since ended was no use to it, and there is no log any more)
+        else if (m.t === "whole") this.putOut(p, "gone", p.left);
     }
   }
 
@@ -541,6 +544,8 @@ export class Room {
     else this.emptySince ??= now;
     if (this.phase !== "battle") return;
     if (this.isOver()) {
+      // (somebody may still be playing the end of it)
+      for (const p of this.people) if (p.link && !p.waiting) this.flush(p);
       if (this.people.some((p) => p.waiting)) this.toLobby();
       return;
     }
@@ -618,7 +623,8 @@ export class Room {
   /** Ask the next page in turn for a copy of its world at the next check, unless one is still coming in. */
   private askForCopy(now: number): void {
     const due = this.due;
-    if (due && now - due.since < COPY_WAIT_MS && due.from.link && !due.from.standIn) return;
+    const allHere = !!due?.n && due.parts.length >= due.n;
+    if (due && !allHere && now - due.since < COPY_WAIT_MS && due.from.link && !due.from.standIn) return;
     const [p] = this.people
       .filter((q) => this.playing(q) && q.ready && q.copies && !q.standIn && this.behind(q) <= LAG_TICKS / 2)
       .sort((a, b) => a.asked - b.asked);
@@ -658,6 +664,8 @@ export class Room {
   private hand(p: Person, toAi: boolean): void {
     p.standIn = toAi;
     this.controls.push({ ai: p.side, on: toAi });
+    // (nobody waits for their word on the worlds any more)
+    if (toAi) for (const tick of [...this.told.keys()]) this.count(tick);
   }
 
   /** Send a page the log it doesn't have, as fast as its connection takes it. */
@@ -688,6 +696,13 @@ export class Room {
     if (!told) this.told.set(tick, (told = new Map()));
     if (told.has(p.side)) return;
     told.set(p.side, h);
+    this.count(tick);
+  }
+
+  /** Is this tick's number settled by what the pages have said? */
+  private count(tick: number): void {
+    const told = this.told.get(tick);
+    if (!told) return;
     const count = new Map<string, number>();
     for (const x of told.values()) count.set(x, (count.get(x) ?? 0) + 1);
     const [top, by] = [...count].sort((a, b) => b[1] - a[1])[0]!;
@@ -725,13 +740,13 @@ export class Room {
     p.link.send(JSON.stringify(m));
   }
 
-  private putOut(p: Person, why: EndWhy): void {
+  private putOut(p: Person, why: EndWhy, left = true): void {
     if (this.due?.from === p) this.due = null;
     this.tell(p, { t: "end", why });
     p.link?.close(CLOSE.ended, why);
     p.link = null;
     p.inLobby = false;
-    p.left = true;
+    p.left = left;
   }
 }
 

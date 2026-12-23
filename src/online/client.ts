@@ -25,6 +25,8 @@ const JUMP_AGAIN_MS = 10_000;
 /** The next part of a copy goes out this often, while less than this much waits before it. */
 const PART_MS = 50;
 const PART_ROOM = 4000;
+/** Parts under way at once (the browser doesn't say what waits in the network's own buffers: the server's answer does). */
+const PARTS_OUT = 2;
 
 /** A copy of the battle coming in (REJOIN.md). */
 interface Loading {
@@ -51,6 +53,8 @@ export type ClientOptions = {
   timers?: NetTimers;
   /** What packs a copy of the battle (null: this browser can't). */
   zip?: Zip | null;
+  /** A copy of this battle broke the last page: play it from the start. */
+  noCopy?: boolean;
 } & ({ code: string } | { plan: Plan });
 
 export type LobbyState = Extract<ServerMsg, { t: "lobby" }>;
@@ -100,7 +104,7 @@ export class OnlineClient {
   private loading: Loading | null = null;
   private jumpedAt = -Infinity;
   /** The copy going out, and which connection this is (one made for another is of no use). */
-  private sending: { tick: number; parts: string[]; next: number; timer: unknown } | null = null;
+  private sending: { tick: number; parts: string[]; next: number; timer: unknown; out: number[] } | null = null;
   private links = 0;
 
   constructor(o: ClientOptions) {
@@ -180,13 +184,13 @@ export class OnlineClient {
     this.zip.pack(text, (data) => {
       if (!data || link !== this.links || this.sending || this.phase === "ended" || data.length > PART * MAX_PARTS) return;
       const parts = Array.from({ length: Math.ceil(data.length / PART) }, (_, i) => data.slice(i * PART, (i + 1) * PART));
-      this.sending = { tick, parts, next: 0, timer: this.timers.setInterval(() => this.sendPart(), PART_MS) };
+      this.sending = { tick, parts, next: 0, out: [], timer: this.timers.setInterval(() => this.sendPart(), PART_MS) };
     });
   }
 
   /** This page is far behind: move on to a copy of the battle, if the server has one. */
   catchUp(): void {
-    if (!this.zip || this.loading || !this.connected() || this.clock() - this.jumpedAt < JUMP_AGAIN_MS) return;
+    if (!this.zip || this.o.noCopy || this.loading || !this.connected() || this.clock() - this.jumpedAt < JUMP_AGAIN_MS) return;
     this.jumpedAt = this.clock();
     this.post({ t: "jump" });
   }
@@ -226,8 +230,11 @@ export class OnlineClient {
 
   private sendPart(): void {
     const s = this.sending;
-    if (!s || this.socket.waiting > PART_ROOM) return;
+    if (!s || this.socket.waiting > PART_ROOM || s.out.length >= PARTS_OUT) return;
     this.post({ t: "copy", tick: s.tick, i: s.next, n: s.parts.length, d: s.parts[s.next]! });
+    const at = this.clock();
+    s.out.push(at);
+    this.post({ t: "ping", at });
     if (++s.next < s.parts.length) return;
     this.timers.clearInterval(s.timer);
     this.sending = null;
@@ -245,7 +252,7 @@ export class OnlineClient {
     const { build } = this.o;
     const who = { proto: PROTO, build, name: this.name, key: this.key, page: this.page };
     const m = this.match;
-    if (this.code) this.post({ t: "hello", ...who, code: this.code, match: m?.setup.id ?? null, have: m ? m.have : -1 });
+    if (this.code) this.post({ t: "hello", ...who, code: this.code, match: m?.setup.id ?? null, have: m ? m.have : -1, ...(this.o.noCopy ? { plain: true } : {}) });
     else if ("plan" in this.o) this.post({ t: "create", ...who, plan: this.o.plan });
     if (!m) return;
     if (this.loaded) this.sayReady();
@@ -326,6 +333,7 @@ export class OnlineClient {
         this.holding = m.side;
         return;
       case "pong":
+        if (this.sending) this.sending.out = this.sending.out.filter((at) => at > m.at);
         this.rtt = Math.max(0, this.clock() - m.at);
         return;
       case "end":
@@ -345,7 +353,7 @@ export class OnlineClient {
   private unpacked(l: Loading, text: string | null): void {
     if (this.loading !== l || this.phase === "ended") return;
     this.loading = null;
-    const copy = text === null ? null : l.match.jump(text, l.head!);
+    const copy = text === null ? null : l.match.jump(text, l.head!); // (null, and nothing changed, for one that's no use)
     if (!copy) this.post({ t: "whole", have: l.match.have });
     if (l.fresh) {
       this.memory = copy?.scene ?? null;

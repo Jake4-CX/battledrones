@@ -569,6 +569,59 @@ describe("copies of the battle", () => {
     expect(slow.count("keep")).toBeGreaterThan(1);
   });
 
+  it("somebody goes quiet between two votes: the copy counts as soon as an AI has their seat", () => {
+    const { pages: [ann, bo], page, run } = able(FOUR, "Ann", "Bo");
+    run(8000, [ann!, bo!]);
+    run(4000, [ann!]); // (Bo's phone is locked: no word, but the connection stands)
+    const maker = ann!.count("keep") ? ann! : bo!;
+    expect(maker).toBe(ann);
+    ann!.say(send(100, 0, 1), hash(100, "aa"));
+    run(20_000, [ann!]);
+    const back = page("Bo");
+    back.hello(null, -1, "p2");
+    expect(back.last("copy")).toMatchObject({ tick: 100, h: "aa" });
+  });
+
+  it("one that is all here but can't be settled doesn't hold up the next", () => {
+    const { pages, run } = able(FOUR, "Ann", "Bo", "Cy");
+    run(11_000, pages);
+    const maker = pages.find((p) => p.count("keep"))!;
+    maker.say(send(100, 0, 1), hash(100, "aa"));
+    run(11_000, pages);
+    expect(pages.reduce((n, p) => n + p.count("keep"), 0)).toBe(2);
+  });
+
+  it("the battle is over for the others: a page still in it gets its copy, and the rest of the log", () => {
+    const { pages: [ann, bo], run } = kept("Ann", "Bo");
+    run(30_000, [ann!]);
+    ann!.say(send(300, 0, 1), hash(300, "bb"));
+    ann!.say({ t: "at", have: ann!.log.length, tick: ann!.ticks }, { t: "over", tick: ann!.ticks });
+    run(31_000, [ann!]);
+    bo!.say({ t: "jump" });
+    run(100);
+    expect([bo!.count("copy"), parts(bo!).length]).toEqual([1, 1]);
+  });
+
+  it("one that is no use after the battle has given way to the lobby: the page is told it's gone", () => {
+    const { pages: [ann, bo], page, run } = kept("Ann", "Bo");
+    const back = page("Bo");
+    back.hello(null, -1, "p2");
+    const tick = ann!.ticks;
+    ann!.say({ t: "at", have: ann!.log.length, tick }, { t: "over", tick });
+    page("Ann").hello(null, -1, "p2");
+    run(31_000);
+    back.say({ t: "whole", have: 0 });
+    expect(back.last("end").why).toBe("gone");
+    void bo;
+  });
+
+  it("a page that had trouble with one asks for the battle from the start", () => {
+    const { room, page } = kept("Ann", "Bo");
+    const back = page("Bo");
+    room.enter(back, { name: "Bo", key: key("Bo"), page: "p2", match: null, have: -1, plain: true });
+    expect([back.last("start").from, back.count("copy")]).toEqual([0, 0]);
+  });
+
   it("a link that takes little gets the copy bit by bit, and the log after it", () => {
     const { pages: [ann], page, run } = kept("Ann", "Bo");
     const back = page("Bo");

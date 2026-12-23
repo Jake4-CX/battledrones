@@ -66,7 +66,9 @@ refuses a `WeakMap` anywhere else in `src/sim/ai`.
    can't read it.
 
 A copy still on its way after 60 s is given up, and the next page is asked. The
-most a copy may be is 768,000 characters, nearly four times the largest seen.
+most a copy may be is 768,000 characters, nearly four times the largest seen. At
+most two parts are under way at once, counted by the server's answers, because a
+browser doesn't say what waits in the network's own buffers.
 
 ## Coming back
 
@@ -81,7 +83,12 @@ most a copy may be is 768,000 characters, nearly four times the largest seen.
   not, it asks for the log instead (`whole`) and plays from where it was.
 
 A copy comes from another player's browser, so nothing in it is trusted: only
-plain data is read, the text in it can't carry markup, and sizes are limited.
+plain data is read, the text in it can't carry markup, and sizes are limited (4 million
+characters unpacked, 200,000 objects: four and nine times the largest seen). Everything
+the page needs to play on must be there before it touches its own battle, and
+how an AI's style plays comes from the page itself. If a copy still breaks the page
+within its first ten seconds, the page loads once more and plays from the start
+(`plain`), so nobody can be locked out of a battle by a bad copy.
 Somebody could still alter what the check number doesn't cover, such as an AI's
 plans. The page that used it then falls out of step and is put out, as with any
 page that differs.
@@ -91,6 +98,10 @@ page that differs.
 - **Copy replay JSON** isn't offered on a page that came back through a copy. It
   has no orders from before it. Pages that stayed in have the whole battle.
 - A copy is up to about 20 s old, so that much is still played to catch up.
+- Somebody playing alone whose phone is locked but stays connected has no page to
+  make a newer copy meanwhile. It plays through what it missed, as before.
+- The server's limit on a battle's size counts the log, not the copy, which has
+  its own limit.
 - Restarting the server ends its battles.
 
 ## Measured

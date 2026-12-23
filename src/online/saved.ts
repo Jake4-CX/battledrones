@@ -99,3 +99,23 @@ export function forget(code: string, s: Stores): void {
     }
   }
 }
+
+const WARY = "battledrones.online.nocopy";
+/** A copy of this battle (REJOIN.md) broke the page: the next one plays it from the start. */
+export function distrust(code: string, s: Stores): void {
+  try {
+    s.session?.setItem(WARY, code);
+  } catch {
+    /* blocked storage: it tries a copy again */
+  }
+}
+/** Is this the page after such a one? (Asked once: a later one may try a newer copy.) */
+export function distrusts(code: string, s: Stores): boolean {
+  try {
+    const was = s.session?.getItem(WARY) === code;
+    s.session?.removeItem(WARY);
+    return was;
+  } catch {
+    return false;
+  }
+}

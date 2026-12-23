@@ -146,8 +146,8 @@ export type ServerMsg =
 
 export type ClientMsg =
   | { t: "create"; proto: number; build: string; name: string; key: string; page: string; plan: Plan }
-  /** `page`: this page alone (its orders are numbered by itself); `have`: turn-log events this page holds of `match` (−1: none, a fresh page). */
-  | { t: "hello"; proto: number; build: string; name: string; key: string; page: string; code: string; match: string | null; have: number }
+  /** `page`: this page alone (its orders are numbered by itself); `have`: turn-log events this page holds of `match` (−1: none, a fresh page); `plain`: no copy of it, please (one broke this page). */
+  | { t: "hello"; proto: number; build: string; name: string; key: string; page: string; code: string; match: string | null; have: number; plain?: true }
   | { t: "name"; name: string }
   | { t: "pick"; opener: OpenerId }
   /** Move to this corner. */
@@ -347,7 +347,7 @@ export function readClientMsg(text: string): ClientMsg | null {
     }
     case "hello":
       return int(m.proto) && build(m.build) && isKey(m.key) && isCode(m.code) && int(m.have) && (m.match === null || typeof m.match === "string")
-        ? { t: "hello", proto: m.proto, build: m.build, name: cleanName(m.name), key: m.key, page: pageId(m.page), code: m.code, match: m.match === null ? null : (m.match as string).slice(0, 40), have: m.have }
+        ? { t: "hello", proto: m.proto, build: m.build, name: cleanName(m.name), key: m.key, page: pageId(m.page), code: m.code, match: m.match === null ? null : (m.match as string).slice(0, 40), have: m.have, ...(m.plain === true ? { plain: true } : {}) }
         : null;
     case "name":
       return typeof m.name === "string" ? { t: "name", name: cleanName(m.name) } : null;

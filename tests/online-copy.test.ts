@@ -52,6 +52,11 @@ describe("reading what somebody else sent", () => {
     expect(({} as { x?: number }).x).toBeUndefined();
   });
 
+  it("a little text that means a great many things is refused before it fills the memory", () => {
+    expect(() => readData(`[${Array(300_000).fill("{}").join()}]`)).toThrow();
+    expect(MAX_TEXT).toBeLessThanOrEqual(4_000_000);
+  });
+
   it("the grids of one copy together can't fill the memory", () => {
     const grid = '{"$t":"Float64Array","n":1000000,"r":[1000000,0]}';
     expect(() => readData(`[${Array(100).fill(grid).join()}]`)).toThrow();

@@ -31,6 +31,16 @@ interface TickSpan {
   end: number;
 }
 
+const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && Object.getPrototypeOf(x) === Object.prototype;
+
+/** Has it what `mine` has: the same kinds of things under the same names, grids of the same size? */
+function fits(mine: unknown, theirs: unknown): boolean {
+  if (mine === null || typeof mine !== "object") return mine === null || mine === undefined || typeof theirs === typeof mine;
+  if (!theirs || typeof theirs !== "object" || Object.getPrototypeOf(theirs) !== Object.getPrototypeOf(mine)) return false;
+  if (ArrayBuffer.isView(mine)) return (theirs as Uint8Array).length === (mine as Uint8Array).length;
+  return !isRecord(mine) || Object.entries(mine).every(([k, v]) => fits(v, (theirs as Record<string, unknown>)[k]));
+}
+
 export class BattleMatch {
   readonly world: World;
   readonly setup: BattleSetup;
@@ -238,8 +248,13 @@ export class BattleMatch {
         if (!x || Object.getPrototypeOf(x) !== Object.getPrototypeOf(v)) return null;
         if (ArrayBuffer.isView(v) && (x as Uint8Array).length !== (v as Uint8Array).length) return null;
       }
+      for (const f of sidesOf(this.world)) if (!fits(this.world.fog[f], c.world.fog[f]) || !fits(this.world.factions[f], c.world.factions[f])) return null;
       const seats = new Set<Faction>(this.setup.seats.map((s) => s.side));
-      for (const [f, s, memory] of c.ais) if (!seats.delete(f) || !Object.hasOwn(STRATEGIES, s.strategy.name) || typeof memory !== "object") return null;
+      for (const [f, s, memory] of c.ais) {
+        if (!seats.delete(f) || !Object.hasOwn(STRATEGIES, s.strategy.name) || !Object.hasOwn(DIFFICULTY, s.difficulty) || !isRecord(memory)) return null;
+        // (how each style plays is known here)
+        s.strategy = STRATEGIES[s.strategy.name];
+      }
       if (c.scene && !sceneFits(c.scene)) return null;
       return worldHash(c.world) === at.h ? c : null;
     } catch {

@@ -1,6 +1,7 @@
 /** A battle carried from one page to another (REJOIN.md): the match as every page plays it, copied and moved to a copy. */
 import { describe, expect, it } from "vitest";
 import { chronicleOf, type Chronicle } from "../src/game/chronicle";
+import { packData, readData, type BattleCopy } from "../src/online/copy";
 import { BattleMatch } from "../src/online/match";
 import type { BattleSetup, LogEvent } from "../src/online/protocol";
 import { memoryOf } from "../src/sim/ai/memory";
@@ -85,9 +86,18 @@ describe("a copy of a battle", () => {
       expect(text).toContain(from);
       return text.replace(from, to);
     };
+    // (what the red AI keeps beside its state, replaced)
+    const swapMemory = (by: string) => {
+      const c = readData(text) as BattleCopy;
+      const packed = packData({ ...c, ais: c.ais.map(([f, s, m]) => [f, s, f === "red" ? "HERE" : m]) });
+      expect(packed).toContain('"HERE"');
+      return packed.replace('"HERE"', by);
+    };
     const wrong: [string, string, typeof at][] = [
       ["cut short", text.slice(0, -40), at], ["not a copy", "{}", at], ["nothing", "null", at], ["another tick", text, { ...at, tick: 300 }], ["another number", text, { ...at, h: "00000000" }],
       ["another map", swap('"mapId":"compass-rose"', '"mapId":"continent"'), at], ["another seed", swap('"seed":5', '"seed":6'), at],
+      ["an AI's plans are nothing", swapMemory("null"), at], ["an AI's plans are a list", swapMemory("[]"), at],
+      ["no fog", swap('"fog":{"blue"', '"fog":{"blau"'), at], ["no scrap account", swap('"factions":{"blue"', '"factions":{"blau"'), at],
       ["no units", swap('"units":', '"unitz":'), at], ["a stranger's seat", swap('["green",', '["mauve",'), at]
     ];
     for (const [what, t, w] of wrong) expect(b.match.jump(t, w), what).toBeNull();
@@ -104,6 +114,17 @@ describe("a copy of a battle", () => {
     expect(late.refs).not.toEqual(a.story.refs);
     late.restore({ ...a.story.snapshot(), startGoliaths: { ...a.story.startGoliaths, red: 1 } });
     expect([late.refs, late.startGoliaths.red]).toEqual([a.story.refs, 1]);
+  });
+
+  it("an AI plays by this page's own book, whatever the copy says of its style", () => {
+    const a = new Pretend(FOUR);
+    a.play(200);
+    const { text, at } = a.copy();
+    const c = readData(text) as BattleCopy;
+    const thin = packData({ ...c, ais: c.ais.map(([f, s, m]) => [f, { ...s, strategy: { name: s.strategy.name } }, m]) });
+    const b = new Pretend(FOUR);
+    expect(b.match.jump(thin, at)).not.toBeNull();
+    expect(b.play(300)).toEqual(a.play(300));
   });
 
   it("a decided battle isn't one to come back to", () => {
