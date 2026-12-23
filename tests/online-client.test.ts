@@ -5,7 +5,7 @@
  * "people" are AIs driving their seat's orders on their own page, so the
  * orders cross the wire.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { recordSetup, replay } from "../src/arena/record";
 import { chronicleOf, type Chronicle } from "../src/game/chronicle";
 import { Controller, setLocalSide } from "../src/game/controller";
@@ -618,6 +618,22 @@ describe("what the page shows", () => {
     expect(pages[1]!.feed!.opponent).toBe("Ann");
     expect(pages[1]!.feed!.duel.asks?.resign).toBe("Resign? Ann wins.");
   });
+  it("behind, it hurries until its seat is nearly its own again; level, it keeps the pace", () => {
+    const { pages, run } = battle(1, FOUR, false);
+    run(3000);
+    const f = pages[0]!.feed!;
+    const at = (ahead: number) => {
+      const s = vi.spyOn(f.match, "sealed").mockReturnValue(f.world.tick + ahead);
+      const v = f.speed();
+      s.mockRestore();
+      return v;
+    };
+    expect([500, 200, 40].map(at)).toEqual([60, 40, 8]);
+    expect(at(13)).toBeGreaterThanOrEqual(3);
+    expect(at(10)).toBe(1.5);
+    expect([at(3), at(0)]).toEqual([1, 0.95]);
+  });
+
   it("whom it waits for", () => {
     const { pages, run } = battle(2, FOUR, false);
     run(1000);

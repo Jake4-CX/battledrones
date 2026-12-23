@@ -224,7 +224,8 @@ export class OnlineFeed implements MatchFeed {
   /** Catch up on log it holds, and keep a couple of ticks in hand. */
   speed(): number {
     const ahead = this.match.sealed() - this.world.tick;
-    if (ahead > 30) return Math.min(CATCH_UP_MAX, ahead / 5);
+    // (the seat is its person's again within a dozen ticks: no dawdling on the way there)
+    if (ahead > 12) return Math.min(CATCH_UP_MAX, Math.max(4, ahead / 5));
     if (ahead > 8) return 1.5;
     if (ahead > 4) return 1.1;
     return ahead <= 1 ? 0.95 : 1;

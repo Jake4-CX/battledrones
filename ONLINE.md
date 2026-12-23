@@ -226,4 +226,4 @@ of which the game is 45.
   over real sockets.
 - `npx vite-node tools/online-smoke.ts` (part of `npm run lab -- check --full`):
   three browsers play a two against two through our server: a reload, a Leave and
-  back, a page offline, the end, a rematch; then a duel.
+  back, a page offline, the end, a rematch; somebody alone who reloads; then a duel.

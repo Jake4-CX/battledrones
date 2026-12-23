@@ -13,7 +13,8 @@ desktop PC, and longer on a phone.
 
 ## Goals
 
-- Back in the battle within seconds, on every map, however long it has gone on.
+- Back in the battle within seconds, however long it has gone on. (A slow phone
+  in the very largest battles needs longer: see Measured.)
 - It works for somebody playing alone against AIs, with no other page to ask.
 - A phone that was locked for minutes catches up the same way.
 - The battle, the AIs' plans and the end report are exactly what they would
@@ -65,7 +66,7 @@ refuses a `WeakMap` anywhere else in `src/sim/ai`.
    can't read it.
 
 A copy still on its way after 60 s is given up, and the next page is asked. The
-most a copy may be is 768,000 characters, four times the largest seen.
+most a copy may be is 768,000 characters, nearly four times the largest seen.
 
 ## Coming back
 
@@ -92,6 +93,31 @@ page that differs.
 - A copy is up to about 20 s old, so that much is still played to catch up.
 - Restarting the server ends its battles.
 
+## Measured
+
+A page coming back to a copy 20 s old, the oldest it gets (2026-12-23, Chrome on
+this PC; the phone is its screen size with the processor slowed four times).
+From joining until the battle is on screen, and until it has caught up:
+
+| Battle | Desktop | Phone |
+|---|---|---|
+| Compass Rose, 12 min, 135 units | 1.4 s, 3.3 s | 3.9 s, 8.6 s |
+| Continent, 15 min, 239 units | 2.3 s, 4.7 s | 8.3 s, 26 s |
+| Continent, 33 min, 408 units | 2.4 s, 5.9 s | 8.5 s, 106 s |
+
+The last one is the simulation's doing, not the copy's: with 408 units that phone
+plays 14 ticks a second at best, against the 10 a second the battle goes on at. Four
+fifths of the time goes to the simulation, nearly none to drawing. A faster
+simulation is the next step.
+
+- **Size:** 59,000 characters sent on Compass Rose at 12 min, 110,000 and 207,000
+  on Continent at 15 and 33.
+- **Making one** takes 10 to 28 ms on the desktop and 17 to 82 ms on the phone, a
+  frame or two every 20 s, shared between the players.
+- **The server** with a copy of 60,000 characters from every battle every 20 s:
+  200 battles take 16% of a processor core and 115 MB, 400 take 35% and 167 MB,
+  and ticks are no later than before.
+
 ## Testing
 
 - The packer: every kind of value, shared objects, and refusal of anything else.
@@ -101,5 +127,4 @@ page that differs.
   story the same to the end.
 - `tools/online-smoke.ts`: in real browsers, a reload that must come back
   through a copy, a person alone, and a page left behind for over a minute.
-- Late on Continent: the time to come back at a phone's size and a quarter of
-  the processor.
+- Pages opened in Chrome from copies of long battles (above).
