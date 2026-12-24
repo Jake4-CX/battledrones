@@ -10,6 +10,8 @@
 //   4. Rematch: the host and Ann are back in one lobby under the same link. Both leave.
 //   5. Somebody alone against AIs reloads, and carries on where they were.
 //   6. A duel of two on Riverlands, to a resignation.
+//   7. The list of games (PUBLIC-GAMES.md): a public one is joined from it, its guest is removed, and it goes off
+//      the list when it is for friends only.
 //
 // Fails on any console error. Prints "ONLINE SMOKE OK".
 // Usage: npm run build && npx vite-node tools/online-smoke.ts [--shots] [--url=http://localhost:8080/]
@@ -143,6 +145,7 @@ const standIns = (p: Someone): Promise<string[]> => p.page.evaluate(() => [...(w
 async function makeBattle(p: Someone, name: string): Promise<string> {
   await p.page.goto(BASE, { waitUntil: "networkidle" });
   await tap(p, "#play-online");
+  await tap(p, "#on-private");
   await p.page.waitForSelector("#on-seats .on-seat", { timeout: 30_000 });
   await p.page.locator("#on-name").fill(name);
   await p.page.locator("#on-name").press("Enter");
@@ -313,6 +316,49 @@ try {
   check(/VICTORY/.test(ends[0]!) && /DEFEAT/.test(ends[1]!), `the duel's reports: ${ends.join(" | ")}`);
   check(await cy.page.locator("#copy-replay").count(), "a page that saw it all doesn't offer its replay");
   await all([cy, di], (p) => shot(p, "6-report"));
+  await all([cy, di], (p) => p.page.context().close());
+
+  log("7. the list of games");
+  const flo = await someone("flo", "compass-rose", 390, 844), gus = await someone("gus", "riverlands", 360, 740), hal = await someone("hal", "riverlands", 1280, 720);
+  three.push(flo, gus, hal);
+  const list = async (p: Someone) => {
+    await p.page.goto(BASE, { waitUntil: "networkidle" });
+    await tap(p, "#play-online");
+  };
+  const sees = (p: Someone, sel: string, what: RegExp) => p.page.waitForFunction(([q, re]) => new RegExp(re!).test(document.querySelector<HTMLElement>(q!)?.innerText ?? ""), [sel, what.source], { timeout: 15_000, polling: 100 }).catch(() => fail(`${p.name}: no ${what} in ${sel}`));
+  await all([flo, gus, hal], list);
+  await sees(flo, "#on-games", /No games are waiting/);
+  const guest = await flo.page.locator("#on-guest").inputValue();
+  check(/^Guest \d{4}$/.test(guest), `a guest's name: "${guest}"`);
+  await shot(flo, "7-empty");
+  await tap(flo, "#on-public");
+  await flo.page.waitForSelector("#on-seats .on-seat", { timeout: 30_000 });
+  await sees(flo, "#on-open .on", /Anyone/);
+  for (const p of [gus, hal]) await sees(p, "#on-games", new RegExp(`Compass Rose[^]*${guest}'s game · 1 of 4 players`));
+  await all([gus, hal], (p) => shot(p, "7-list"));
+  await gus.page.locator("#on-guest").fill("Gus");
+  await tap(gus, "[data-join]");
+  await gus.page.waitForSelector(".on-seat.me", { timeout: 30_000 });
+  await sees(flo, "#on-seats", /Gus/);
+  await sees(hal, "#on-games", /2 of 4 players/);
+  check(await gus.page.locator("#on-open button").first().isDisabled(), "a guest can change who may join");
+  check(!(await gus.page.locator("[data-remove]").count()), "a guest can remove somebody");
+  await shot(gus, "7-joined");
+  await tap(flo, "[data-remove]");
+  await shot(flo, "7-sure");
+  await tap(flo, "[data-remove].sure");
+  await sees(gus, "#on-body", /removed you/);
+  await sees(flo, "#on-seats", /^(?![^]*Gus)/);
+  await shot(gus, "7-removed");
+  await tap(gus, "#on-leave");
+  await sees(gus, "#on-games", /No games are waiting/);
+  await sees(hal, "#on-games", /1 of 4 players/);
+  await tap(flo, '#on-open [data-open=""]');
+  await sees(hal, "#on-games", /No games are waiting/);
+  await tap(flo, "#on-leave");
+  await sees(flo, "#on-games", /No games are waiting/);
+  await tap(flo, ".on-gamesheet .sheet-close");
+  check(!(await flo.page.locator(".sheet-wrap").count()) && (await flo.page.locator("#play-online").isEnabled()) && flo.page.url() === BASE, "closing the list doesn't lead to the menu");
 } catch (e) {
   fail(e instanceof Error ? e.stack ?? e.message : String(e));
   await all(three, (p) => shot(p, "9-failed").catch(() => undefined));

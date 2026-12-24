@@ -12,6 +12,7 @@ import { gzip } from "node:zlib";
 import { WebSocketServer, type WebSocket } from "ws";
 import { Battles } from "../src/online/battles";
 import { MAX_IN } from "../src/online/protocol";
+import { addressOf } from "./address";
 
 const pack = promisify(gzip);
 /** How often every battle's clock is looked at. */
@@ -22,13 +23,17 @@ const ALIVE_MS = 20_000;
 export interface BattleOptions {
   /** The most battles at once. */
   max?: number;
+  /** The most of them made from one address (0: no limit). */
+  perAddress?: number;
+  /** A proxy of ours stands in front, and says in X-Forwarded-For who connects. */
+  proxy?: boolean;
   /** Other sites whose pages may connect (`https://drones.example`): the server's own always may. */
   origins?: readonly string[];
 }
 
 export interface BattleHost {
   readonly battles: Battles;
-  /** Answer a plain request about battles (/play/<code>, /play/health): false if it isn't one. */
+  /** Answer a plain request about battles (/play/<code>, /play/list, /play/health): false if it isn't one. */
   answer(req: IncomingMessage, res: ServerResponse): boolean;
   close(): void;
 }
@@ -36,6 +41,9 @@ export interface BattleHost {
 /** Is this a page's connection to its battle? */
 const forBattle = (req: IncomingMessage): boolean => pathOf(req).endsWith("/play");
 const pathOf = (req: IncomingMessage): string => (req.url ?? "/").split(/[?#]/)[0]!;
+
+/** ?build=…: which build of the game asks. */
+const buildOf = (req: IncomingMessage): string => new URLSearchParams((req.url ?? "").split("?")[1] ?? "").get("build") ?? "";
 
 /** Only the game's own pages: another site's could play in somebody's name. (Browsers always say where a page is from; tools don't.) */
 function ownPage(req: IncomingMessage, origins: readonly string[]): boolean {
@@ -53,7 +61,7 @@ function ownPage(req: IncomingMessage, origins: readonly string[]): boolean {
 /** Battles at /play on an HTTP server that is already there. */
 export function attachBattles(http: Server, o: BattleOptions = {}): BattleHost {
   const max = o.max ?? 200;
-  const battles = new Battles({ max });
+  const battles = new Battles({ max, perAddress: o.perAddress ?? 10 });
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_IN * 4 });
   const alive = new WeakSet<WebSocket>();
 
@@ -69,7 +77,7 @@ export function attachBattles(http: Server, o: BattleOptions = {}): BattleHost {
         send: (text) => ws.readyState === ws.OPEN && ws.send(text),
         close: (code, why) => ws.close(code, why),
         buffered: () => ws.bufferedAmount
-      });
+      }, addressOf(req.socket.remoteAddress, String(req.headers["x-forwarded-for"] ?? ""), !!o.proxy));
       ws.on("message", (data, binary) => {
         alive.add(ws);
         if (!binary) session.message(String(data));
@@ -95,7 +103,7 @@ export function attachBattles(http: Server, o: BattleOptions = {}): BattleHost {
       const what = /\/play\/([0-9A-Za-z]+)$/.exec(pathOf(req))?.[1];
       if (!what || req.method !== "GET") return false;
       const phase = battles.status(what.toUpperCase());
-      const body = what === "health" ? { battles: battles.count, players: wss.clients.size, max } : phase ? { phase } : null;
+      const body = what === "list" ? battles.list(buildOf(req)) : what === "health" ? { battles: battles.count, players: wss.clients.size, max } : phase ? { phase } : null;
       res.writeHead(body ? 200 : 404, { "Content-Type": "application/json", "Cache-Control": "no-store" });
       res.end(JSON.stringify(body));
       return true;

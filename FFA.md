@@ -7,7 +7,7 @@ with four-way rotational symmetry. On them you can:
 
 - play a free-for-all against two or three AI commanders (**▶ Play**; a corner can be left empty, OPPONENTS.md), or a duel against one;
 - watch four AIs fight it out (**🤖 Watch AI vs AI**);
-- battle up to three friends online (**🌐 Battle friends online (up to 4)**), in
+- battle up to three friends online (**🌐 Play online**), in
   teams or not: ONLINE.md. Seats nobody takes go to AI commanders.
 
 The sound duel stays two-player: on a four-player map its button is hidden.

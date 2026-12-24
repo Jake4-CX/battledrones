@@ -100,6 +100,28 @@ export function forget(code: string, s: Stores): void {
   }
 }
 
+const OUT = "battledrones.online.out";
+/** The last so many games this browser was put out of. */
+const OUT_MAX = 50;
+const outOf = (s: Stores): string[] => {
+  try {
+    const v = JSON.parse(s.local?.getItem(OUT) ?? "[]") as unknown;
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+};
+/** Whoever leads this game put this person out of it (PUBLIC-GAMES.md): it is shut to them, and there is no seat to come back to. */
+export function shutOut(code: string, s: Stores): void {
+  forget(code, s);
+  try {
+    s.local?.setItem(OUT, JSON.stringify([...outOf(s).filter((x) => x !== code), code].slice(-OUT_MAX)));
+  } catch {
+    /* blocked storage: the server still knows this page */
+  }
+}
+export const isShutOut = (code: string, s: Stores): boolean => outOf(s).includes(code);
+
 const WARY = "battledrones.online.nocopy";
 /** A copy of this battle (REJOIN.md) broke the page: the next one plays it from the start. */
 export function distrust(code: string, s: Stores): void {

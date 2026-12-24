@@ -6,17 +6,17 @@ import { Room, type Link } from "../src/online/room";
 
 const key = (n: string) => n.toLowerCase().padEnd(16, "k");
 
-function server(max = 3) {
+function server(max = 3, perAddress = 0) {
   let now = 0;
-  const battles = new Battles({ max, now: () => now });
-  const connect = () => {
+  const battles = new Battles({ max, perAddress, now: () => now });
+  const connect = (from: string | null = null) => {
     const got: ServerMsg[] = [];
     const link: Link & { closed: number | null } = { closed: null, send: (t) => void got.push(readServerMsg(t)!), close: (code) => void (link.closed ??= code), buffered: () => 0 };
-    const session = battles.connect(link);
+    const session = battles.connect(link, from);
     const say = (m: object) => session.message(JSON.stringify(m));
     return {
       got, link, session, say,
-      create: (name = "Ann") => say({ t: "create", proto: PROTO, build: "b", name, key: key(name), plan: { map: "riverlands", mutators: [], seats: {} } }),
+      create: (name = "Ann", more: object = {}) => say({ t: "create", proto: PROTO, build: "b", name, key: key(name), plan: { map: "riverlands", mutators: [], seats: {} }, ...more }),
       hello: (code: string, name = "Bo", more: object = {}) => say({ t: "hello", proto: PROTO, build: "b", name, key: key(name), code, match: null, have: -1, ...more }),
       get code() {
         return (got.find((m) => m.t === "lobby") as { code: string }).code;
@@ -154,5 +154,89 @@ describe("battles on one server", () => {
     wait(LONGEST_MS + 2000);
     expect(a.why).toBe("gone");
     expect(battles.count).toBe(0);
+  });
+});
+
+describe("the list of games", () => {
+  it("public ones waiting for players, the longest waiting first, and how many battles are fought", () => {
+    const { battles, connect, wait } = server(9);
+    const [a, b, c, d] = [connect(), connect(), connect(), connect()];
+    a.create("Ann", { open: true });
+    wait(2000);
+    b.create("Bo", { open: true });
+    c.create("Cy");
+    d.create("Di", { open: true });
+    expect(battles.list("b").games.map((g) => g.by)).toEqual(["Ann", "Bo", "Di"]);
+    expect(battles.list("b").games[0]).toMatchObject({ code: a.code, people: 1, of: 2 });
+    a.say({ t: "start" });
+    c.say({ t: "start" });
+    expect(battles.list("b")).toMatchObject({ games: [{ by: "Bo" }, { by: "Di" }], fighting: 2 });
+    b.say({ t: "bye" });
+    expect(battles.list("b").games.map((g) => g.by)).toEqual(["Di"]);
+  });
+  it("a battle everybody has left, or finished, isn't being fought", () => {
+    const { battles, connect } = server(9);
+    const [a, b, c] = [connect(), connect(), connect()];
+    for (const [p, name] of [[a, "Ann"], [b, "Bo"], [c, "Cy"]] as const) {
+      p.create(name);
+      p.say({ t: "start" });
+    }
+    expect(battles.list("b").fighting).toBe(3);
+    a.session.closed();
+    b.say({ t: "bye" });
+    c.say({ t: "over", tick: 0 });
+    expect(battles.list("b").fighting).toBe(0);
+  });
+  it("only those a page of this build can join, and never more than fifty", () => {
+    const { battles, connect } = server(200);
+    for (let i = 0; i < 60; i++) connect().create(`P${i}`, { open: true });
+    connect().create("Old", { open: true, build: "a" });
+    expect(battles.list("b").games).toHaveLength(50);
+    expect(battles.list("a").games.map((g) => g.by)).toEqual(["Old"]);
+    expect(battles.list("c").games).toEqual([]);
+  });
+});
+
+describe("games from one address", () => {
+  it("only so many at once; others aren't held up", () => {
+    const { connect, battles } = server(9, 2);
+    const mine = [connect("1.2.3.4"), connect("1.2.3.4"), connect("1.2.3.4")];
+    mine.forEach((p, i) => p.create(`A${i}`));
+    const other = connect("5.6.7.8"), guest = connect("1.2.3.4");
+    other.create("Bo");
+    guest.hello(other.code, "Cy"); // (joining is no game of one's own)
+    expect([...mine, other, guest].map((p) => p.why)).toEqual([undefined, undefined, "many", undefined, undefined]);
+    expect(battles.count).toBe(3);
+    mine[0]!.say({ t: "bye" });
+    mine[0]!.session.closed();
+    battles.pump();
+    const again = connect("1.2.3.4");
+    again.create("A4");
+    expect(again.why).toBeUndefined();
+  });
+  it("an empty lobby of theirs gives way after a minute, never one of somebody else's", () => {
+    const { connect, battles, wait } = server(9, 1);
+    const a = connect("1.2.3.4"), other = connect("5.6.7.8");
+    a.create("Ann");
+    other.create("Bo");
+    a.session.closed();
+    other.session.closed();
+    wait(5000);
+    const soon = connect("1.2.3.4");
+    soon.create("Ann2");
+    expect(soon.why).toBe("many");
+    wait(60_000);
+    const later = connect("1.2.3.4");
+    later.create("Ann3");
+    expect([later.why, battles.status(a.code), battles.status(other.code)]).toEqual([undefined, null, "lobby"]);
+  });
+  it("no limit where none is set, or the address isn't known", () => {
+    const free = server(9), blind = server(9, 1);
+    for (let i = 0; i < 4; i++) {
+      const p = free.connect("1.2.3.4"), q = blind.connect(null);
+      p.create(`A${i}`);
+      q.create(`B${i}`);
+      expect([p.why, q.why]).toEqual([undefined, undefined]);
+    }
   });
 });

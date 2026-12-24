@@ -147,3 +147,45 @@ describe("battles over WebSockets", () => {
     expect(await p.closed()).toBe(4004);
   });
 });
+
+describe("the list of games", () => {
+  const list = async (build: string) => {
+    const r = await get(`/play/list?build=${build}`);
+    expect(r.status).toBe(200);
+    expect(r.headers["cache-control"]).toBe("no-store");
+    return JSON.parse(String(r.body));
+  };
+  it("a public game is on it for pages of its build", async () => {
+    const a = page();
+    await a.open();
+    a.say(hello("Ann", { t: "create", open: true, build: "x+y z", plan: { map: "riverlands", mutators: [], seats: {} } }));
+    const { code } = await a.told("lobby");
+    expect((await list(encodeURIComponent("x+y z"))).games).toMatchObject([{ code, by: "Ann", people: 1, of: 2 }]);
+    expect((await list("other")).games).toEqual([]);
+    expect((await get("/play/list")).status).toBe(200);
+    expect((await get("/play/list?build=%E0%A4%A")).status).toBe(200); // (nonsense: no games, and no harm)
+    a.say({ t: "bye" });
+    a.ws.close();
+  });
+});
+
+describe("whose connection it is", () => {
+  it("by its address; an IPv6 home by the first half of it; a proxy's word only when told to take it", async () => {
+    const { addressOf } = await import(/* @vite-ignore */ ["..", "server", "address.ts"].join("/"));
+    expect(addressOf("1.2.3.4", undefined, false)).toBe("1.2.3.4");
+    expect(addressOf("::ffff:1.2.3.4", undefined, false)).toBe("1.2.3.4");
+    expect(addressOf("2001:db8:1:2:3:4:5:6", undefined, false)).toBe("2001:db8:1:2");
+    expect(addressOf("2001:db8:1:2:ffff::1", undefined, false)).toBe("2001:db8:1:2");
+    expect(addressOf("2001:db8::1", undefined, false)).toBe("2001:db8:0:0");
+    expect(addressOf("::1", undefined, false)).toBe("0:0:0:0");
+    expect(addressOf("fe80::1%eth0", undefined, false)).toBe("fe80:0:0:0");
+    expect(addressOf("10.0.0.1", "9.9.9.9", false)).toBe("10.0.0.1");
+    // (only the last was written by our proxy; whoever connects may send the others)
+    expect(addressOf("10.0.0.1", "9.9.9.9, 1.2.3.4", true)).toBe("1.2.3.4");
+    expect(addressOf("10.0.0.1", "9.9.9.9, [2001:db8:1:2::7]:443", true)).toBe("2001:db8:1:2");
+    expect(addressOf("10.0.0.1", "1.2.3.4:5678", true)).toBe("1.2.3.4");
+    expect(addressOf("10.0.0.1", undefined, true)).toBe("10.0.0.1");
+    expect(addressOf("10.0.0.1", "junk", true)).toBe("10.0.0.1");
+    expect(addressOf(undefined, undefined, false)).toBeNull();
+  });
+});

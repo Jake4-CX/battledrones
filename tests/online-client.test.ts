@@ -15,7 +15,7 @@ import { OnlineFeed, type FeedEnv } from "../src/online/feed";
 import { packData, readData, type BattleCopy } from "../src/online/copy";
 import type { Plan } from "../src/online/protocol";
 import { DROP_MS } from "../src/online/room";
-import { myKey, remember, letGo, unfinished, forget, distrust, distrusts, type Stores, seatOver } from "../src/online/saved";
+import { distrust, distrusts, forget, isShutOut, letGo, myKey, remember, savedKey, seatOver, shutOut, type Stores, unfinished } from "../src/online/saved";
 import type { NetTimers, SocketLike } from "../src/online/socket";
 import type { Zip } from "../src/online/zip";
 import { createAiState, tickAi, type AiState } from "../src/sim/ai/commander";
@@ -742,6 +742,21 @@ describe("the seat this browser keeps", () => {
     for (const why of ["nobody", "started", "version", "busy", "flood", "ended", "elsewhere", "split"] as const) expect(seatOver("ended", why), why).toBe(false);
     for (const why of ["gone", "full"] as const) expect(seatOver("ended", why), why).toBe(true);
     expect([seatOver("lobby", null), seatOver("joining", null), seatOver("playing", null)]).toEqual([true, false, false]);
+  });
+
+  it("a game this person was put out of stays shut to this browser", () => {
+    const at = { t: 0 }, s = tab(store(), at);
+    remember("K7QM2XP4", "k".repeat(20), s);
+    expect(isShutOut("K7QM2XP4", s)).toBe(false);
+    shutOut("K7QM2XP4", s);
+    expect([isShutOut("K7QM2XP4", s), isShutOut("AAAABBBB", s)]).toEqual([true, false]);
+    // (and there is nothing to come back to)
+    expect([unfinished(s), savedKey("K7QM2XP4", s)]).toEqual([null, null]);
+    for (let i = 0; i < 80; i++) shutOut(`AAAA${1000 + i}`, s);
+    expect([isShutOut("AAAA1079", s), isShutOut("K7QM2XP4", s)]).toEqual([true, false]); // (not kept without end)
+    const none = { ...s, local: null, session: null };
+    shutOut("K7QM2XP4", none);
+    expect(isShutOut("K7QM2XP4", none)).toBe(false);
   });
 
   it("a battle whose copy broke the page is played from the start once, by this tab", () => {

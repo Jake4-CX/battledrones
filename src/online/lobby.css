@@ -74,6 +74,36 @@
 .on-says { margin: 14px 0; font-size: 16px; font-weight: 700; line-height: 1.4; }
 .on-says.bad { color: #ffb3a8; }
 
+.on-open button:disabled { cursor: default; }
+.on-open button:disabled:not(.on) { opacity: 0.45; }
+.on-acts .on-remove { padding: 0 10px; font-size: 13px; color: #ffb3a8; }
+.on-acts .on-remove.sure { background: #7a2418; color: #fff; }
+
+/* the games to join (games.ts) */
+/* (a long list scrolls by itself: a new game is never far down) */
+.on-games { display: flex; flex-direction: column; gap: 6px; max-height: max(38vh, 150px); overflow-y: auto; overscroll-behavior: contain; }
+.on-game { flex: none; }
+.on-game {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(12, 18, 28, 0.6);
+}
+.on-what { flex: 1; min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
+.on-what b, .on-what small { display: block; }
+.on-what b { font-size: 15px; }
+.on-what small { color: var(--dim); font-size: 13px; font-weight: 600; }
+.on-game .cta { flex: none; width: auto; margin: 0; padding: 0 18px; min-height: 44px; font-size: 15px; }
+.on-none { margin: 4px 0; color: var(--dim); font-size: 14px; font-weight: 600; line-height: 1.4; }
+.on-none.bad { color: #ffb3a8; }
+#on-fighting:empty { display: none; }
+.on-newlbl small { display: inline-block; margin-left: 6px; font-weight: 600; opacity: 0.8; }
+.on-new { display: flex; flex-wrap: wrap; gap: 8px; }
+.on-new .cta { flex: 1 1 190px; width: auto; margin: 0; min-height: 48px; font-size: 16px; }
+
 /* in the battle: whom it waits for, a connection that went quiet */
 .online-status {
   position: absolute;

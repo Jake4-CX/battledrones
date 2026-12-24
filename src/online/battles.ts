@@ -3,7 +3,7 @@
  * by their code, forgets them, and stands between a page's connection and its
  * battle. No sockets or timers of its own: server/serve.ts gives it both.
  */
-import { CODE_ALPHABET, CODE_LENGTH, MAX_IN, PROTO, readClientMsg, type EndWhy } from "./protocol";
+import { CODE_ALPHABET, CODE_LENGTH, MAX_IN, MAX_LIST, PROTO, readClientMsg, type EndWhy, type GameList } from "./protocol";
 import { CLOSE, Room, type Link } from "./room";
 
 /** A battle nobody is connected to is kept this long. */
@@ -23,6 +23,8 @@ const BURST = 120;
 export interface BattlesOptions {
   /** The most battles at once. */
   max: number;
+  /** The most of them made from one address (0 or none: no limit). */
+  perAddress?: number;
   /** Milliseconds, never backwards. */
   now?: () => number;
 }
@@ -43,10 +45,12 @@ export class Battles {
   /** Connections that haven't come into a battle yet, and since when. */
   private readonly strangers = new Map<Link, number>();
   private readonly max: number;
+  private readonly perAddress: number;
   private readonly now: () => number;
 
   constructor(o: BattlesOptions) {
     this.max = o.max;
+    this.perAddress = o.perAddress ?? 0;
     this.now = o.now ?? (() => performance.now());
   }
 
@@ -57,6 +61,13 @@ export class Battles {
   /** Is this battle here, and is it in its lobby or being fought? */
   status(code: string): "lobby" | "battle" | null {
     return this.rooms.get(code)?.phase ?? null;
+  }
+
+  /** The games a page of this build can join (PUBLIC-GAMES.md), the longest waiting first. */
+  list(build: string): GameList {
+    const rooms = [...this.rooms.values()];
+    const games = rooms.filter((r) => r.build === build).sort((a, b) => a.since - b.since).map((r) => r.listing()).filter((g) => g !== null);
+    return { games: games.slice(0, MAX_LIST), fighting: rooms.filter((r) => r.fought).length };
   }
 
   /** Every battle's clock. Call a few dozen times a second. */
@@ -74,11 +85,19 @@ export class Battles {
     }
   }
 
-  /** Room for one more battle, if need be in place of a lobby everyone has been away from for a while. */
-  private hasPlace(): boolean {
-    if (this.rooms.size < this.max) return true;
+  /** Is there room for one more battle, or why not? */
+  private noPlace(from: string | null): "busy" | "many" | null {
+    const theirs = (r: Room) => r.from === from;
+    if (this.perAddress && from !== null && !this.fits(this.perAddress, theirs)) return "many";
+    return this.fits(this.max, () => true) ? null : "busy";
+  }
+
+  /** Fewer than `max` of these battles, if need be without a lobby everyone has been away from for a while. */
+  private fits(max: number, these: (r: Room) => boolean): boolean {
+    const rooms = [...this.rooms.values()].filter(these);
+    if (rooms.length < max) return true;
     const now = this.now();
-    const [longest] = [...this.rooms.values()]
+    const [longest] = rooms
       .filter((r) => r.phase === "lobby" && r.emptySince !== null && now - r.emptySince >= SPARE_MS)
       .sort((a, b) => a.emptySince! - b.emptySince!);
     if (longest) this.drop(longest);
@@ -112,8 +131,8 @@ export class Battles {
     this.rooms.clear();
   }
 
-  /** A page has connected. */
-  connect(link: Link): Session {
+  /** A page has connected, from this address (null: not known). */
+  connect(link: Link, from: string | null = null): Session {
     let room: Room | null = null;
     let over = false;
     let tokens = BURST;
@@ -155,10 +174,11 @@ export class Battles {
           if (!into) return refuse("gone");
           if (into.build !== m.build) return refuse("version");
         } else {
-          if (!this.hasPlace()) return refuse("busy");
+          const no = this.noPlace(from);
+          if (no) return refuse(no);
           let code = newCode();
           while (this.rooms.has(code)) code = newCode();
-          into = new Room({ code, build: m.build, plan: m.plan, now: this.now, random: Math.random });
+          into = new Room({ code, build: m.build, plan: m.plan, open: !!m.open, from, now: this.now, random: Math.random });
           this.rooms.set(code, into);
         }
         const there = into;

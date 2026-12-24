@@ -8,3 +8,6 @@ services:
       - "8080:8080"
     environment:
       MAX_BATTLES: 200
+      # The most games one address may have open at once (0: no limit). Docker may show everyone as one address:
+      # raise it for more than 10 games at a time. Behind a proxy of your own, add PROXY: 1
+      PER_ADDRESS: 10
