@@ -3,15 +3,16 @@ import { isIP } from "node:net";
 
 /** An address as it is counted: IPv4 whole, IPv6 its first half (a home has all of the rest to itself). Null: none. */
 function counted(text: string): string | null {
-  const bare = text.trim().replace(/^\[(.*)\](:\d+)?$/, "$1").replace(/%.*$/, "").replace(/^::ffff:(?=\d+\.)/i, "").replace(/^(\d+\.\d+\.\d+\.\d+):\d+$/, "$1");
+  const bare = text.trim().replace(/^\[(.*)\](:\d+)?$/, "$1").replace(/%.*$/, "").replace(/^(\d+\.\d+\.\d+\.\d+):\d+$/, "$1");
   if (isIP(bare) === 4) return bare;
   if (isIP(bare) !== 6) return null;
-  const [head, tail] = bare.toLowerCase().split("::");
-  const groups = (s: string | undefined) => (s ? s.split(":") : []);
-  const front = groups(head), back = groups(tail);
-  // (`::` stands for as many zeroes as are missing from the eight; a dotted end counts for two)
-  const missing = tail === undefined ? 0 : 8 - front.length - back.length - (bare.includes(".") ? 1 : 0);
-  return [...front, ...Array<string>(missing).fill("0"), ...back].slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":");
+  // the eight numbers of it: a dotted end is two of them, and `::` as many zeroes as are missing
+  const hex = bare.replace(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/, (_, a, b, c, d) => `${(+a * 256 + +b).toString(16)}:${(+c * 256 + +d).toString(16)}`);
+  const [front, back] = hex.split("::").map((s) => (s ? s.split(":") : []));
+  const all = (back ? [...front!, ...Array<string>(8 - front!.length - back.length).fill("0"), ...back] : front!).map((g) => parseInt(g, 16));
+  // (an IPv4 address in IPv6 dress, as a server that listens to both sees it)
+  if (all.slice(0, 5).every((n) => n === 0) && all[5] === 0xffff) return [all[6]! >> 8, all[6]! & 255, all[7]! >> 8, all[7]! & 255].join(".");
+  return all.slice(0, 4).map((n) => n.toString(16)).join(":");
 }
 
 /**

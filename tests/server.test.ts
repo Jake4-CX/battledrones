@@ -179,6 +179,7 @@ describe("whose connection it is", () => {
     expect(addressOf("2001:db8::1", undefined, false)).toBe("2001:db8:0:0");
     expect(addressOf("::1", undefined, false)).toBe("0:0:0:0");
     expect(addressOf("fe80::1%eth0", undefined, false)).toBe("fe80:0:0:0");
+    for (const x of ["::ffff:102:304", "0:0:0:0:0:ffff:1.2.3.4", "::FFFF:1.2.3.4", "0:0:0:0:0:ffff:0102:0304"]) expect(addressOf(x, undefined, false), x).toBe("1.2.3.4");
     expect(addressOf("10.0.0.1", "9.9.9.9", false)).toBe("10.0.0.1");
     // (only the last was written by our proxy; whoever connects may send the others)
     expect(addressOf("10.0.0.1", "9.9.9.9, 1.2.3.4", true)).toBe("1.2.3.4");

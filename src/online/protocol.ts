@@ -116,6 +116,8 @@ export interface SeatView {
   team: TeamId | null;
   /** Who sits here (null: it's free). */
   name: string | null;
+  /** Their number here, by when they came, whatever corner or name they have (null: it's free). */
+  who: number | null;
   /** The starting build they picked (null: not yet). */
   pick: OpenerId | null;
   /** Their page is connected right now, and in the lobby. */
@@ -156,8 +158,8 @@ export type ClientMsg =
   | { t: "team"; side: Faction; team: TeamId | null }
   | { t: "fill"; side: Faction; fill: Fill | null }
   | { t: "open"; on: boolean }
-  /** Put whoever sits there out of the lobby, for good. */
-  | { t: "remove"; side: Faction }
+  /** Put this person (SeatView.who) out of the lobby, for good. */
+  | { t: "remove"; who: number }
   | { t: "start" }
   /** The battle is loaded here. `copies`: this browser can make copies of it. */
   | { t: "ready"; copies?: true }
@@ -331,8 +333,10 @@ const opener = (x: unknown): x is OpenerId => typeof x === "string" && (OPENER_I
 const has = <T extends object>(o: T, k: unknown): k is keyof T => typeof k === "string" && Object.hasOwn(o, k);
 const team = (x: unknown): x is TeamId | null => x === null || x === "a" || x === "b";
 const mutator = (x: unknown): x is MutatorId => (MUTATOR_IDS as readonly unknown[]).includes(x);
-/** A name as every page may show it. */
-export const cleanName = (x: unknown): string => (typeof x === "string" ? x.replace(/[\u0000-\u001f\u007f<>&"]/g, "").trim().slice(0, MAX_NAME).trim() : "");
+/** The rules of a match: each at most once. */
+const rules = (x: unknown): x is MutatorId[] => Array.isArray(x) && x.length <= MUTATOR_IDS.length && x.every(mutator) && new Set(x).size === x.length;
+/** A name as every page may show it: nothing invisible, nothing that turns the text about, no markup. */
+export const cleanName = (x: unknown): string => (typeof x === "string" ? x.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\u115f\u1160\u2800\u3164\uffa0<>&"]/gu, "").trim().slice(0, MAX_NAME).trim() : "");
 /** A part of a packed copy (zip.ts). */
 const isPart = (x: unknown): x is string => typeof x === "string" && x.length > 0 && x.length <= PART && /^[A-Za-z0-9+/=]+$/.test(x);
 const pageId = (x: unknown): string => (typeof x === "string" ? x.slice(0, 40) : "");
@@ -352,7 +356,7 @@ const namesMap = (x: unknown): x is string => typeof x === "string" && (MAPS.som
 function readPlan(x: unknown): Plan | null {
   if (!x || typeof x !== "object") return null;
   const p = x as Record<string, unknown>;
-  if (!namesMap(p.map) || !Array.isArray(p.mutators) || !p.mutators.every(mutator)) return null;
+  if (!namesMap(p.map) || !rules(p.mutators)) return null;
   if (!p.seats || typeof p.seats !== "object") return null;
   const seats: Plan["seats"] = {};
   for (const f of FACTIONS) {
@@ -394,7 +398,7 @@ export function readClientMsg(text: string): ClientMsg | null {
     case "open":
       return typeof m.on === "boolean" ? { t: "open", on: m.on } : null;
     case "remove":
-      return isFaction(m.side) ? { t: "remove", side: m.side } : null;
+      return int(m.who) ? { t: "remove", who: m.who } : null;
     case "cmd":
       return int(m.seq) && m.seq >= 0 && Array.isArray(m.c) && m.c.length <= 256 ? { t: "cmd", seq: m.seq, c: m.c as Command[] } : null;
     case "at":
@@ -485,7 +489,7 @@ export function readServerMsg(text: string): ServerMsg | null {
         const s = v as Record<string, unknown> | null;
         const fill = s ? readFill(s.fill) : undefined;
         if (!s || !isFaction(s.side) || fill === undefined || !team(s.team)) return null;
-        seats.push({ side: s.side, fill, team: s.team, name: s.name === null ? null : cleanName(s.name), pick: opener(s.pick) ? s.pick : null, online: s.online === true });
+        seats.push({ side: s.side, fill, team: s.team, name: s.name === null ? null : cleanName(s.name), who: int(s.who) ? s.who : null, pick: opener(s.pick) ? s.pick : null, online: s.online === true });
       }
       return { t: "lobby", proto: m.proto, code: m.code, you: m.you, leader: m.leader, seats, map: m.map, mutators: m.mutators, open: m.open === true };
     }
@@ -525,7 +529,7 @@ export function readList(x: unknown): GameList | null {
   const read = (g: unknown): Listing | null => {
     if (!g || typeof g !== "object") return null;
     const { code, by, map, mutators, people, of, teams } = g as Record<string, unknown>;
-    if (!isCode(code) || typeof by !== "string" || !namesMap(map) || !Array.isArray(mutators) || !mutators.every(mutator) || !int(people) || !int(of)) return null;
+    if (!isCode(code) || typeof by !== "string" || !namesMap(map) || !rules(mutators) || !int(people) || !int(of)) return null;
     return { code, by: cleanName(by), map, mutators, people, of, teams: teams === true };
   };
   return { games: games.slice(0, MAX_LIST).map(read).filter((g) => g !== null), fighting };

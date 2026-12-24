@@ -7,7 +7,7 @@ import { guestName, loadName, saveName } from "../src/online/names";
 import { cleanName, type Listing, type SeatView } from "../src/online/protocol";
 
 const AI = { difficulty: "normal", style: "any" } as const;
-const seat = (side: SeatView["side"], name: string | null, team: SeatView["team"] = null, fill: SeatView["fill"] = AI): SeatView => ({ side, name, team, fill, pick: null, online: true });
+const seat = (side: SeatView["side"], name: string | null, team: SeatView["team"] = null, fill: SeatView["fill"] = AI): SeatView => ({ side, name, who: name === null ? null : 1, team, fill, pick: null, online: true });
 
 describe("the lobby's words", () => {
   it("who is with whom, by name where somebody sits", () => {
@@ -108,6 +108,6 @@ describe("a guest's name", () => {
     const blocked = { getItem: () => { throw new Error("no"); }, setItem: () => { throw new Error("no"); } };
     expect(loadName(blocked)).toMatch(/^Guest/);
     expect(saveName("Ann", blocked)).toBe("Ann");
-    expect(loadName(null)).toMatch(/^Guest/);
+    expect([loadName(blocked), loadName(null)]).toEqual(["Ann", "Ann"]); // (for as long as the page lasts)
   });
 });

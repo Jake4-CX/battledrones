@@ -81,11 +81,8 @@ async function copyLink(box: HTMLInputElement, btn: HTMLElement): Promise<void> 
 const picksHtml = (pick: OpenerId | null): string =>
   OPENER_IDS.map((id) => `<button data-pick="${id}" class="${pick === id ? "on" : ""}" aria-pressed="${pick === id}" title="${esc(OPENERS[id].tagline)}">${OPENERS[id].name}</button>`).join("");
 
-/** Whom a Remove is about: whoever sits there now, not the next one. */
-const seatOf = (v: SeatView): string => `${v.side} ${v.name}`;
-
 /** One corner: who sits there, or what plays it, and what this page may change of it. */
-function seatHtml(v: SeatView, l: LobbyState, asking: string | null): string {
+function seatHtml(v: SeatView, l: LobbyState, asking: number | null): string {
   const four = l.seats.length > 2;
   const me = v.side === l.you;
   const leads = l.you === l.leader;
@@ -106,9 +103,11 @@ function seatHtml(v: SeatView, l: LobbyState, asking: string | null): string {
     : me || (v.name === null && leads)
       ? `<select data-k="team" aria-label="${me ? "Your" : `${name}'s`} team">${option("", "No team", !v.team)}${option("a", "Team A", v.team === "a")}${option("b", "Team B", v.team === "b")}</select>`
       : `<span class="on-team">${v.team ? `Team ${v.team.toUpperCase()}` : "No team"}</span>`;
-  const sit = v.name === null ? `<button class="cta alt" data-sit>Sit here</button>` : "";
-  const sure = asking === seatOf(v);
-  const remove = v.name !== null && !me && v.online && leads ? `<button class="cta alt on-remove${sure ? " sure" : ""}" data-remove aria-label="${sure ? "Yes, remove" : "Remove"} ${esc(v.name)}">${sure ? "Sure?" : "Remove"}</button>` : "";
+  // (a public game is kept smaller by its corners marked Nobody)
+  const sit = v.name === null && (v.fill || leads || !l.open) ? `<button class="cta alt" data-sit>Sit here</button>` : "";
+  const sure = v.who !== null && asking === v.who;
+  const first = l.seats.find((s) => s.side === l.leader)?.who ?? 0;
+  const remove = v.name !== null && leads && (v.who ?? 0) > first ? `<button class="cta alt on-remove${sure ? " sure" : ""}" data-remove aria-label="${sure ? "Yes, remove" : "Remove"} ${esc(v.name)}">${sure ? "Sure?" : "Remove"}</button>` : "";
   return `<div class="on-seat${me ? " me" : ""}" data-side="${v.side}">
     <i class="on-dot" style="background:${SIDE_CSS[v.side]}"></i>
     <div class="on-who"><b style="color:${SIDE_CSS[v.side]}">${name}${four ? ` <small>${CORNER[v.side]}</small>` : ""}</b>${who}</div>
@@ -122,12 +121,13 @@ export function openBattle(o: LobbyOptions): void {
   o.host.querySelector(".on-wrap")?.remove();
   const wrap = document.createElement("div");
   wrap.className = "sheet-wrap on-wrap";
-  wrap.innerHTML = `<div class="sheet on-sheet" role="dialog" aria-modal="true" aria-labelledby="on-title">
+  wrap.innerHTML = `<div class="sheet on-sheet" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="on-title">
     <h2 id="on-title">🌐 Online battle</h2>
     <div id="on-body"></div>
     <div class="sh-actions"><button class="cta alt" id="on-leave">Leave</button><button class="cta" id="on-go" hidden></button></div>
   </div>`;
   o.host.appendChild(wrap);
+  wrap.querySelector<HTMLElement>(".sheet")!.focus({ preventScroll: true });
   const $ = <T extends HTMLElement>(sel: string) => wrap.querySelector<T>(sel)!;
   const body = $("#on-body");
   const leaveBtn = $<HTMLButtonElement>("#on-leave");
@@ -138,7 +138,7 @@ export function openBattle(o: LobbyOptions): void {
   let done = false;
   /** The lobby as last shown, and whom a first tap on Remove was about. */
   let before: LobbyState | null = null;
-  let asking: string | null = null;
+  let asking: number | null = null;
   /** (waiting for friends, and on through the battle: a phone that locks is away) */
   const sleep = keepAwake(document, navigator);
 
@@ -275,11 +275,13 @@ export function openBattle(o: LobbyOptions): void {
     else if (el.dataset.open !== undefined) client.setOpen(!!el.dataset.open);
     else if (el.dataset.remove !== undefined) {
       const v = client.lobby?.seats.find((s) => s.side === el.closest<HTMLElement>("[data-side]")!.dataset.side);
-      if (!v) return;
-      const who = seatOf(v);
-      if (asking === who) client.remove(v.side);
+      if (!v?.who) return;
+      const { side, who } = v;
+      if (asking === who) client.remove(who);
       asking = asking === who ? null : who;
       show();
+      // (the keyboard stays on the button, which was drawn anew)
+      body.querySelector<HTMLElement>(`[data-side="${side}"] [data-remove]`)?.focus({ preventScroll: true });
       if (asking) setTimeout(() => asking === who && ((asking = null), show()), SURE_MS);
     } else if (el.id === "on-copy") void copyLink($<HTMLInputElement>("#on-link"), el);
     else if (el.id === "on-share") navigator.share({ title: "Battle Drones", text: "Join my Battle Drones battle!", url: link }).catch(() => undefined);

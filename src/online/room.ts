@@ -44,6 +44,8 @@ export const COPY_WAIT_MS = 60_000;
 const FINISH_MS = 30_000;
 /** In the lobby, somebody away this long loses their corner to a newcomer who finds no other. */
 const AWAY_MS = 120_000;
+/** In a public game, somebody who came after whoever leads: they may only have looked in. */
+const GUEST_AWAY_MS = 20_000;
 /** Orders of one seat that may wait for a tick; more than that is no person. */
 const QUEUE_MAX = 256;
 /**
@@ -86,6 +88,8 @@ interface Corner {
 
 interface Person {
   key: string;
+  /** Their number here, by when they came. */
+  who: number;
   name: string;
   side: Faction;
   pick: OpenerId;
@@ -155,6 +159,7 @@ export class Room {
   private open: boolean;
   /** The keys of those put out of the lobby. */
   private readonly removed = new Set<string>();
+  private came = 0;
   private readonly map: string;
   private readonly plan: Plan;
   private readonly now: () => number;
@@ -198,6 +203,11 @@ export class Room {
       const fill: Fill = { difficulty: "normal", style: "any" };
       return { side, fill: want ? want.fill ?? (this.mayBeEmpty(side) ? null : fill) : fill, team: sides.length > 2 ? want?.team ?? null : null };
     });
+  }
+
+  /** Since when it may give way to another on a full server: a lobby nobody is in, or a battle everybody left (null: it may not). */
+  get idleSince(): number | null {
+    return this.phase === "lobby" || this.people.every((p) => p.left) ? this.emptySince : null;
   }
 
   /** Nobody has a corner here, nor a battle to come back to. */
@@ -255,7 +265,7 @@ export class Room {
       const side = this.freeCorner();
       if (!side) return "full";
       p = {
-        key: hello.key, name: "", side, pick: "industry", link: null, heard: 0, inLobby: false,
+        key: hello.key, who: ++this.came, name: "", side, pick: "industry", link: null, heard: 0, inLobby: false,
         ready: false, left: false, sent: 0, tick: 0, page: hello.page, seq: 0, seqs: new Map(), queue: [], spare: ORDERS_SAVED, spareAt: this.now(),
         copies: false, asked: -1, parcel: null, given: null, mayRefuse: false, standIn: false, lagSince: null, lagWaived: false, over: null, waiting: false
       };
@@ -358,10 +368,9 @@ export class Room {
       if (!leads) return;
       this.open = m.on;
     } else if (m.t === "remove") {
-      const who = this.sitter(m.side);
-      // (only somebody who is there: whoever leads came first of those, so nobody puts out a person who
-      // came before them and whose phone is locked for a moment)
-      if (!leads || !who?.inLobby || who === p) return;
+      const who = this.people.find((x) => x.who === m.who);
+      // (nobody puts out a person who came before them and whose phone is locked for a moment)
+      if (!leads || !who || who.who <= p.who) return;
       this.removed.add(who.key);
       this.people = this.people.filter((x) => x !== who);
       this.putOut(who, "removed");
@@ -370,7 +379,7 @@ export class Room {
       if (!corner) return;
       const sitter = this.sitter(m.side);
       if (m.t === "sit") {
-        if (sitter) return;
+        if (sitter || (!corner.fill && this.open && !leads)) return;
         p.side = m.side;
       } else if (m.t === "team") {
         if (this.corners.length < 3 || (sitter ? sitter !== p : !leads)) return;
@@ -394,13 +403,15 @@ export class Room {
 
   /** Away so long that a newcomer may have their corner. */
   private longGone(p: Person): boolean {
-    return !p.link && this.now() - p.heard >= AWAY_MS;
+    const leader = this.leader();
+    const guest = this.open && !!leader?.inLobby && p.who > leader.who;
+    return !p.link && this.now() - p.heard >= (guest ? GUEST_AWAY_MS : AWAY_MS);
   }
 
-  /** The corner a newcomer gets: one that plays anyway, then one marked empty, then that of whoever has been away longest. */
+  /** The corner a newcomer gets: one that plays anyway, then one marked empty (not in a public game: it is kept smaller), then that of whoever has been away longest. */
   private freeCorner(): Faction | null {
     const free = this.corners.filter((c) => !this.sitter(c.side));
-    const c = free.find((x) => x.fill) ?? free[0];
+    const c = free.find((x) => x.fill) ?? (this.open ? undefined : free[0]);
     if (c) return c.side;
     const away = this.people.filter((p) => this.longGone(p)).sort((a, b) => a.heard - b.heard)[0];
     if (!away) return null;
@@ -418,7 +429,7 @@ export class Room {
     if (this.phase !== "lobby" || !leader) return;
     const seats = this.corners.map((c) => {
       const p = this.sitter(c.side);
-      return { side: c.side, fill: c.fill, team: c.team, name: p?.name ?? null, pick: p?.pick ?? null, online: !!p?.inLobby };
+      return { side: c.side, fill: c.fill, team: c.team, name: p?.name ?? null, who: p?.who ?? null, pick: p?.pick ?? null, online: !!p?.inLobby };
     });
     const here = this.people.filter((p) => p.inLobby);
     for (const p of here)

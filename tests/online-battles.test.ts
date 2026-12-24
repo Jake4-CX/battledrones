@@ -174,6 +174,21 @@ describe("the list of games", () => {
     b.say({ t: "bye" });
     expect(battles.list("b").games.map((g) => g.by)).toEqual(["Di"]);
   });
+  it("one that comes back on the list goes to its end: the others don't move under a finger", () => {
+    const { battles, connect } = server(9);
+    const [a, b, c, d] = [connect(), connect(), connect(), connect()];
+    a.create("Ann", { open: true });
+    b.create("Bo");
+    c.create("Cy", { open: true });
+    const names = () => battles.list("b").games.map((g) => g.by);
+    expect(names()).toEqual(["Ann", "Cy"]);
+    b.say({ t: "open", on: true });
+    expect(names()).toEqual(["Ann", "Cy", "Bo"]);
+    d.hello(a.code, "Di");
+    expect(names()).toEqual(["Cy", "Bo"]);
+    d.say({ t: "bye" });
+    expect(names()).toEqual(["Cy", "Bo", "Ann"]);
+  });
   it("a battle everybody has left, or finished, isn't being fought", () => {
     const { battles, connect } = server(9);
     const [a, b, c] = [connect(), connect(), connect()];
@@ -229,6 +244,22 @@ describe("games from one address", () => {
     const later = connect("1.2.3.4");
     later.create("Ann3");
     expect([later.why, battles.status(a.code), battles.status(other.code)]).toEqual([undefined, null, "lobby"]);
+  });
+  it("a battle everybody left gives way after a minute too, not one they only lost the connection to", () => {
+    const { connect, battles, wait } = server(9, 1);
+    const a = connect("1.2.3.4"), b = connect("5.6.7.8");
+    for (const [p, name] of [[a, "Ann"], [b, "Bo"]] as const) {
+      p.create(name);
+      p.say({ t: "start" });
+    }
+    a.say({ t: "bye" });
+    a.session.closed();
+    b.session.closed();
+    wait(65_000);
+    const c = connect("1.2.3.4"), d = connect("5.6.7.8");
+    c.create("Ann2");
+    d.create("Bo2");
+    expect([c.why, d.why, battles.status(a.code), battles.status(b.code)]).toEqual([undefined, "many", null, "battle"]);
   });
   it("no limit where none is set, or the address isn't known", () => {
     const free = server(9), blind = server(9, 1);

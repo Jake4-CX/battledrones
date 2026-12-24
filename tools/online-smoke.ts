@@ -15,7 +15,7 @@
 //
 // Fails on any console error. Prints "ONLINE SMOKE OK".
 // Usage: npm run build && npx vite-node tools/online-smoke.ts [--shots] [--url=http://localhost:8080/]
-// (PW_CHANNEL=chrome for the installed Chrome, PW_GPU=1 to draw with the graphics card; SMOKE_SHOT_DIR for --shots)
+// (--only=7: just the list of games. PW_CHANNEL=chrome for the installed Chrome, PW_GPU=1 to draw with the graphics card; SMOKE_SHOT_DIR for --shots)
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join as path } from "node:path";
@@ -176,7 +176,8 @@ const host = await someone("host", "compass-rose", 1280, 720);
 const ann = await someone("ann", "compass-rose", 390, 844);
 const bo = await someone("bo", "compass-rose", 844, 390);
 const three = [host, ann, bo];
-try {
+/** Parts 1 to 6. */
+async function battles(): Promise<void> {
   log("1. the lobby");
   const link = await makeBattle(host, "Jo");
   await shot(host, "1-alone");
@@ -317,6 +318,11 @@ try {
   check(await cy.page.locator("#copy-replay").count(), "a page that saw it all doesn't offer its replay");
   await all([cy, di], (p) => shot(p, "6-report"));
   await all([cy, di], (p) => p.page.context().close());
+}
+
+try {
+  if (process.argv.includes("--only=7")) await all(three, (p) => p.page.context().close());
+  else await battles();
 
   log("7. the list of games");
   const flo = await someone("flo", "compass-rose", 390, 844), gus = await someone("gus", "riverlands", 360, 740), hal = await someone("hal", "riverlands", 1280, 720);
@@ -352,13 +358,24 @@ try {
   await shot(gus, "7-removed");
   await tap(gus, "#on-leave");
   await sees(gus, "#on-games", /No games are waiting/);
+  // (a second player at the same computer as whoever leads: put out, and the first plays on, through a reload too)
+  const link = flo.page.url(), beside = await flo.page.context().newPage();
+  await beside.goto(link, { waitUntil: "networkidle" });
+  await beside.locator("#on-join").tap();
+  await beside.waitForSelector("#on-seats .on-seat", { timeout: 30_000 });
+  await tap(flo, "[data-remove]");
+  await tap(flo, "[data-remove].sure");
+  await beside.waitForFunction(() => /removed you/.test(document.querySelector<HTMLElement>("#on-body")?.innerText ?? ""), null, { timeout: 15_000 });
+  await beside.close();
+  await flo.page.reload({ waitUntil: "networkidle" });
+  await flo.page.waitForSelector(".on-seat.me", { timeout: 30_000 });
   await sees(hal, "#on-games", /1 of 4 players/);
   await tap(flo, '#on-open [data-open=""]');
   await sees(hal, "#on-games", /No games are waiting/);
+  // (the reload brought Flo in through the link: Leave leads to the menu. Gus came from the list)
   await tap(flo, "#on-leave");
-  await sees(flo, "#on-games", /No games are waiting/);
-  await tap(flo, ".on-gamesheet .sheet-close");
-  check(!(await flo.page.locator(".sheet-wrap").count()) && (await flo.page.locator("#play-online").isEnabled()) && flo.page.url() === BASE, "closing the list doesn't lead to the menu");
+  await tap(gus, ".on-gamesheet .sheet-close");
+  for (const p of [flo, gus]) check(!(await p.page.locator(".sheet-wrap").count()) && (await p.page.locator("#play-online").isEnabled()) && p.page.url() === BASE, `${p.name}: the way out doesn't lead to the menu`);
 } catch (e) {
   fail(e instanceof Error ? e.stack ?? e.message : String(e));
   await all(three, (p) => shot(p, "9-failed").catch(() => undefined));

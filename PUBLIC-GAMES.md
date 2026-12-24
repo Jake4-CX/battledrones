@@ -43,12 +43,13 @@ A game is on it while all of these hold:
 
 - It is public, and in its lobby: a new game, or one between a battle and its rematch.
 - Somebody is there.
-- A corner that plays is free. One that whoever leads marked **Nobody** isn't, so a game can
-  be kept smaller than its map.
+- A corner that plays is free. One that whoever leads marked **Nobody** isn't, and only they
+  can sit there, so a public game can be kept smaller than its map.
 - It runs the same version of the game as the page that asks.
 
-The one that has waited longest comes first, and new ones go to the end, so the list doesn't
-move under a finger. It holds 50 at most.
+The one that has been on the list longest comes first; a new one, or one that comes back to it,
+goes to the end. So games only move up, when one before them goes, and a tap just after that is
+not taken. The list holds 50 at most.
 
 Leaving a lobby entered from here comes back here.
 
@@ -56,19 +57,22 @@ Leaving a lobby entered from here comes back here.
 
 - **Who can join:** `🌐 Anyone` or `🔗 Only with the link`, for whoever leads. The others see
   which it is.
-- **Remove**, on the corner of somebody who is there. It asks once more. They are told, and
-  that browser neither sees the game any more nor gets in through its link. Somebody
-  determined can come back with a fresh browser.
-- Only somebody who is there can be removed. Whoever has been there longest leads, so nobody
-  can remove a person who came before them and whose phone is locked for a moment.
+- **Remove**, for whoever leads. It asks once more. The person is told, and that browser
+  neither sees the game any more nor gets in through its link (a second player at the same
+  computer does). Somebody determined can come back with a fresh browser.
+- Only somebody who came later can be removed: nobody can put out a person who was there
+  before them and whose phone is locked for a moment.
+- **Somebody who looks in and goes** without Leave keeps their corner for 20 s in a public game,
+  so it is soon back on the list. Whoever came before the one who leads keeps theirs for 2
+  minutes, and so does everybody in a game for friends.
 - **A sound** when one more person is there than a moment ago.
 
 ## The server
 
 - **`/play/list?build=<build>`**, a plain request: the games, and how many battles are being
   fought. The page asks every 3 s while the list is on screen.
-- **At most 10 games open at once from one address** (`PER_ADDRESS`, 0: no limit). A lobby of
-  theirs that nobody has been in for a minute gives way. An IPv6 home has many addresses, so
+- **At most 10 games open at once from one address** (`PER_ADDRESS`, 0: no limit). One of
+  theirs gives way once it has been empty for a minute: a lobby, or a battle everybody left. An IPv6 home has many addresses, so
   its first half (/64) counts.
 - **Behind a proxy** every connection comes from the proxy. `PROXY=1` takes the address the
   proxy reports (the last in `X-Forwarded-For`). Without a proxy it must stay off: anyone
@@ -84,5 +88,9 @@ Leaving a lobby entered from here comes back here.
 
 ## Known limits
 
-- Names are shown as typed.
+- Names are shown as typed, less what is invisible or markup.
+- Somebody who has already seen a public game on the list can still come in after it goes
+  link-only.
+- With more than 50 games waiting, the newest aren't shown. Somebody with several networks
+  could fill the list with games of their own.
 - A page of another version sees no games of this one, and isn't told that there are some.

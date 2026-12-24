@@ -8,7 +8,7 @@ import { CLOSE, Room, type Link } from "./room";
 
 /** A battle nobody is connected to is kept this long. */
 export const EMPTY_MS = 600_000;
-/** On a full server, a lobby nobody has been in for this long makes room for a new battle. */
+/** On a full server, a lobby nobody has been in for this long, or a battle everybody left, makes room for a new one. */
 const SPARE_MS = 60_000;
 /** A battle whose history grows past this is no game (Room.size: some 50 MB; hours of four busy people come to a tenth). */
 const SIZE_MAX = 6_000_000;
@@ -44,6 +44,8 @@ export class Battles {
   private readonly rooms = new Map<string, Room>();
   /** Connections that haven't come into a battle yet, and since when. */
   private readonly strangers = new Map<Link, number>();
+  /** The games on the list, in its order. */
+  private listed: string[] = [];
   private readonly max: number;
   private readonly perAddress: number;
   private readonly now: () => number;
@@ -63,10 +65,12 @@ export class Battles {
     return this.rooms.get(code)?.phase ?? null;
   }
 
-  /** The games a page of this build can join (PUBLIC-GAMES.md), the longest waiting first. */
+  /** The games a page of this build can join (PUBLIC-GAMES.md), the longest on the list first: one that comes back to it goes to its end. */
   list(build: string): GameList {
     const rooms = [...this.rooms.values()];
-    const games = rooms.filter((r) => r.build === build).sort((a, b) => a.since - b.since).map((r) => r.listing()).filter((g) => g !== null);
+    const open = new Map(rooms.map((r) => [r.code, r.listing()] as const).filter(([, g]) => g));
+    this.listed = [...new Set([...this.listed.filter((c) => open.has(c)), ...open.keys()])];
+    const games = this.listed.filter((c) => this.rooms.get(c)!.build === build).map((c) => open.get(c)!);
     return { games: games.slice(0, MAX_LIST), fighting: rooms.filter((r) => r.fought).length };
   }
 
@@ -92,14 +96,14 @@ export class Battles {
     return this.fits(this.max, () => true) ? null : "busy";
   }
 
-  /** Fewer than `max` of these battles, if need be without a lobby everyone has been away from for a while. */
+  /** Fewer than `max` of these battles, if need be without one everyone has been away from for a while. */
   private fits(max: number, these: (r: Room) => boolean): boolean {
     const rooms = [...this.rooms.values()].filter(these);
     if (rooms.length < max) return true;
     const now = this.now();
     const [longest] = rooms
-      .filter((r) => r.phase === "lobby" && r.emptySince !== null && now - r.emptySince >= SPARE_MS)
-      .sort((a, b) => a.emptySince! - b.emptySince!);
+      .filter((r) => r.idleSince !== null && now - r.idleSince >= SPARE_MS)
+      .sort((a, b) => a.idleSince! - b.idleSince!);
     if (longest) this.drop(longest);
     return !!longest;
   }

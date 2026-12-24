@@ -42,6 +42,10 @@ class Page implements Link {
   get lobby() {
     return this.last("lobby");
   }
+  /** Put whoever sits there out, as this page's button does. */
+  remove(side: string): this {
+    return this.say({ t: "remove", who: this.lobby.seats.find((s) => s.side === side)!.who ?? 99 });
+  }
   /** Who sits where, as this page sees it. */
   get seats(): string {
     return this.lobby.seats.map((s) => `${s.side}:${s.name ?? (s.fill ? s.fill.difficulty : "-")}`).join(" ");
@@ -220,17 +224,38 @@ describe("on the list of games", () => {
     ann!.say({ t: "fill", side: "purple", fill: null });
     expect(room.listing()).toBeNull();
   });
-  it("not while nobody is there, or it is full, until somebody has been away for minutes", () => {
+  it("not while nobody is there, or it is full; a guest who looked in and went holds it up for seconds only", () => {
     const { room, pages: [ann, bo], page, run } = battle({ ...TWO, open: true }, "Ann", "Bo");
     expect(room.listing()).toBeNull();
     room.lost(bo!);
-    expect(room.listing()).toBeNull();
-    run(125_000);
+    run(10_000);
+    expect([room.listing(), page("Cy").hello()]).toEqual([null, "full"]); // (Bo's phone may only have blinked)
+    run(12_000);
     expect(room.listing()).toMatchObject({ by: "Ann", people: 1, of: 2 });
     room.lost(ann!);
     expect(room.listing()).toBeNull();
     page("Ann").hello();
     expect(room.listing()).toMatchObject({ people: 1 });
+  });
+  it("whoever came before the one who leads now keeps their corner for minutes, and so do friends with the link", () => {
+    const { room, pages: [ann], page, run } = battle({ ...TWO, open: true }, "Ann", "Bo");
+    room.lost(ann!);
+    run(60_000);
+    expect([room.listing(), page("Cy").hello()]).toEqual([null, "full"]);
+    const friends = battle(TWO, "Ann", "Bo");
+    friends.room.lost(friends.pages[1]!);
+    friends.run(60_000);
+    expect(friends.page("Cy").hello()).toBe("full");
+  });
+  it("a corner marked Nobody stays shut to all but whoever leads, while the game is public", () => {
+    const small = { ...OPEN, seats: { green: { fill: null, team: null }, purple: { fill: null, team: null } } };
+    const { room, pages: [ann, bo], page } = battle(small, "Ann", "Bo");
+    expect(page("Cy").hello()).toBe("full");
+    bo!.say({ t: "sit", side: "green" });
+    expect(ann!.seats).toBe("blue:Ann red:Bo green:- purple:-");
+    expect(room.listing()).toBeNull();
+    ann!.say({ t: "sit", side: "purple" });
+    expect(ann!.seats).toBe("blue:normal red:Bo green:- purple:Ann");
   });
   it("not in battle; again before a rematch", () => {
     const { room, pages: [ann, bo], page, run } = started(OPEN, "Ann", "Bo");
@@ -245,7 +270,7 @@ describe("on the list of games", () => {
 describe("removing somebody", () => {
   it("whoever leads may: they are told, their corner is free, and they don't come back", () => {
     const { pages: [ann, bo, cy], page } = battle(FOUR, "Ann", "Bo", "Cy");
-    ann!.say({ t: "remove", side: "red" });
+    ann!.remove("red");
     expect([bo!.last("end").why, bo!.closedWith]).toEqual(["removed", 4004]);
     expect(cy!.seats).toBe("blue:Ann red:normal green:Cy purple:normal");
     expect(page("Bo").hello()).toBe("removed");
@@ -253,29 +278,50 @@ describe("removing somebody", () => {
     expect(cy!.seats).toBe("blue:Ann red:normal green:Cy purple:normal");
     expect(page("Di").hello()).toBeNull();
   });
-  it("nobody else may, nor oneself, an empty corner, or somebody who isn't there just now", () => {
+  it("nobody else may, nor oneself, an empty corner, or somebody who came before", () => {
     const { room, pages: [ann, bo, cy], page } = battle(FOUR, "Ann", "Bo", "Cy");
-    bo!.say({ t: "remove", side: "green" }, { t: "remove", side: "blue" });
-    ann!.say({ t: "remove", side: "blue" }, { t: "remove", side: "purple" });
+    bo!.remove("green").remove("blue");
+    ann!.remove("blue").remove("purple");
     expect(cy!.seats).toBe("blue:Ann red:Bo green:Cy purple:normal");
     // (Ann's phone locks: Bo leads, and can't take the game from her)
     room.lost(ann!);
-    bo!.say({ t: "remove", side: "blue" });
+    bo!.remove("blue");
     expect(page("Ann").hello()).toBeNull();
     expect(bo!.lobby.leader).toBe("blue");
   });
   it("not in battle; and they stay out of the rematch", () => {
     const { pages: [ann, bo, cy], page, run } = battle(FOUR, "Ann", "Bo", "Cy");
-    ann!.say({ t: "remove", side: "red" }, { t: "start" });
+    ann!.remove("red").say({ t: "start" });
     for (const p of [ann!, cy!]) p.say({ t: "ready" });
     run(3000, [ann!, cy!]);
-    ann!.say({ t: "remove", side: "green" });
+    ann!.remove("green");
     expect(cy!.count("end")).toBe(0);
     expect(page("Bo").hello()).toBe("removed");
     for (const p of [ann!, cy!]) p.say({ t: "over", tick: ann!.ticks });
     page("Ann").hello();
     expect(page("Bo").hello()).toBe("removed");
     expect(bo!.count("start")).toBe(0);
+  });
+  it("it is about the person, whatever corner or name they have by then", () => {
+    const { pages: [ann, bo], page } = battle(FOUR, "Ann", "Bo");
+    const { who } = ann!.lobby.seats[1]!;
+    // (Bo moves away and Di gets the corner, while Ann's word is on its way)
+    bo!.say({ t: "sit", side: "green" }, { t: "name", name: "Robert" });
+    const di = page("Di");
+    di.hello();
+    expect(di.lobby.you).toBe("red");
+    ann!.say({ t: "remove", who: who! });
+    expect([bo!.closedWith, di.closedWith]).toEqual([4004, null]);
+    ann!.say({ t: "remove", who: who! });
+    expect(di.seats).toBe("blue:Ann red:Di green:normal purple:normal");
+  });
+  it("somebody who came later and went away, too: their corner is free at once", () => {
+    const { room, pages: [ann, bo], page } = battle({ ...TWO, open: true }, "Ann", "Bo");
+    room.lost(bo!);
+    ann!.remove("red");
+    expect(ann!.seats).toBe("blue:Ann red:normal");
+    expect(room.listing()).toMatchObject({ people: 1 });
+    expect(page("Bo").hello()).toBe("removed");
   });
 });
 

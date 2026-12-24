@@ -155,9 +155,9 @@ export class OnlineClient {
   setOpen(on: boolean): void {
     this.post({ t: "open", on });
   }
-  /** Put whoever sits there out of the lobby. */
-  remove(side: Faction): void {
-    this.post({ t: "remove", side });
+  /** Put this person out of the lobby. */
+  remove(who: number): void {
+    this.post({ t: "remove", who });
   }
   start(): void {
     this.post({ t: "start" });

@@ -755,8 +755,21 @@ describe("the seat this browser keeps", () => {
     for (let i = 0; i < 80; i++) shutOut(`AAAA${1000 + i}`, s);
     expect([isShutOut("AAAA1079", s), isShutOut("K7QM2XP4", s)]).toEqual([true, false]); // (not kept without end)
     const none = { ...s, local: null, session: null };
-    shutOut("K7QM2XP4", none);
-    expect(isShutOut("K7QM2XP4", none)).toBe(false);
+    shutOut("BBBBCCCC", none);
+    expect(isShutOut("BBBBCCCC", none)).toBe(true); // (for as long as the page lasts)
+  });
+  it("putting out the second player at one computer doesn't shut the first one out", () => {
+    const at = { t: 1_000_000 }, local = store();
+    const ann = tab(local, at), bo = tab(local, at);
+    remember("DDDDEEEE", "a".repeat(20), ann);
+    remember("DDDDEEEE", "b".repeat(20), bo);
+    shutOut("DDDDEEEE", bo);
+    remember("DDDDEEEE", "a".repeat(20), ann);
+    expect([isShutOut("DDDDEEEE", ann), isShutOut("DDDDEEEE", bo)]).toEqual([false, true]);
+    // (Ann closes her tab and opens the link again)
+    letGo(ann);
+    const later = tab(local, at);
+    expect([isShutOut("DDDDEEEE", later), myKey("DDDDEEEE", later)]).toEqual([false, "a".repeat(20)]);
   });
 
   it("a battle whose copy broke the page is played from the start once, by this tab", () => {
@@ -789,12 +802,13 @@ describe("the seat this browser keeps", () => {
 describe("the online chunk's import rules", () => {
   const sources = import.meta.glob("../src/**/*.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
   const valueImports = (src: string) => [...src.matchAll(/^import (?!type )[^;]*?from "([^"]+)"/gm)].map((m) => m[1]!);
-  it("nothing outside src/online imports it but types and the saved seat; main.ts loads it with one import(\"./online/lobby\")", () => {
+  it("nothing outside src/online imports it but types and the saved seat; main.ts loads it with one import(\"./online/games\")", () => {
     for (const [path, src] of Object.entries(sources)) {
       if (path.startsWith("../src/online/")) continue;
       for (const spec of valueImports(src)) expect(/(^|\/)online\/(?!saved$)/.test(spec), `${path} imports ${spec}`).toBe(false);
     }
-    expect(sources["../src/main.ts"]!.match(/import\("\.\/online\/lobby"\)/g)).toHaveLength(1);
+    // (any other file of it, too, would come in a second chunk)
+    expect(sources["../src/main.ts"]!.match(/import\("\.\/online\/[^"]*"\)/g)).toEqual(['import("./online/games")']);
   });
   it("src/online uses neither the sound duel nor the battle viewer", () => {
     for (const [path, src] of Object.entries(sources)) {

@@ -4,6 +4,9 @@ import { cleanName } from "./protocol";
 type Store = Pick<Storage, "getItem" | "setItem">;
 const NAME_KEY = "battledrones.name";
 
+/** Where the storage is blocked: for as long as the page lasts. */
+let here = "";
+
 const browser = (): Store | null => {
   try {
     return localStorage;
@@ -22,16 +25,18 @@ export function loadName(store: Store | null = browser()): string {
   } catch {
     /* storage blocked */
   }
-  return saveName(guestName(), store);
+  return here || saveName(guestName(), store);
 }
 
 /** What they typed, as it will be shown (nothing: a guest again). */
 export function saveName(typed: string, store: Store | null = browser()): string {
   const name = cleanName(typed) || guestName();
+  here = "";
   try {
-    store?.setItem(NAME_KEY, name);
+    if (!store) throw new Error("none");
+    store.setItem(NAME_KEY, name);
   } catch {
-    /* storage blocked: it lasts as long as the page */
+    here = name;
   }
   return name;
 }

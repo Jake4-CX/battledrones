@@ -17,6 +17,8 @@ export { openBattle, type LobbyOptions };
 /** The list is asked for this often while it's on screen, and given up on after so long. */
 const ASK_MS = 3000;
 const WAIT_MS = 8000;
+/** A tap this soon after the games moved was meant for another. */
+const MOVED_MS = 400;
 
 export interface GamesOptions extends Pick<LobbyOptions, "host" | "start" | "onClose"> {
   /** What a game of one's own plays: the menu's map, rules and opponents. */
@@ -53,6 +55,7 @@ export function openGames(o: GamesOptions): void {
       closed = true;
       clearInterval(asking);
       document.removeEventListener("visibilitychange", look);
+      for (const e of ["pointerup", "pointercancel"]) window.removeEventListener(e, up);
       (next ?? o.onClose)();
     }
   });
@@ -62,6 +65,11 @@ export function openGames(o: GamesOptions): void {
   name.addEventListener("keydown", (e) => e.key === "Enter" && name.blur());
 
   let drawn = "";
+  let codes: string[] = [];
+  let movedAt = -Infinity;
+  /** A finger is down on the list: what is under it stays, and `fresh` is shown once it's up. */
+  let held = false;
+  let fresh: (() => void) | null = null;
   let answered = false;
   const show = (list: GameList | null) => {
     const open = list?.games.filter((g) => !isShutOut(g.code, browserStores())) ?? [];
@@ -78,6 +86,9 @@ export function openGames(o: GamesOptions): void {
     answered ||= !!list;
     $("#on-fighting").textContent = list?.fighting ? `${list.fighting} ${list.fighting === 1 ? "battle" : "battles"} being fought right now` : "";
     if (html === drawn) return;
+    const now = open.map((g) => g.code);
+    if (codes.some((c, i) => now[i] !== c)) movedAt = performance.now();
+    codes = now;
     // (the keyboard stays on the game it was on)
     const at = games.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.join : undefined;
     games.innerHTML = drawn = html;
@@ -89,9 +100,19 @@ export function openGames(o: GamesOptions): void {
     busy = true;
     const list = await askList();
     busy = false;
-    if (!closed) show(list);
+    if (closed) return;
+    if (held) fresh = () => show(list);
+    else show(list);
   };
   const asking = setInterval(look, ASK_MS);
+  games.addEventListener("pointerdown", () => (held = true));
+  // (after the click that follows)
+  const up = () => held && setTimeout(() => {
+    held = false;
+    if (!closed) fresh?.();
+    fresh = null;
+  });
+  for (const e of ["pointerup", "pointercancel"]) window.addEventListener(e, up);
   document.addEventListener("visibilitychange", look);
   void look();
 
@@ -105,6 +126,7 @@ export function openGames(o: GamesOptions): void {
   d.el.addEventListener("click", (e) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>("button");
     if (!el || closed) return;
+    if (el.dataset.join && performance.now() - movedAt < MOVED_MS) return;
     sfx.play("click", 0.5);
     if (el.dataset.join) enter({ code: el.dataset.join, asked: true });
     else if (el.id === "on-public" || el.id === "on-private") enter({ plan: o.plan, open: el.id === "on-public" });

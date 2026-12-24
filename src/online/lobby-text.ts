@@ -61,7 +61,7 @@ export const END_TEXT: Readonly<Record<EndWhy | CloseWhy, string>> = {
   busy: "The game server is full. Try again in a few minutes.",
   split: "The battle went out of sync.",
   removed: "Whoever leads that game has removed you from it.",
-  many: "Too many games are open from your address. Finish or leave one, then try again.",
+  many: "Too many games are open from your address. Leave one, then try again in a minute.",
   elsewhere: "You opened this battle in another tab or on another device.",
   ended: "The game server ended the connection.",
   flood: "The game server ended the connection.",
