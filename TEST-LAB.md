@@ -27,6 +27,7 @@ npm run lab -- check                     # while building: types, and the tests 
 npm run lab -- check --full              # before a merge: all tests, the build, the browser checks
 npm run lab -- ask continent             # put a question to AI matches (tools/lab/questions.ts)
 npm run lab -- ask sides --map highgate  # questions about a map, or --tune '{"UNITS.trooper.hp":200}'
+npm run lab -- speed                     # crowded battles on this code and on main's: is a step as quick? (SPEED.md)
 npm run lab -- save                      # keep the last finished run in reports/tests/<feature>.json
 ```
 
