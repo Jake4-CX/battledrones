@@ -299,6 +299,10 @@ function gameAt(commit: string): Plugin {
 async function speed(): Promise<number> {
   alone();
   const commit = git("merge-base", "HEAD", "main");
+  if (commit === git("rev-parse", "HEAD") && !git("status", "--porcelain", "src")) {
+    console.log("This is main's own code: there is nothing to compare it with.");
+    return 0;
+  }
   const run = newRun("speed", "Is a step of a crowded battle as quick as on main?");
   const packed = async (name: string, plugins: Plugin[]): Promise<string> => {
     const file = `.lab/build/speed-${name}.mjs`;
