@@ -2,8 +2,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { findTarget } from "../src/sim/combat";
 import { MAPS } from "../src/sim/maps";
+import { moveUnitToward } from "../src/sim/movement";
 import type { MutatorId } from "../src/sim/rules";
-import { NEAR, closeNear, openNear } from "../src/sim/near";
+import { NEAR, closeNear, openNear, unitsNear } from "../src/sim/near";
+import { step } from "../src/sim/sim";
 import type { UnitKind, World } from "../src/sim/types";
 import { createWorld, spawnBuilding, spawnUnit } from "../src/sim/world";
 import { crowd, everything, play } from "../tools/lab/crowd";
@@ -41,6 +43,42 @@ describe("a crowded battle is the same to the last bit", () => {
     ["Goliaths among their own", ["goliath", "trooper", "mender"], []],
     ["infantry only", ["trooper", "sniper", "rocket-squad"], ["infantrywar"]]
   ])("%s", (_what, army, mutators) => same("blackwood", 60, 400, { army, mutators }), 60_000);
+});
+
+describe("a unit on its way", () => {
+  it.each<UnitKind>(["stinger", "wasp", "trooper"])("is found where it is now (%s)", (kind) => {
+    const w = createWorld(40, 40);
+    const u = spawnUnit(w, kind, "blue", 3.5, 5.5);
+    openNear(w);
+    for (let i = 0; i < 80; i++) {
+      moveUnitToward(w, u, 30.5, 25.5);
+      expect([...unitsNear(w, u.x, u.y, 0)]).toContain(u);
+    }
+    expect(u.x).toBeGreaterThan(8);
+  });
+});
+
+describe("piled up, and thrown about", () => {
+  // (a dug-in Goliath throws whoever stands in it clear in one go, farther than the lookup has to spare: it must
+  // be told, and whoever is thrown must look round again where they land)
+  const pile = (seed: number, on: boolean, n: number, span: number): string => {
+    NEAR.on = on;
+    let s = seed;
+    const roll = () => (s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff;
+    const w = createWorld(24, 24);
+    for (let i = 0; i < n; i++) {
+      const kind = roll() < 0.35 ? "goliath" : (["trooper", "stinger", "sniper", "mastodon"] as const)[Math.floor(roll() * 4)]!;
+      const u = spawnUnit(w, kind, "blue", 6 + roll() * span, 6 + roll() * span);
+      if (u.goliath && roll() < 0.8) u.goliath.mode = "anchored";
+    }
+    step(w, []);
+    step(w, []);
+    expect(w.tick).toBe(2);
+    return JSON.stringify([...w.units.values()].map((u) => [u.id, u.x, u.y]));
+  };
+  it.each([[120, 9], [60, 6]])("%i of them in %i tiles all end up in the same places", (n, span) => {
+    for (let seed = 1; seed <= 200; seed++) expect(pile(seed, true, n, span), `pile ${seed}`).toBe(pile(seed, false, n, span));
+  });
 });
 
 describe("the work a step takes", () => {
