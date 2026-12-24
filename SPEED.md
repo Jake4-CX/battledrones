@@ -64,9 +64,30 @@ innermost loop are tidied, and only where measuring shows a gain.
 
 ## Kept true
 
-- Whole battles on every map, Continent too, played with the lookup and with it switched
+- Crowded battles on every map, Continent too, played with the lookup and with it switched
   off (`NEAR.on`): everything about them compared, the AIs' memories and every event included.
+- The routes found on every map, 150 on each, pinned to what the old search found
+  (`tests/route-pins.test.ts`).
 - A crowded battle may look at no more than a set number of units a step (`NEAR.looked`).
   That is counted, not timed, so a busy computer can't make the test fail.
 - `npm run lab -- speed` plays crowded battles on this code and on `main`'s, one after the
   other, and says how the two compare and whether the battles came out the same.
+
+## Measured
+
+2026-12-24, in Chrome on this PC; the phone is the processor slowed four times. The same
+400 steps of the same battle on the old code and the new, milliseconds a step:
+
+| Battle | Desktop | Phone | Slowest step, phone |
+|---|---|---|---|
+| Compass Rose, 12 min, 135 units | 1.7 → 0.8 | 8.8 → 3.8 | 35 → 34 |
+| Continent, 15 min, 239 units | 5.0 → 2.1 | 26.5 → 11.3 | 105 → 103 |
+| Continent, 33 min, 408 units | 10.4 → 2.6 | 58.8 → 13.3 | 292 → 122 |
+
+- **Coming back late** to the last one on that phone takes 22 s instead of 106 s (REJOIN.md).
+  About half of what is left is the screen: drawing, the minimap, the buttons.
+- **The slowest steps** are those in which many units ask for a route at once. They are
+  hardly better in the smaller battles.
+- **The same battles as before.** Before merging, AI battles on every map (whole ones, or their first
+  15 minutes; 20 on Continent) and 61 crowds were played on `main`'s code and on this, and
+  came out the same to the last bit.

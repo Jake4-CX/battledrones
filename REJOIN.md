@@ -106,20 +106,17 @@ page that differs.
 
 ## Measured
 
-A page coming back to a copy 20 s old, the oldest it gets (2026-12-23, Chrome on
+A page coming back to a copy 20 s old, the oldest it gets (2026-12-24, Chrome on
 this PC; the phone is its screen size with the processor slowed four times).
 From joining until the battle is on screen, and until it has caught up:
 
 | Battle | Desktop | Phone |
 |---|---|---|
-| Compass Rose, 12 min, 135 units | 1.4 s, 3.3 s | 3.9 s, 8.6 s |
-| Continent, 15 min, 239 units | 2.3 s, 4.7 s | 8.3 s, 26 s |
-| Continent, 33 min, 408 units | 2.4 s, 5.9 s | 8.5 s, 106 s |
+| Compass Rose, 12 min, 135 units | 1.4 s, 3.3 s | 4.5 s, 8.4 s |
+| Continent, 15 min, 239 units | 2.4 s, 4.4 s | 8.7 s, 17 s |
+| Continent, 33 min, 408 units | 2.4 s, 4.6 s | 9.1 s, 22 s |
 
-The last one is the simulation's doing, not the copy's: with 408 units that phone
-plays 14 ticks a second at best, against the 10 a second the battle goes on at. Four
-fifths of the time goes to the simulation, nearly none to drawing. A faster
-simulation is the next step.
+The last one took 106 s before the simulation was made faster (SPEED.md).
 
 - **Size:** 59,000 characters sent on Compass Rose at 12 min, 110,000 and 207,000
   on Continent at 15 and 33.
