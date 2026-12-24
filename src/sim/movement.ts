@@ -2,6 +2,7 @@ import { BUILDINGS, TERRAIN, TICK_RATE, UNITS } from "./balance";
 import { borderMask, mayBeAt, openTo } from "./ceasefire";
 import { canWalk, distToFootprint, goliathReachAt, isLifted } from "./goliath";
 import { crushes, isInfantry, tickCrush } from "./infantry";
+import { closeNear, movedNear, openNear, unitsNear } from "./near";
 import { Terrain, type Faction, type Unit, type World } from "./types";
 import { domainOf, frameTileOf, inBounds, liveGround, moveClassOf, passable, regionAt, regionLabels, terrainAt, terrainSpeed, type LandClass, type MoveClass } from "./world";
 import { NEIGHBOURS, QUARTER, allied, turnVec } from "./sides";
@@ -21,15 +22,17 @@ const MAX_TERRAIN_SPEED = Math.max(...Object.values(TERRAIN).map((t) => Math.max
 /**
  * Arrival radius at a final destination, growing with the crowd already
  * parked there: N units can't all touch the same point (separation keeps
- * them ~0.7 apart), so each neighbour near the goal widens "arrived".
+ * them ~0.7 apart), so each neighbour near the goal widens "arrived", up to
+ * CROWDED tiles.
  */
+const CROWDED = 2;
 function arrivalRadius(w: World, u: Unit, gx: number, gy: number): number {
   let crowd = 0;
-  for (const o of w.units.values()) {
+  for (const o of unitsNear(w, gx, gy, 0.9)) {
     if (o.id === u.id || UNITS[o.kind].domain !== UNITS[u.kind].domain) continue;
     if (hypot(o.x - gx, o.y - gy) < 0.9) crowd++;
   }
-  return Math.min(2, ARRIVE_DIST + 0.4 * crowd);
+  return Math.min(CROWDED, ARRIVE_DIST + 0.4 * crowd);
 }
 
 /**
@@ -273,7 +276,7 @@ const FOLLOW_AHEAD = 5;
 function followRoute(w: World, u: Unit, x: number, y: number, mc: LandClass, slack: number): { path: { x: number; y: number }[]; goal: { x: number; y: number } } | null {
   let lead: Unit | null = null;
   let leadD = FOLLOW_NEAR;
-  for (const o of w.units.values()) {
+  for (const o of unitsNear(w, u.x, u.y, FOLLOW_NEAR)) {
     if (o === u || o.faction !== u.faction || !o.path || !o.pathGoal || o.path.length < 2 * FOLLOW_AHEAD) continue;
     if (moveClassOf(o.kind) !== mc || hypot(o.pathGoal.x - x, o.pathGoal.y - y) > slack) continue;
     const d = hypot(o.x - u.x, o.y - u.y);
@@ -305,7 +308,7 @@ export function moveUnitToward(w: World, u: Unit, x: number, y: number): boolean
   const speed = unitStepSpeed(w, u);
   if (mc === "air") {
     const d = hypot(x - u.x, y - u.y);
-    if (d <= Math.max(arrivalRadius(w, u, x, y), speed)) {
+    if (d <= speed || (d <= CROWDED && d <= arrivalRadius(w, u, x, y))) {
       return true;
     }
     u.facing = atan2(x - u.x, -(y - u.y));
@@ -314,6 +317,7 @@ export function moveUnitToward(w: World, u: Unit, x: number, y: number): boolean
     if (!mayBeAt(w, u, nx, ny)) return true; // the ceasefire line: this far and no farther
     u.x = nx;
     u.y = ny;
+    movedNear(w, u);
     return false;
   }
 
@@ -329,8 +333,8 @@ export function moveUnitToward(w: World, u: Unit, x: number, y: number): boolean
   }
   let wp = u.path[0];
   while (wp) {
-    const consume = u.path.length > 1 ? WAYPOINT_DIST : arrivalRadius(w, u, wp.x, wp.y);
-    if (hypot(wp.x - u.x, wp.y - u.y) > consume) break;
+    const off = hypot(wp.x - u.x, wp.y - u.y);
+    if (off > CROWDED || off > (u.path.length > 1 ? WAYPOINT_DIST : arrivalRadius(w, u, wp.x, wp.y))) break;
     u.path.shift();
     wp = u.path[0];
   }
@@ -351,6 +355,7 @@ export function moveUnitToward(w: World, u: Unit, x: number, y: number): boolean
   u.facing = atan2(wp.x - u.x, -(wp.y - u.y));
   u.x += ((wp.x - u.x) / d) * step;
   u.y += ((wp.y - u.y) / d) * step;
+  movedNear(w, u);
   return false;
 }
 
@@ -460,6 +465,7 @@ export function vehicleSpots(w: World): Map<number, { x: number; y: number }> {
  * start of the tick (squads only step aside for a vehicle that drove).
  */
 export function tickMovement(w: World, pausedIds: Set<number>, spots: Map<number, { x: number; y: number }> = new Map()): void {
+  openNear(w); // (until it's closed, only moveUnitToward and nudge move anybody: near.ts)
   /** Where each crusher stood before it moved (to tell who actually drove). */
   const crushers: { u: Unit; x: number; y: number }[] = [];
   for (const u of w.units.values()) if (crushes(u.kind)) crushers.push({ u, x: u.x, y: u.y });
@@ -513,9 +519,15 @@ export function tickMovement(w: World, pausedIds: Set<number>, spots: Map<number
   }
   separate(w, driving);
   if (moved.length > 0) tickCrush(w, moved);
+  closeNear();
 }
 
 const KIND_INDEX: Record<string, number> = Object.fromEntries(Object.keys(UNITS).map((k, i) => [k, i]));
+
+const WIDEST = Math.max(...Object.values(UNITS).map((s) => s.radius));
+/** How far a unit may be pushed before its neighbours are looked up again (tiles). */
+const SPARE = 1;
+const placedByLift = (u: Unit): boolean => u.order.type === "lift" || isLifted(u);
 
 /**
  * Gentle separation so same-domain units don't stack. Robot infantry give
@@ -534,62 +546,74 @@ const KIND_INDEX: Record<string, number> = Object.fromEntries(Object.keys(UNITS)
  * they sit separation out.
  */
 function separate(w: World, driving: Set<number>): void {
-  const units = [...w.units.values()].filter((u) => u.order.type !== "lift" && !isLifted(u));
-  for (let i = 0; i < units.length; i++) {
-    const a = units[i]!;
-    const da = UNITS[a.kind].domain;
-    const ia = isInfantry(a.kind);
-    for (let j = i + 1; j < units.length; j++) {
-      const b = units[j]!;
-      if (UNITS[b.kind].domain !== da) continue;
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const reach = Math.max(1.2, UNITS[a.kind].radius + UNITS[b.kind].radius);
-      if (Math.abs(dx) > reach || Math.abs(dy) > reach) continue;
-      const ib = isInfantry(b.kind);
-      if (ia !== ib && !allied(w, a.faction, b.faction)) continue; // enemy vehicle and squad: drive through
-      const d = hypot(dx, dy);
-      const minD = Math.max(0.7, UNITS[a.kind].radius + UNITS[b.kind].radius);
-      if (d >= minD) continue;
-      const push = (minD - d) / 2;
-      let ux: number;
-      let uy: number;
-      if (d < 1e-3) {
-        // perfectly coincident (e.g. spawned at the same tile centre): no
-        // direction to push along, so derive one deterministically — for a
-        // side's own pair from kinds and the clock, turned 180° for red (a
-        // quarter turn for green and purple), so mirror-image pairs split as
-        // mirror images
-        const angle =
-          a.faction === b.faction
-            ? ((KIND_INDEX[a.kind]! * 7 + KIND_INDEX[b.kind]! * 13 + w.tick) % 16) * (Math.PI / 8) +
-              (a.faction === "red" ? Math.PI : a.faction === "green" ? Math.PI / 2 : a.faction === "purple" ? Math.PI * 1.5 : 0)
-            : ((a.id * 7 + b.id * 13) % 16) * (Math.PI / 8);
-        ux = sin(angle);
-        uy = -cos(angle);
-      } else {
-        ux = dx / d;
-        uy = dy / d;
+  for (const a of w.units.values()) {
+    if (placedByLift(a)) continue;
+    // each pair once, in the world's order: every push moves somebody, so the order decides where all end up
+    const reach = Math.max(1.2, UNITS[a.kind].radius + WIDEST) + SPARE;
+    for (let from: Unit | null = a; from; ) {
+      const { x, y } = a;
+      const others = unitsNear(w, x, y, reach, from);
+      from = null;
+      for (const b of others) {
+        part(w, a, b, driving);
+        if (Math.abs(a.x - x) <= SPARE && Math.abs(a.y - y) <= SPARE) continue;
+        from = b; // (pushed far enough to have met others: look again from here on)
+        break;
       }
-      const planted = (u: Unit) => !!u.goliath && !canWalk(u);
-      if (planted(a) && planted(b)) continue; // (two dug in never budge: their footprints can't overlap anyway)
-      if (planted(a) !== planted(b)) {
-        // a dug-in Goliath doesn't budge: the other takes the whole push
-        if (planted(a)) nudge(w, b, ux * push * 2, uy * push * 2);
-        else nudge(w, a, -ux * push * 2, -uy * push * 2);
-        continue;
-      }
-      if (ia !== ib && driving.has(ia ? b.id : a.id)) {
-        // a squad steps aside for a friendly vehicle on the move: it takes the whole push
-        const [veh, squad, sx, sy] = ia ? [b, a, -ux, -uy] : [a, b, ux, uy];
-        const s = stepAside(veh, sx, sy);
-        nudge(w, squad, s.x * push * 2, s.y * push * 2);
-        continue;
-      }
-      nudge(w, a, -ux * push, -uy * push);
-      nudge(w, b, ux * push, uy * push);
     }
   }
+}
+
+/** One pair of separate: push them apart when they stand too close. */
+function part(w: World, a: Unit, b: Unit, driving: Set<number>): void {
+  if (UNITS[b.kind].domain !== UNITS[a.kind].domain || placedByLift(b)) return;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const reach = Math.max(1.2, UNITS[a.kind].radius + UNITS[b.kind].radius);
+  if (Math.abs(dx) > reach || Math.abs(dy) > reach) return;
+  const ia = isInfantry(a.kind);
+  const ib = isInfantry(b.kind);
+  if (ia !== ib && !allied(w, a.faction, b.faction)) return; // enemy vehicle and squad: drive through
+  const d = hypot(dx, dy);
+  const minD = Math.max(0.7, UNITS[a.kind].radius + UNITS[b.kind].radius);
+  if (d >= minD) return;
+  const push = (minD - d) / 2;
+  let ux: number;
+  let uy: number;
+  if (d < 1e-3) {
+    // perfectly coincident (e.g. spawned at the same tile centre): no
+    // direction to push along, so derive one deterministically — for a
+    // side's own pair from kinds and the clock, turned 180° for red (a
+    // quarter turn for green and purple), so mirror-image pairs split as
+    // mirror images
+    const angle =
+      a.faction === b.faction
+        ? ((KIND_INDEX[a.kind]! * 7 + KIND_INDEX[b.kind]! * 13 + w.tick) % 16) * (Math.PI / 8) +
+          (a.faction === "red" ? Math.PI : a.faction === "green" ? Math.PI / 2 : a.faction === "purple" ? Math.PI * 1.5 : 0)
+        : ((a.id * 7 + b.id * 13) % 16) * (Math.PI / 8);
+    ux = sin(angle);
+    uy = -cos(angle);
+  } else {
+    ux = dx / d;
+    uy = dy / d;
+  }
+  const planted = (u: Unit) => !!u.goliath && !canWalk(u);
+  if (planted(a) && planted(b)) return; // (two dug in never budge: their footprints can't overlap anyway)
+  if (planted(a) !== planted(b)) {
+    // a dug-in Goliath doesn't budge: the other takes the whole push
+    if (planted(a)) nudge(w, b, ux * push * 2, uy * push * 2);
+    else nudge(w, a, -ux * push * 2, -uy * push * 2);
+    return;
+  }
+  if (ia !== ib && driving.has(ia ? b.id : a.id)) {
+    // a squad steps aside for a friendly vehicle on the move: it takes the whole push
+    const [veh, squad, sx, sy] = ia ? [b, a, -ux, -uy] : [a, b, ux, uy];
+    const s = stepAside(veh, sx, sy);
+    nudge(w, squad, s.x * push * 2, s.y * push * 2);
+    return;
+  }
+  nudge(w, a, -ux * push, -uy * push);
+  nudge(w, b, ux * push, uy * push);
 }
 
 /**
@@ -627,4 +651,5 @@ function nudge(w: World, u: Unit, dx: number, dy: number): void {
   }
   u.x = nx;
   u.y = ny;
+  movedNear(w, u);
 }

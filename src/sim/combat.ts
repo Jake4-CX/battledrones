@@ -5,6 +5,7 @@ import { payBounty } from "./economy";
 import { dropLifts } from "./lift";
 import { concealedFrom, isInfantry, squadFirepower } from "./infantry";
 import { IGNORE_TICKS, moveUnitToward } from "./movement";
+import { buildingsNear, closeNear, openNear, unitsNear } from "./near";
 import { isStunned } from "./powers";
 import { leaveWreck, scatterGantry } from "./salvage";
 import { bailOut, canBailOut } from "./transport";
@@ -53,7 +54,7 @@ export function findTarget(
   let best: TargetRef | null = null;
   let bestScore = Infinity;
   const range = shooter ? UNITS[shooter.kind].range : Infinity;
-  for (const u of w.units.values()) {
+  for (const u of unitsNear(w, x, y, radius)) {
     if (allied(w, u.faction, faction) || !canHit(targets, unitDomain(u))) continue;
     const d = hypot(u.x - x, u.y - y);
     if (d > radius || d < minRange) continue;
@@ -69,7 +70,7 @@ export function findTarget(
   }
   // buildings are ground targets
   if (canHit(targets, "ground"))
-    for (const b of w.buildings.values()) {
+    for (const b of buildingsNear(w, x, y, radius)) {
       if (allied(w, b.faction, faction)) continue;
       const d = distToBuilding(b, x, y);
       if (d > radius || d < minRange) continue;
@@ -199,14 +200,14 @@ function splash(
   incidents: Incident[],
   assault = 1
 ): void {
-  for (const u of w.units.values()) {
+  for (const u of unitsNear(w, x, y, radius)) {
     if (allied(w, u.faction, faction) || !canHit(targets, unitDomain(u))) continue;
     const d = hypot(u.x - x, u.y - y);
     if (d > radius) continue;
     applyDamage(w, u.id, damage * (1 - 0.5 * (d / radius)) * damageMult(w, u.id, dmgType), attackerId, incidents);
   }
   if (canHit(targets, "ground"))
-    for (const b of w.buildings.values()) {
+    for (const b of buildingsNear(w, x, y, radius)) {
       if (allied(w, b.faction, faction)) continue;
       const d = distToBuilding(b, x, y);
       if (d > radius) continue;
@@ -329,7 +330,7 @@ function tickHealer(w: World, u: Unit, engaged: Set<number>): void {
   const reach = stats.range + COMBAT.acquireBonus + (u.order.type === "idle" ? 2.5 : 0);
   let best: { id: number; x: number; y: number; d: number; unit: boolean } | null = null;
   let bestScore = Infinity;
-  for (const o of w.units.values()) {
+  for (const o of unitsNear(w, u.x, u.y, reach)) {
     if (o.faction !== u.faction || o.id === u.id || o.hp >= UNITS[o.kind].hp) continue;
     if (o.goliath && isStunned(w, o.id)) continue; // an EMP blocks repair on a Goliath while it lasts
     const d = hypot(o.x - u.x, o.y - u.y);
@@ -341,7 +342,7 @@ function tickHealer(w: World, u: Unit, engaged: Set<number>): void {
       best = { id: o.id, x: o.x, y: o.y, d, unit: true };
     }
   }
-  for (const b of w.buildings.values()) {
+  for (const b of buildingsNear(w, u.x, u.y, reach)) {
     // (a construction site gains its HP by building, not by repair)
     if (b.faction !== u.faction || b.site || b.hp >= BUILDINGS[b.kind].hp) continue;
     const d = distToBuilding(b, u.x, u.y);
@@ -383,6 +384,7 @@ export function tickCombat(w: World): Set<number> {
   const engaged = new Set<number>();
   const incidents: Incident[] = [];
   const peace = ceasefireLeft(w) > 0;
+  openNear(w); // (nobody comes, goes or is moved but by moveUnitToward until it's closed: near.ts)
 
   // Menders on the field this tick (rarely more than a handful): auto-targeting switches to one in range
   const healers: Unit[] = [];
@@ -474,6 +476,7 @@ export function tickCombat(w: World): Set<number> {
 
   tickProjectiles(w, incidents);
   retaliate(w, incidents);
+  closeNear();
   return engaged;
 }
 
@@ -575,7 +578,7 @@ function retaliate(w: World, incidents: Incident[]): void {
     const vx = victim ? victim.x : vb ? buildingCenter(vb).x : 0;
     const vy = victim ? victim.y : vb ? buildingCenter(vb).y : 0;
     const faction = victim?.faction ?? vb?.faction;
-    for (const u of w.units.values()) {
+    for (const u of unitsNear(w, vx, vy, COMBAT.assistRadius)) {
       if (u.faction !== faction || u.order.type !== "idle") continue;
       if (u.goliath && !canWalk(u)) continue; // dug in (or on a lift): its guns answer on their own
       const stats = UNITS[u.kind];

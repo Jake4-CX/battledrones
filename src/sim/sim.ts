@@ -16,6 +16,7 @@ import { applyLiftCommand, routeLiftCommand, tickLift, type HeldLiftOrders } fro
 import { tickLifeline } from "./lifeline";
 import { callWaveEarly, tickSurvival } from "./modes/survival";
 import { tickMovement, vehicleSpots } from "./movement";
+import { closeNear } from "./near";
 import { tickOps } from "./ops";
 import { tickObjectives } from "./objectives";
 import { applyCalldown, chargePowers, tickPowers } from "./powers";
@@ -29,6 +30,7 @@ import { carryOf, tickResearch } from "./upgrades";
 export function step(w: World, commands: Command[]): void {
   w.fx = []; // (first: a decided world must not hand the deciding tick's events out again)
   if (w.winner) return;
+  closeNear(); // (left open only by a step that broke off half way)
   // orders a hooking Goliath ignored, kept for this tick's commands only (lift.ts HeldLiftOrders; one command can't need it)
   const held: HeldLiftOrders | undefined = commands.length > 1 ? { ignored: new Map(), freed: [] } : undefined;
   for (const c of commands) applyCommand(w, c, held);
