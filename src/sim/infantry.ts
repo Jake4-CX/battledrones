@@ -1,6 +1,7 @@
 import { INFANTRY, TICK_RATE, UNITS } from "./balance";
 import { strikeDamage } from "./combat";
 import { isVisible } from "./fog";
+import { buildingsNear, unitsNear } from "./near";
 import { Terrain, type Faction, type Unit, type UnitKind, type World } from "./types";
 import { distToBuilding, terrainAt } from "./world";
 import { hypot } from "./fmath";
@@ -67,13 +68,13 @@ export function concealedFrom(w: World, faction: Faction, u: Unit): boolean {
   if (terrainAt(w, Math.floor(u.x), Math.floor(u.y)) !== Terrain.Forest) return false;
   if (w.tick - u.firedTick <= INFANTRY.concealAfterShot * TICK_RATE) return false; // the muzzle flash gives it away
   const r = INFANTRY.concealRadius;
-  for (const o of w.units.values()) {
+  for (const o of unitsNear(w, u.x, u.y, r)) {
     if (!allied(w, o.faction, faction)) continue;
     const dx = o.x - u.x;
     const dy = o.y - u.y;
     if (dx * dx + dy * dy <= r * r) return false;
   }
-  for (const b of w.buildings.values()) if (allied(w, b.faction, faction) && distToBuilding(b, u.x, u.y) <= r) return false;
+  for (const b of buildingsNear(w, u.x, u.y, r)) if (allied(w, b.faction, faction) && distToBuilding(b, u.x, u.y) <= r) return false;
   return true;
 }
 
@@ -98,7 +99,7 @@ export function tickCrush(w: World, moved: readonly Unit[]): void {
     if (t.hp <= 0 || !crushes(t.kind)) continue;
     const reach = UNITS[t.kind].radius + INFANTRY.crushReach;
     const hits: { id: number; damage: number }[] = [];
-    for (const v of w.units.values()) {
+    for (const v of unitsNear(w, t.x, t.y, reach)) {
       if (allied(w, v.faction, t.faction) || v.hp <= 0 || !isInfantry(v.kind)) continue;
       const dx = v.x - t.x;
       const dy = v.y - t.y;

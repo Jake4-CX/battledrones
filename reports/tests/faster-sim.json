@@ -1,0 +1,19 @@
+[
+  {
+    "run": "2026-12-24T21-52-20-check",
+    "feature": "faster-sim",
+    "date": "2026-12-24",
+    "title": "check --full",
+    "asks": "Is this ready to merge?",
+    "answer": "yes",
+    "rules": [],
+    "jobs": "7 done",
+    "secs": 204,
+    "commit": "d21726d",
+    "lines": [
+      "Tests: 2,452 passed, 127 of 127 files",
+      "The types cover src, tests, and of the tools only what the tests import.",
+      "The rules or the AI changed: ask quick, and beatable, styles or sides where they could tell."
+    ]
+  }
+]

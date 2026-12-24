@@ -2,7 +2,7 @@
 import type { Tune } from "../tune";
 
 export interface Args {
-  what: "ask" | "check" | "save" | undefined;
+  what: "ask" | "check" | "speed" | "save" | undefined;
   /** The question asked, or the run to save. */
   which?: string;
   map?: string;
@@ -14,7 +14,7 @@ export interface Args {
 
 const VALUES = ["--map", "--tune", "--jobs"], FLAGS = ["--all", "--full"];
 /** What each command takes. */
-const TAKES: Record<string, readonly string[]> = { ask: ["--map", "--tune", "--jobs", "--all"], check: ["--full", "--jobs"], save: [], "": [] };
+const TAKES: Record<string, readonly string[]> = { ask: ["--map", "--tune", "--jobs", "--all"], check: ["--full", "--jobs"], speed: [], save: [], "": [] };
 
 export function readArgs(argv: readonly string[], env: Readonly<Record<string, string | undefined>>): Args {
   // (npm keeps `--full` in `npm run lab check --full` for itself, and leaves only this behind)
@@ -32,8 +32,8 @@ export function readArgs(argv: readonly string[], env: Readonly<Record<string, s
     } else throw new Error(`no such option: ${argv[i]}`);
   }
   const [what, which, extra] = words;
-  if (what !== undefined && !(what in TAKES)) throw new Error(`no such command: ${what} (there are ask, check and save)`);
-  if (extra !== undefined || (what === "check" && which !== undefined)) throw new Error(`what is "${extra ?? which}"?`);
+  if (what !== undefined && !(what in TAKES)) throw new Error(`no such command: ${what} (there are ask, check, speed and save)`);
+  if (extra !== undefined || ((what === "check" || what === "speed") && which !== undefined)) throw new Error(`what is "${extra ?? which}"?`);
   if (what === "ask" && which === undefined) throw new Error("ask what? npm run lab lists the questions");
   for (const name of got.keys()) if (!TAKES[what ?? ""]!.includes(name)) throw new Error(`${name} is not for ${what ?? "that"}`);
 

@@ -307,6 +307,7 @@ npm run smoke          # headless Playwright test of the real touch flow (agains
 npm run smoke -- --side=red   # the same flow playing red against a blue AI (SOUND-DUEL.md)
 npm run build:pages    # build current game + all version tags into _site/
 npm run lab -- check   # while building: types and the tests a change touches (--full: all that a merge needs)
+npm run lab -- speed   # are big battles as quick to work out as on main?
 npm run lab -- ask <question>   # put a question to AI matches, half of the computer at the lowest priority;
                        #   matches already played on the same code aren't played again (TEST-LAB.md).
                        #   Watch it at /lab on the dev server, from a phone too

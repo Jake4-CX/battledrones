@@ -3,6 +3,7 @@
 //   npm run lab                                  what can be asked, and the last runs
 //   npm run lab -- check [--full]                types and the touched tests; --full: everything before a merge
 //   npm run lab -- ask <question> [--map id] [--tune JSON] [--all]
+//   npm run lab -- speed                         crowded battles on this code and on main's: how long a step takes
 //   npm run lab -- save [run]                    keep the last finished run (or that one) in reports/tests/
 // --jobs N (or LAB_JOBS): how many at once, half of the threads unless said. --all: play every
 // match, though the answer is clear.
@@ -10,8 +11,8 @@ import { execFileSync, fork, spawn, spawnSync, type ChildProcess } from "node:ch
 import { createHash } from "node:crypto";
 import { closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { availableParallelism, constants, setPriority } from "node:os";
-import { join } from "node:path";
-import { build } from "esbuild";
+import { dirname, join, posix, relative } from "node:path";
+import { build, type Plugin } from "esbuild";
 import { ROOT } from "../arena/files";
 import { readArgs } from "./args";
 import { checks, whyFailed } from "./checks";
@@ -20,6 +21,7 @@ import { liveRun } from "./page-data";
 import { QUESTIONS, ask } from "./questions";
 import { forecast, guess, runQueue, type Job, type Outcome, type Status } from "./queue";
 import { settle } from "./rules";
+import { CROWDS, slower, speedLine, type Paced } from "./speed";
 import { Store, ruleText, tally } from "./store";
 import type { JobView, Result, RunView, Spec } from "./types";
 
@@ -276,6 +278,70 @@ async function check(full: boolean): Promise<number> {
   });
 }
 
+/** The game as it was at `commit`, while the lab's own files are as they are: esbuild reads src/ out of git. */
+function gameAt(commit: string): Plugin {
+  const files = new Set(git("ls-tree", "-r", "--name-only", commit, "src").split("\n"));
+  return {
+    name: "game-at",
+    setup(b) {
+      b.onResolve({ filter: /^\./ }, (a) => {
+        const from = a.namespace === "game-at" ? posix.dirname(a.importer) : relative(ROOT, dirname(a.importer)).replaceAll("\\", "/");
+        const path = posix.join(from, a.path);
+        if (!path.startsWith("src/")) return undefined;
+        const file = [path, `${path}.ts`, `${path}/index.ts`].find((f) => files.has(f));
+        return file ? { path: file, namespace: "game-at" } : { errors: [{ text: `${path} is not in ${commit}` }] };
+      });
+      b.onLoad({ filter: /./, namespace: "game-at" }, (a) => ({ contents: git("show", `${commit}:${a.path}`), loader: "ts" }));
+    }
+  };
+}
+
+async function speed(): Promise<number> {
+  alone();
+  const commit = git("merge-base", "HEAD", "main");
+  if (commit === git("rev-parse", "HEAD") && !git("status", "--porcelain", "src")) {
+    console.log("This is main's own code: there is nothing to compare it with.");
+    return 0;
+  }
+  const run = newRun("speed", "Is a step of a crowded battle as quick as on main?");
+  const packed = async (name: string, plugins: Plugin[]): Promise<string> => {
+    const file = `.lab/build/speed-${name}.mjs`;
+    const out = await build({ entryPoints: [join(ROOT, "tools/lab/speed.ts")], absWorkingDir: ROOT, bundle: true, platform: "node", format: "esm", target: "node20", write: false, logLevel: "error", plugins });
+    diskFiles.write(file, out.outputFiles[0]!.text);
+    return join(ROOT, file);
+  };
+  const [base, here] = [await packed("base", [gameAt(commit)]), await packed("here", [])];
+  const paced: Paced[] = [];
+  const tasks = CROWDS.map(({ what }, which): Task => {
+    const view: JobView = { label: what, state: "waiting" }, timed = `speed: ${what}`;
+    const start = (): ReturnType<Job["start"]> => {
+      const child = fork(join(ROOT, "tools/lab/speed-worker.mjs"), [], { stdio: "inherit", execArgv: [] }), t0 = Date.now();
+      const done = new Promise<Outcome>((ok, bad) => {
+        child.on("message", (m: { part: number } | { error: string } | Omit<Paced, "what">) => {
+          if ("part" in m) return void (view.part = m.part);
+          child.disconnect();
+          if ("error" in m) return bad(new Error(m.error));
+          const p = { what, ...m };
+          paced.push(p);
+          store.tookNow(timed, (Date.now() - t0) / 1000);
+          ok({ ok: true, note: `${p.base.toFixed(1)} ms on main, ${p.here.toFixed(1)} ms here` });
+        });
+        child.on("error", bad);
+        child.on("exit", (n, signal) => bad(new Error(`it ended with no result (${signal ?? n})`)));
+      });
+      child.send({ base, here, which, rounds: 4 });
+      return { done, stop: () => end(child) };
+    };
+    // (one at a time, with nothing beside it: they are timed)
+    return { view, job: { id: String(which), slots, after: [], start }, like: what, last: store.took(timed) };
+  });
+  run.jobs = tasks.map((t) => t.view);
+  return go(run, tasks, () => false, (broken) => {
+    run.lines = paced.map(speedLine);
+    return broken ? "broken" : paced.some(slower) ? "no" : "yes";
+  });
+}
+
 function save(id: string | undefined): number {
   const r = store.runs().find((x) => (id ? x.id === id : x.ended && x.answer !== "stopped" && x.answer !== "broken"));
   if (!r) throw new Error(id ? `no such run: ${id}` : "no finished run to keep");
@@ -284,7 +350,7 @@ function save(id: string | undefined): number {
 }
 
 function about(): number {
-  say("npm run lab -- check [--full] | ask <question> [--map id] [--tune JSON] [--all] | save [run]     (TEST-LAB.md)\n\nQuestions:");
+  say("npm run lab -- check [--full] | ask <question> [--map id] [--tune JSON] [--all] | speed | save [run]     (TEST-LAB.md)\n\nQuestions:");
   for (const q of QUESTIONS) say(`  ${q.name.padEnd(10)} ${q.about}${q.perMap === "must" ? " (--map)" : ""}`);
   const runs = store.runs().slice(0, 8);
   if (runs.length) say("\nLast runs:");
@@ -293,7 +359,7 @@ function about(): number {
 }
 
 try {
-  process.exitCode = args.what === "ask" ? await askIt(args.which!) : args.what === "check" ? await check(args.full) : args.what === "save" ? save(args.which) : about();
+  process.exitCode = args.what === "ask" ? await askIt(args.which!) : args.what === "check" ? await check(args.full) : args.what === "speed" ? await speed() : args.what === "save" ? save(args.which) : about();
 } catch (e) {
   console.error(e instanceof Error ? e.message : e);
   process.exitCode = 1;

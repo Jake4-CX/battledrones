@@ -3,6 +3,7 @@ import { STRATEGIES } from "../src/sim/ai/commander";
 import { UNITS } from "../src/sim/balance";
 import { mapById } from "../src/sim/maps";
 import type { Faction, World } from "../src/sim/types";
+import { slower, speedLine } from "../tools/lab/speed";
 import { readArgs } from "../tools/lab/args";
 import { checks, whyFailed } from "../tools/lab/checks";
 import { forPage, liveRun } from "../tools/lab/page-data";
@@ -461,5 +462,24 @@ describe("the command line", () => {
   it("is refused when npm kept the options for itself", () => {
     expect(() => readArgs(["check"], { npm_config_full: "true" })).toThrow(/npm run lab -- /);
     expect(() => readArgs(["ask", "styles", "{}"], { npm_config_tune: "true" })).toThrow(/npm run lab -- /);
+  });
+});
+
+describe("speed: this code beside main's", () => {
+  const one = { what: "Continent, 400 units", base: 12, here: 3, same: true };
+  it("is asked for by name, and takes nothing", () => {
+    expect(readArgs(["speed"], {}).what).toBe("speed");
+    expect(() => readArgs(["speed", "continent"], {})).toThrow(/continent/);
+    expect(() => readArgs(["speed", "--full"], {})).toThrow(/--full/);
+  });
+  it("says how the two compare, and whether it was the same battle", () => {
+    expect(speedLine(one)).toBe("Continent, 400 units: 12.0 ms a step on main, 3.0 ms here (4.0 times as fast). The same battle.");
+    expect(speedLine({ ...one, base: 3, here: 3.1 })).toBe("Continent, 400 units: 3.0 ms a step on main, 3.1 ms here (about the same). The same battle.");
+    expect(speedLine({ ...one, base: 3, here: 6, same: false })).toBe("Continent, 400 units: 3.0 ms a step on main, 6.0 ms here (2.0 times as SLOW). Not the same battle: the rules changed.");
+  });
+  it("a sixth slower is a no; the noise of a busy computer isn't", () => {
+    expect(slower(one)).toBe(false);
+    expect(slower({ ...one, base: 3, here: 3.3 })).toBe(false);
+    expect(slower({ ...one, base: 3, here: 3.6 })).toBe(true);
   });
 });
