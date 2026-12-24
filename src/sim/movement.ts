@@ -170,47 +170,47 @@ export function findPath(
     heapF[i] = f;
     heapI[i] = idx;
   };
+  // Down to the bottom along the smaller children first, then the last one climbs back up to its place: it
+  // nearly always belongs near the bottom, so that is half the comparing. Everything ends up exactly where
+  // sinking it from the top would put it, ties and all (the left child first, and it above its equals).
   const pop = (): number => {
-    const top = heapI[0]!;
+    const hf = heapF;
+    const hi = heapI;
+    const top = hi[0]!;
     size--;
-    const f = heapF[size]!;
-    const idx = heapI[size]!;
+    const f = hf[size]!;
+    const idx = hi[size]!;
     let i = 0;
-    for (;;) {
-      const l = i * 2 + 1;
-      if (l >= size) break;
-      const r = l + 1;
-      // (ties as ever: the one sinking stays put, then the left child)
-      let m = i;
-      let best = f;
-      if (heapF[l]! < best) {
-        m = l;
-        best = heapF[l]!;
-      }
-      if (r < size && heapF[r]! < best) {
-        m = r;
-        best = heapF[r]!;
-      }
-      if (m === i) break;
-      heapF[i] = best;
-      heapI[i] = heapI[m]!;
+    for (let l = 1; l < size; l = 2 * i + 1) {
+      const m = l + 1 < size && hf[l + 1]! < hf[l]! ? l + 1 : l;
+      hf[i] = hf[m]!;
+      hi[i] = hi[m]!;
       i = m;
     }
-    heapF[i] = f;
-    heapI[i] = idx;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (hf[p]! < f) break;
+      hf[i] = hf[p]!;
+      hi[i] = hi[p]!;
+      i = p;
+    }
+    hf[i] = f;
+    hi[i] = idx;
     return top;
   };
-  const h = (idx: number) => {
-    const dx = Math.abs((idx % W) - gx);
-    const dy = Math.abs(Math.floor(idx / W) - gy);
-    return (Math.max(dx, dy) + 0.4142 * Math.min(dx, dy)) / MAX_TERRAIN_SPEED;
+  const h = (x: number, y: number) => {
+    const dx = x < gx ? gx - x : x - gx;
+    const dy = y < gy ? gy - y : y - gy;
+    return (dx > dy ? dx + 0.4142 * dy : dy + 0.4142 * dx) / MAX_TERRAIN_SPEED;
   };
-  push(h(startIdx), startIdx);
+  push(h(sx, sy), startIdx);
 
   const steps = NEIGHBOURS[q]!;
   const costs = STEP_COST[mc];
   const { g: gs, seen, shut, from } = sc;
   const free = here ? live : null;
+  const { terrain } = w;
+  const mask = border ? border.mask : null;
   SEARCH.runs++;
   while (size > 0) {
     const cur = pop();
@@ -237,11 +237,11 @@ export function findPath(
       // (a closed tile is done with, whatever it costs: the cheapest test first)
       if (shut[nIdx] === gen) continue;
       const diagonal = dx !== 0 && dy !== 0;
-      const g = g0 + (diagonal ? 1.4142 : 1) * costs[w.terrain[nIdx]!]!;
+      const g = g0 + (diagonal ? 1.4142 : 1) * costs[terrain[nIdx]!]!;
       if (seen[nIdx] === gen && g >= gs[nIdx]!) continue;
       // (no diagonal corner-cutting past blocked orthogonals)
       if (free) {
-        if (free[nIdx] !== here || (border && (border.mask[nIdx]! & bit) === 0)) continue;
+        if (free[nIdx] !== here || (mask !== null && (mask[nIdx]! & bit) === 0)) continue;
         if (diagonal && (free[cy * W + nx] === 0 || free[ny * W + cx] === 0)) continue;
       } else {
         if (!pass(nx, ny)) continue;
@@ -250,7 +250,7 @@ export function findPath(
       seen[nIdx] = gen;
       gs[nIdx] = g;
       from[nIdx] = cur;
-      push(g + h(nIdx), nIdx);
+      push(g + h(nx, ny), nIdx);
     }
   }
   return null; // unreachable
