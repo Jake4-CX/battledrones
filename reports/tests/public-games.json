@@ -1,0 +1,19 @@
+[
+  {
+    "run": "2026-12-24T23-28-32-check",
+    "feature": "public-games",
+    "date": "2026-12-24",
+    "title": "check --full",
+    "asks": "Is this ready to merge?",
+    "answer": "yes",
+    "rules": [],
+    "jobs": "7 done",
+    "secs": 214,
+    "commit": "0ea45b8",
+    "lines": [
+      "Tests: 2,493 passed, 127 of 127 files",
+      "The types cover src, tests, and of the tools only what the tests import.",
+      "The rules and the AI are as they were: no AI matches needed."
+    ]
+  }
+]
