@@ -15,7 +15,7 @@ import { OnlineFeed, type FeedEnv } from "../src/online/feed";
 import { packData, readData, type BattleCopy } from "../src/online/copy";
 import type { Plan } from "../src/online/protocol";
 import { DROP_MS } from "../src/online/room";
-import { myKey, remember, letGo, unfinished, forget, distrust, distrusts, type Stores, seatOver } from "../src/online/saved";
+import { distrust, distrusts, forget, isShutOut, letGo, myKey, remember, savedKey, seatOver, shutOut, type Stores, unfinished } from "../src/online/saved";
 import type { NetTimers, SocketLike } from "../src/online/socket";
 import type { Zip } from "../src/online/zip";
 import { createAiState, tickAi, type AiState } from "../src/sim/ai/commander";
@@ -744,6 +744,34 @@ describe("the seat this browser keeps", () => {
     expect([seatOver("lobby", null), seatOver("joining", null), seatOver("playing", null)]).toEqual([true, false, false]);
   });
 
+  it("a game this person was put out of stays shut to this browser", () => {
+    const at = { t: 0 }, s = tab(store(), at);
+    remember("K7QM2XP4", "k".repeat(20), s);
+    expect(isShutOut("K7QM2XP4", s)).toBe(false);
+    shutOut("K7QM2XP4", s);
+    expect([isShutOut("K7QM2XP4", s), isShutOut("AAAABBBB", s)]).toEqual([true, false]);
+    // (and there is nothing to come back to)
+    expect([unfinished(s), savedKey("K7QM2XP4", s)]).toEqual([null, null]);
+    for (let i = 0; i < 80; i++) shutOut(`AAAA${1000 + i}`, s);
+    expect([isShutOut("AAAA1079", s), isShutOut("K7QM2XP4", s)]).toEqual([true, false]); // (not kept without end)
+    const none = { ...s, local: null, session: null };
+    shutOut("BBBBCCCC", none);
+    expect(isShutOut("BBBBCCCC", none)).toBe(true); // (for as long as the page lasts)
+  });
+  it("putting out the second player at one computer doesn't shut the first one out", () => {
+    const at = { t: 1_000_000 }, local = store();
+    const ann = tab(local, at), bo = tab(local, at);
+    remember("DDDDEEEE", "a".repeat(20), ann);
+    remember("DDDDEEEE", "b".repeat(20), bo);
+    shutOut("DDDDEEEE", bo);
+    remember("DDDDEEEE", "a".repeat(20), ann);
+    expect([isShutOut("DDDDEEEE", ann), isShutOut("DDDDEEEE", bo)]).toEqual([false, true]);
+    // (Ann closes her tab and opens the link again)
+    letGo(ann);
+    const later = tab(local, at);
+    expect([isShutOut("DDDDEEEE", later), myKey("DDDDEEEE", later)]).toEqual([false, "a".repeat(20)]);
+  });
+
   it("a battle whose copy broke the page is played from the start once, by this tab", () => {
     const s = tab(null, { t: 0 });
     expect(distrusts("K7QM2XP4", s)).toBe(false);
@@ -774,12 +802,13 @@ describe("the seat this browser keeps", () => {
 describe("the online chunk's import rules", () => {
   const sources = import.meta.glob("../src/**/*.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
   const valueImports = (src: string) => [...src.matchAll(/^import (?!type )[^;]*?from "([^"]+)"/gm)].map((m) => m[1]!);
-  it("nothing outside src/online imports it but types and the saved seat; main.ts loads it with one import(\"./online/lobby\")", () => {
+  it("nothing outside src/online imports it but types and the saved seat; main.ts loads it with one import(\"./online/games\")", () => {
     for (const [path, src] of Object.entries(sources)) {
       if (path.startsWith("../src/online/")) continue;
       for (const spec of valueImports(src)) expect(/(^|\/)online\/(?!saved$)/.test(spec), `${path} imports ${spec}`).toBe(false);
     }
-    expect(sources["../src/main.ts"]!.match(/import\("\.\/online\/lobby"\)/g)).toHaveLength(1);
+    // (any other file of it, too, would come in a second chunk)
+    expect(sources["../src/main.ts"]!.match(/import\("\.\/online\/[^"]*"\)/g)).toEqual(['import("./online/games")']);
   });
   it("src/online uses neither the sound duel nor the battle viewer", () => {
     for (const [path, src] of Object.entries(sources)) {

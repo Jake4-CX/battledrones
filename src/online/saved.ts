@@ -100,6 +100,32 @@ export function forget(code: string, s: Stores): void {
   }
 }
 
+const OUT = "battledrones.online.out";
+/** The last so many games this browser was put out of. */
+const OUT_MAX = 50;
+/** The same, for as long as the page lasts (blocked storage). */
+const outHere = new Set<string>();
+const outOf = (s: Stores): string[] => {
+  try {
+    const v = JSON.parse(s.local?.getItem(OUT) ?? "[]") as unknown;
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+};
+/** Whoever leads this game put this person out of it (PUBLIC-GAMES.md): it is shut to them, and there is no seat to come back to. */
+export function shutOut(code: string, s: Stores): void {
+  forget(code, s);
+  try {
+    if (!s.local) throw new Error("none");
+    s.local.setItem(OUT, JSON.stringify([...outOf(s).filter((x) => x !== code), code].slice(-OUT_MAX)));
+  } catch {
+    outHere.add(code);
+  }
+}
+/** (Not to a tab with a seat in it: two people may play at one computer, and only one of them was put out.) */
+export const isShutOut = (code: string, s: Stores): boolean => savedKey(code, s) === null && (outHere.has(code) || outOf(s).includes(code));
+
 const WARY = "battledrones.online.nocopy";
 /** A copy of this battle (REJOIN.md) broke the page: the next one plays it from the start. */
 export function distrust(code: string, s: Stores): void {

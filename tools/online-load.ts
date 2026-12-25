@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import { constants, setPriority } from "node:os";
 import { join } from "node:path";
 import { WebSocket } from "ws";
+import { PROTO } from "../src/online/protocol";
 
 const ROOT = join(import.meta.dirname ?? "tools", "..");
 const args = process.argv.slice(2);
@@ -23,7 +24,7 @@ setPriority(constants.priority.PRIORITY_LOW);
 const report = `import(${JSON.stringify(new URL(`file:///${join(ROOT, "dist-server/server.mjs").replaceAll("\\", "/")}`).href)});
   process.on("message", () => process.send({ cpu: process.cpuUsage(), rss: process.memoryUsage().rss }));`;
 const server = spawn(process.execPath, ["--input-type=module", "-e", report], {
-  cwd: ROOT, stdio: ["ignore", "inherit", "inherit", "ipc"], env: { ...process.env, PORT: String(PORT), HOST: "127.0.0.1", MAX_BATTLES: "2000" }
+  cwd: ROOT, stdio: ["ignore", "inherit", "inherit", "ipc"], env: { ...process.env, PORT: String(PORT), HOST: "127.0.0.1", MAX_BATTLES: "2000", PER_ADDRESS: "0" }
 });
 setPriority(server.pid!, constants.priority.PRIORITY_LOW);
 const usage = () => new Promise<{ cpu: { user: number; system: number }; rss: number }>((r) => { server.once("message", r as never); server.send("?"); });
@@ -49,7 +50,7 @@ class Player {
     this.ws = new WebSocket(`ws://127.0.0.1:${PORT}/play`);
     return new Promise((ok, bad) => {
       this.ws.on("error", bad);
-      this.ws.on("open", () => this.say({ proto: 3, build: "load", name: `P${this.n}`, key: `load${this.n}`.padEnd(20, "0"), page: "load", ...first }));
+      this.ws.on("open", () => this.say({ proto: PROTO, build: "load", name: `P${this.n}`, key: `load${this.n}`.padEnd(20, "0"), page: "load", ...first }));
       this.ws.on("message", (data) => {
         const text = String(data);
         if (measuring) bytes += text.length;

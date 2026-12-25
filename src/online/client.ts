@@ -55,7 +55,7 @@ export type ClientOptions = {
   zip?: Zip | null;
   /** A copy of this battle broke the last page: play it from the start. */
   noCopy?: boolean;
-} & ({ code: string } | { plan: Plan });
+} & ({ code: string } | { plan: Plan; /** On the list of games, for anyone to join. */ open?: boolean });
 
 export type LobbyState = Extract<ServerMsg, { t: "lobby" }>;
 
@@ -150,6 +150,14 @@ export class OnlineClient {
   }
   setFill(side: Faction, fill: Fill | null): void {
     this.post({ t: "fill", side, fill });
+  }
+  /** Anyone may join from the list, or only whoever has the link. */
+  setOpen(on: boolean): void {
+    this.post({ t: "open", on });
+  }
+  /** Put this person out of the lobby. */
+  remove(who: number): void {
+    this.post({ t: "remove", who });
   }
   start(): void {
     this.post({ t: "start" });
@@ -253,7 +261,7 @@ export class OnlineClient {
     const who = { proto: PROTO, build, name: this.name, key: this.key, page: this.page };
     const m = this.match;
     if (this.code) this.post({ t: "hello", ...who, code: this.code, match: m?.setup.id ?? null, have: m ? m.have : -1, ...(this.o.noCopy ? { plain: true } : {}) });
-    else if ("plan" in this.o) this.post({ t: "create", ...who, plan: this.o.plan });
+    else if ("plan" in this.o) this.post({ t: "create", ...who, plan: this.o.plan, ...(this.o.open ? { open: true } : {}) });
     if (!m) return;
     if (this.loaded) this.sayReady();
     if (this.overAt !== null) this.post({ t: "over", tick: this.overAt });

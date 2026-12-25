@@ -28,7 +28,8 @@ the battle ended for everyone. And online battles had no teams.
 - One server runs many battles at once, up to a set limit.
 
 **Since then:** a page that comes back opens the battle from a recent copy
-([REJOIN.md](REJOIN.md)).
+([REJOIN.md](REJOIN.md)), and games can be found on a list
+([PUBLIC-GAMES.md](PUBLIC-GAMES.md)), which also has the limit per address.
 
 **Not in this step:** a public list,
 accounts, watching a battle, chat, changing the map in the lobby, hosting it
@@ -78,8 +79,7 @@ connected to is kept for 10 minutes, then forgotten; a lobby everyone chose to
 leave goes at once, and on a full server one that has been empty for a minute
 makes room for a new battle. A seat's orders may name 600 units a second after a
 burst of 60,000, more than a person can order, so nobody can fill the
-server's memory. There is no limit per address yet: a home server behind Docker
-sees everyone at one address. It belongs with the public list. Battles live in memory: a
+server's memory. One address may have 10 games open at once. Battles live in memory: a
 server that restarts forgets them, and pages say so.
 
 ## A battle on the server

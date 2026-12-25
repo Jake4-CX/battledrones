@@ -19,7 +19,7 @@ import { DUO, FACTIONS, cleanTeams } from "../sim/sides";
 import type { Command, Faction, TeamId, Teams, World } from "../sim/types";
 import {
   PROTO, chunk, sanitizeCommand, splitOrder,
-  type BattleSetup, type ClientMsg, type EndWhy, type Fill, type LogEvent, type Plan, type SeatPlan, type ServerMsg
+  type BattleSetup, type ClientMsg, type EndWhy, type Fill, type Listing, type LogEvent, type Plan, type SeatPlan, type ServerMsg
 } from "./protocol";
 
 export const TICK_MS = 100;
@@ -44,6 +44,8 @@ export const COPY_WAIT_MS = 60_000;
 const FINISH_MS = 30_000;
 /** In the lobby, somebody away this long loses their corner to a newcomer who finds no other. */
 const AWAY_MS = 120_000;
+/** In a public game, somebody who came after whoever leads: they may only have looked in. */
+const GUEST_AWAY_MS = 20_000;
 /** Orders of one seat that may wait for a tick; more than that is no person. */
 const QUEUE_MAX = 256;
 /**
@@ -86,6 +88,8 @@ interface Corner {
 
 interface Person {
   key: string;
+  /** Their number here, by when they came. */
+  who: number;
   name: string;
   side: Faction;
   pick: OpenerId;
@@ -133,6 +137,10 @@ export interface RoomOptions {
   /** The game's build: every page's must be the same. */
   build: string;
   plan: Plan;
+  /** On the list of games, for anyone to join (PUBLIC-GAMES.md). */
+  open?: boolean;
+  /** The address it was made from (null: not known). */
+  from?: string | null;
   /** Milliseconds, never backwards. */
   now: () => number;
   /** 0 to 1. */
@@ -147,6 +155,11 @@ export class Room {
   emptySince: number | null;
   /** When this lobby or battle began. */
   since: number;
+  readonly from: string | null;
+  private open: boolean;
+  /** The keys of those put out of the lobby. */
+  private readonly removed = new Set<string>();
+  private came = 0;
   private readonly map: string;
   private readonly plan: Plan;
   private readonly now: () => number;
@@ -179,6 +192,8 @@ export class Room {
     this.build = o.build;
     this.plan = o.plan;
     this.map = o.plan.map;
+    this.open = !!o.open;
+    this.from = o.from ?? null;
     this.now = o.now;
     this.random = o.random;
     this.since = this.emptySince = this.now();
@@ -190,9 +205,36 @@ export class Room {
     });
   }
 
+  /** Since when it may give way to another on a full server: a lobby nobody is in, or a battle everybody left (null: it may not). */
+  get idleSince(): number | null {
+    return this.phase === "lobby" || this.people.every((p) => p.left) ? this.emptySince : null;
+  }
+
   /** Nobody has a corner here, nor a battle to come back to. */
   get deserted(): boolean {
     return this.phase === "lobby" && !this.people.length;
+  }
+
+  /** Is somebody playing a battle here right now? */
+  get fought(): boolean {
+    return this.phase === "battle" && this.people.some((p) => this.playing(p));
+  }
+
+  /** This game as the list shows it; null while there is nothing to join. */
+  listing(): Listing | null {
+    const leader = this.leader();
+    if (this.phase !== "lobby" || !this.open || !leader?.inLobby) return null;
+    const taken = (c: Corner) => {
+      const p = this.sitter(c.side);
+      return !!p && !this.longGone(p);
+    };
+    const playing = this.corners.filter((c) => c.fill || taken(c));
+    const people = playing.filter(taken).length;
+    if (people === playing.length) return null;
+    return {
+      code: this.code, by: leader.name, map: this.map, mutators: this.plan.mutators, people, of: playing.length,
+      teams: playing.some((c) => c.team)
+    };
   }
 
   /** How much there is to remember of the battle: ticks, orders and the units they name. */
@@ -209,6 +251,7 @@ export class Room {
 
   /** A page comes in, or comes back: null, or why it can't. */
   enter(link: Link, hello: { name: string; key: string; page: string; match: string | null; have: number; plain?: boolean }): EndWhy | null {
+    if (this.removed.has(hello.key)) return "removed";
     let p = this.people.find((x) => x.key === hello.key);
     const holds = this.setup !== null && hello.match === this.setup.id && hello.have >= 0;
     // (a page of an earlier battle, still on its report: it has no part in this one until its person asks for the rematch)
@@ -222,7 +265,7 @@ export class Room {
       const side = this.freeCorner();
       if (!side) return "full";
       p = {
-        key: hello.key, name: "", side, pick: "industry", link: null, heard: 0, inLobby: false,
+        key: hello.key, who: ++this.came, name: "", side, pick: "industry", link: null, heard: 0, inLobby: false,
         ready: false, left: false, sent: 0, tick: 0, page: hello.page, seq: 0, seqs: new Map(), queue: [], spare: ORDERS_SAVED, spareAt: this.now(),
         copies: false, asked: -1, parcel: null, given: null, mayRefuse: false, standIn: false, lagSince: null, lagWaived: false, over: null, waiting: false
       };
@@ -296,6 +339,8 @@ export class Room {
       case "sit":
       case "team":
       case "fill":
+      case "open":
+      case "remove":
       case "start":
         if (this.phase === "lobby" && p.inLobby) this.choose(p, m);
         return;
@@ -313,18 +358,28 @@ export class Room {
 
   // -------------------------------------------------------------- lobby ---
 
-  private choose(p: Person, m: Extract<ClientMsg, { t: "pick" | "sit" | "team" | "fill" | "start" }>): void {
+  private choose(p: Person, m: Extract<ClientMsg, { t: "pick" | "sit" | "team" | "fill" | "open" | "remove" | "start" }>): void {
     const leads = this.leader() === p;
     if (m.t === "pick") p.pick = m.opener;
     else if (m.t === "start") {
       if (leads) this.start();
       return;
+    } else if (m.t === "open") {
+      if (!leads) return;
+      this.open = m.on;
+    } else if (m.t === "remove") {
+      const who = this.people.find((x) => x.who === m.who);
+      // (nobody puts out a person who came before them and whose phone is locked for a moment)
+      if (!leads || !who || who.who <= p.who) return;
+      this.removed.add(who.key);
+      this.people = this.people.filter((x) => x !== who);
+      this.putOut(who, "removed");
     } else {
       const corner = this.corners.find((c) => c.side === m.side);
       if (!corner) return;
       const sitter = this.sitter(m.side);
       if (m.t === "sit") {
-        if (sitter) return;
+        if (sitter || (!corner.fill && this.open && !leads)) return;
         p.side = m.side;
       } else if (m.t === "team") {
         if (this.corners.length < 3 || (sitter ? sitter !== p : !leads)) return;
@@ -346,12 +401,19 @@ export class Room {
     return this.people.find((p) => p.side === side);
   }
 
-  /** The corner a newcomer gets: one that plays anyway, then one marked empty, then that of whoever has been away longest. */
+  /** Away so long that a newcomer may have their corner. */
+  private longGone(p: Person): boolean {
+    const leader = this.leader();
+    const guest = this.open && !!leader?.inLobby && p.who > leader.who;
+    return !p.link && this.now() - p.heard >= (guest ? GUEST_AWAY_MS : AWAY_MS);
+  }
+
+  /** The corner a newcomer gets: one that plays anyway, then one marked empty (not in a public game: it is kept smaller), then that of whoever has been away longest. */
   private freeCorner(): Faction | null {
     const free = this.corners.filter((c) => !this.sitter(c.side));
-    const c = free.find((x) => x.fill) ?? free[0];
+    const c = free.find((x) => x.fill) ?? (this.open ? undefined : free[0]);
     if (c) return c.side;
-    const away = this.people.filter((p) => !p.link && this.now() - p.heard >= AWAY_MS).sort((a, b) => a.heard - b.heard)[0];
+    const away = this.people.filter((p) => this.longGone(p)).sort((a, b) => a.heard - b.heard)[0];
     if (!away) return null;
     this.people = this.people.filter((p) => p !== away);
     return away.side;
@@ -367,11 +429,11 @@ export class Room {
     if (this.phase !== "lobby" || !leader) return;
     const seats = this.corners.map((c) => {
       const p = this.sitter(c.side);
-      return { side: c.side, fill: c.fill, team: c.team, name: p?.name ?? null, pick: p?.pick ?? null, online: !!p?.inLobby };
+      return { side: c.side, fill: c.fill, team: c.team, name: p?.name ?? null, who: p?.who ?? null, pick: p?.pick ?? null, online: !!p?.inLobby };
     });
     const here = this.people.filter((p) => p.inLobby);
     for (const p of here)
-      this.tell(p, { t: "lobby", proto: PROTO, code: this.code, you: p.side, leader: leader.side, seats, map: this.map, mutators: this.plan.mutators });
+      this.tell(p, { t: "lobby", proto: PROTO, code: this.code, you: p.side, leader: leader.side, seats, map: this.map, mutators: this.plan.mutators, open: this.open });
     // (somebody who doesn't take what they're sent was let go just now: the others see them away)
     if (here.some((p) => !p.inLobby)) this.showLobby();
   }

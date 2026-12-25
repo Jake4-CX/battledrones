@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { BattleMatch } from "../src/online/match";
 import {
-  PROTO, PART, MAX_MESSAGE, MAX_UNITS, battleUrl, chunk, parseBattle, readClientMsg, readServerMsg, sanitizeCommand, splitOrder,
+  PROTO, PART, MAX_MESSAGE, MAX_UNITS, battleUrl, chunk, parseBattle, cleanName, readClientMsg, readList, readServerMsg, sanitizeCommand, splitOrder,
   type BattleSetup, type ClientMsg, type ServerMsg
 } from "../src/online/protocol";
 
@@ -48,6 +48,7 @@ describe("what a page says", () => {
     { t: "name", name: "Bo" }, { t: "pick", opener: "blitz" }, { t: "sit", side: "green" },
     { t: "team", side: "green", team: "a" }, { t: "team", side: "green", team: null },
     { t: "fill", side: "purple", fill: { difficulty: "easy", style: "any" } }, { t: "fill", side: "purple", fill: null },
+    { t: "open", on: true }, { t: "open", on: false }, { t: "remove", who: 3 },
     { t: "start" }, { t: "ready" }, { t: "ready", copies: true }, { t: "copy", tick: 300, i: 0, n: 64, d: "AbC+/9==" }, { t: "jump" }, { t: "whole", have: 12 }, { t: "cmd", seq: 3, c: [{ type: "stop", faction: "red", unitIds: [4] }] },
     { t: "at", have: 10, tick: 9 }, { t: "hash", tick: 100, h: "1a2b" }, { t: "over", tick: 900 }, { t: "ping", at: 12.5 }, { t: "bye" }
   ];
@@ -57,14 +58,21 @@ describe("what a page says", () => {
     for (const bad of [
       "not json", "[]", "null", '"x"', '{"t":"nope"}', '{"t":"hello","proto":2}', '{"t":"sit","side":"gold"}', '{"t":"team","side":"red","team":"c"}',
       '{"t":"fill","side":"red","fill":{"difficulty":"godlike","style":"any"}}', '{"t":"fill","side":"red"}', '{"t":"at","have":"x","tick":1}',
-      '{"t":"cmd","seq":-1,"c":[]}', '{"t":"pick","opener":"constructor"}', '{"t":"over","tick":1.5}',
+      '{"t":"cmd","seq":-1,"c":[]}', '{"t":"open"}', '{"t":"open","on":1}', '{"t":"remove","side":"red"}', '{"t":"remove","who":1.5}', '{"t":"pick","opener":"constructor"}', '{"t":"over","tick":1.5}',
       JSON.stringify({ ...good[1], key: "short" }), JSON.stringify({ ...good[1], code: "nope" }),
+      JSON.stringify({ ...good[0], plan: { map: "riverlands", mutators: Array.from({ length: 1900 }, () => "glass"), seats: {} } }),
       JSON.stringify({ ...good[0], plan: { map: "atlantis", mutators: [], seats: {} } }),
       '{"t":"copy","tick":300,"i":3,"n":3,"d":"AA"}', '{"t":"copy","tick":300,"i":0,"n":65,"d":"AA"}', '{"t":"copy","tick":300,"i":0,"n":1,"d":"<b>"}', '{"t":"copy","tick":300,"i":0,"n":1,"d":""}',
       JSON.stringify({ t: "copy", tick: 300, i: 0, n: 2, d: "A".repeat(PART + 1) }), '{"t":"whole","have":-1}',
       JSON.stringify({ t: "name", name: "x".repeat(20_000) })
     ]) expect(readClientMsg(bad), bad.slice(0, 80)).toBeNull();
     expect(readClientMsg('{"t":"name","name":"<b>\\u0007Ann & \\"Bo\\" the third of her name"}')).toEqual({ t: "name", name: "bAnn  Bo the thi" });
+  });
+
+  it("a name nobody could see is no name, and none turns the text around it about", () => {
+    for (const blank of ["\u200b\u200b", "\u2060", "\u3164", "\u2800 ", "\ufeff"]) expect(cleanName(blank)).toBe("");
+    expect(cleanName("\u202eAnn\u200b")).toBe("Ann");
+    expect(cleanName("Zoë 李 🚀")).toBe("Zoë 李 🚀");
   });
 
   it("an order is stamped with its seat's side, and dropped if it isn't one", () => {
@@ -90,16 +98,16 @@ describe("what a page says", () => {
 describe("what the server says", () => {
   const good: ServerMsg[] = [
     {
-      t: "lobby", proto: PROTO, code: "K7QM2XP4", you: "red", leader: "blue", map: "compass-rose", mutators: ["glass"],
+      t: "lobby", proto: PROTO, code: "K7QM2XP4", you: "red", leader: "blue", map: "compass-rose", mutators: ["glass"], open: true,
       seats: [
-        { side: "blue", fill: { difficulty: "normal", style: "any" }, team: "a", name: "Ann", pick: "blitz", online: true },
-        { side: "red", fill: { difficulty: "hard", style: "rush" }, team: null, name: null, pick: null, online: false }
+        { side: "blue", fill: { difficulty: "normal", style: "any" }, team: "a", name: "Ann", who: 1, pick: "blitz", online: true },
+        { side: "red", fill: { difficulty: "hard", style: "rush" }, team: null, name: null, who: null, pick: null, online: false }
       ]
     },
     { t: "start", you: "blue", setup: duo, from: 0 }, { t: "start", you: "green", setup: three, from: 1200 },
     { t: "keep", tick: 300 }, { t: "copy", tick: 300, have: 412, h: "0a1b2c3d", n: 3 }, { t: "part", i: 2, d: "AbC+/9==" },
     { t: "ev", from: 0, e: [{ ai: "red", on: true }, { type: "stop", faction: "red", unitIds: [4] }, 0], ack: -1 },
-    { t: "pong", at: 3 }, { t: "wait" }, { t: "hold", side: "red" }, { t: "hold", side: null }, { t: "end", why: "gone" }
+    { t: "pong", at: 3 }, { t: "wait" }, { t: "hold", side: "red" }, { t: "hold", side: null }, { t: "end", why: "gone" }, { t: "end", why: "removed" }, { t: "end", why: "many" }
   ];
   it.each(good.map((m, i) => [`${m.t} ${i}`, m] as const))("%s", (_t, m) => expect(readServerMsg(JSON.stringify(m))).toEqual(m));
 
@@ -143,5 +151,29 @@ describe("the match a setup makes", () => {
     expect(t.world.teams).toEqual({ blue: "a", green: "a" });
     expect(t.record()).toMatchObject({ teams: { blue: "a", green: "a" }, seats: { blue: { player: "online:Ann" }, red: { player: "ai:boom:easy" } } });
     expect(t.record()!.seats.purple).toBeUndefined();
+  });
+});
+
+describe("the list of games", () => {
+  const ann = { code: "K7QM2XP4", by: "Ann", map: "compass-rose", mutators: ["glass"], people: 2, of: 4, teams: true };
+  const read = (...games: unknown[]) => readList({ games, fighting: 3 });
+  it("a page making a public game says so", () => {
+    const create = { t: "create", proto: PROTO, build: "b", name: "Ann", key: KEY, page: "p1", plan: { map: "riverlands", mutators: [], seats: {} } };
+    expect(readClientMsg(JSON.stringify({ ...create, open: true }))).toMatchObject({ t: "create", open: true });
+    for (const open of [undefined, false, 1, "yes"]) expect(readClientMsg(JSON.stringify({ ...create, open }))).not.toHaveProperty("open");
+  });
+  it("is read", () => {
+    const wild = { ...ann, code: "AAAABBBB", map: "random-desert-2x", mutators: [], people: 1, of: 2, teams: false };
+    expect(read(ann, wild)).toEqual({ games: [ann, wild], fighting: 3 });
+    expect(readList({ games: [], fighting: 0 })).toEqual({ games: [], fighting: 0 });
+  });
+  it("one that makes no sense is left out, and the others stay", () => {
+    const bad = [null, 7, { ...ann, code: "nope" }, { ...ann, map: "atlantis" }, { ...ann, mutators: ["x"] }, { ...ann, mutators: "glass" }, { ...ann, mutators: ["glass", "glass"] }, { ...ann, people: "2" }, { ...ann, of: 1.5 }, { ...ann, by: 5 }];
+    expect(read(...bad, ann)?.games).toEqual([ann]);
+    expect(read({ ...ann, by: "<img src=x>Ann" })?.games[0]!.by).toBe("img src=xAnn");
+  });
+  it("what isn't a list is none", () => {
+    for (const x of [null, 5, [], {}, { games: 5, fighting: 1 }, { games: [], fighting: "x" }]) expect(readList(x)).toBeNull();
+    expect(read(...Array.from({ length: 500 }, () => ann))?.games).toHaveLength(50);
   });
 });

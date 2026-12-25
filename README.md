@@ -16,15 +16,20 @@ itself or in teams, with AIs in the seats nobody takes. It needs the game
 opened from its own server ([Run your own server](#run-your-own-server), or
 `npm run dev` at home), so it isn't there on a plain copy such as GitHub Pages.
 
-1. On the **Skirmish** tab, choose a map and any mutators, then tap
-   **🌐 Duel a friend online** or **🌐 Battle friends online (up to 4)**.
-2. Send everyone the same link: Copy, Share, or let them scan the QR code.
+1. On the **Skirmish** tab, tap **🌐 Play online**. You are a Guest with a
+   number until you type a name.
+2. **Join** a public game that waits for players. Or make one, on the map and
+   mutators chosen on the menu: **➕ New public game** is on everybody's list,
+   **🔗 Invite friends only** is for whoever has its link (Copy, Share, or let
+   them scan the QR code).
 3. In the lobby each person picks a corner, a team and a starting build. The
-   one who has been there longest sets up the empty seats and taps **Start**.
+   one who has been there longest sets up the empty seats, says who can join,
+   can remove somebody, and taps **Start**.
 
 Anyone can leave, lose their connection or reload and come back to their seat,
 through the link or the menu's **↩ Back to your battle**. An AI plays for them
-meanwhile. No accounts: a name is enough. See [ONLINE.md](ONLINE.md).
+meanwhile. No accounts: a name is enough. See [ONLINE.md](ONLINE.md) and
+[PUBLIC-GAMES.md](PUBLIC-GAMES.md).
 
 Every end screen, for online battles and every other mode, has a
 **📋 Copy replay JSON** button. Paste the record into **🎬 Watch a replay**
@@ -292,8 +297,10 @@ docker compose up --build -d     # then open http://<this computer's address>:80
 or with Node 20 or later: `npm ci && npm run build && npm run serve`. Everyone
 on the same network can open that address. Behind a proxy with https, pass
 WebSockets through and keep the `Host` header (or send `X-Forwarded-Host`).
-Settings (environment): `PORT`, `HOST`, `MAX_BATTLES` (200), `ORIGINS` (other
-sites whose pages may connect).
+Settings (environment): `PORT`, `HOST`, `MAX_BATTLES` (200), `PER_ADDRESS` (10
+games open at once from one address; 0 for no limit), `PROXY` (`1` only behind a
+proxy of your own that sets `X-Forwarded-For`), `ORIGINS` (other sites whose
+pages may connect).
 
 ## Development
 
@@ -393,6 +400,7 @@ npm run art:textures   # just the biome rock textures the 3D cliffs and crags us
   and how they're framed and finished.
 - **`FFA.md`** — four-player battles: Compass Rose, the free-for-all
   rules and the AI against three rivals.
+- **`PUBLIC-GAMES.md`** — the list of games to join, guests, Remove.
 - **`ONLINE.md`** — online battles: the server, the lobby, the turn log,
   leaving and coming back, and how to run it.
 - **`REJOIN.md`** — coming back to an online battle from a copy of it: what

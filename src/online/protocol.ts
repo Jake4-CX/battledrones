@@ -24,7 +24,7 @@ import { parseRandomMapId } from "../sim/mapgen";
 import { MAPS, isKnownMapId } from "../sim/maps";
 
 /** Bump when the messages or the turn log change meaning. */
-export const PROTO = 3;
+export const PROTO = 4;
 
 /** A message of log events is filled up to this (characters); the server takes at most MAX_IN from a page. */
 export const MAX_MESSAGE = 8000;
@@ -116,18 +116,20 @@ export interface SeatView {
   team: TeamId | null;
   /** Who sits here (null: it's free). */
   name: string | null;
+  /** Their number here, by when they came, whatever corner or name they have (null: it's free). */
+  who: number | null;
   /** The starting build they picked (null: not yet). */
   pick: OpenerId | null;
   /** Their page is connected right now, and in the lobby. */
   online: boolean;
 }
 
-/** Why a battle is over for a page: another build of the game, begun without it, every corner taken, no such battle, the server full, or worlds that drifted apart. */
-export const END_WHY = ["version", "started", "full", "gone", "busy", "split"] as const;
+/** Why a battle is over for a page: another build of the game, begun without it, every corner taken, no such battle, the server full, worlds that drifted apart, put out of the lobby by whoever leads, or too many battles open from its address. */
+export const END_WHY = ["version", "started", "full", "gone", "busy", "split", "removed", "many"] as const;
 export type EndWhy = (typeof END_WHY)[number];
 
 export type ServerMsg =
-  | { t: "lobby"; proto: number; code: string; you: Faction; leader: Faction; seats: SeatView[]; map: string; mutators: MutatorId[] }
+  | { t: "lobby"; proto: number; code: string; you: Faction; leader: Faction; seats: SeatView[]; map: string; mutators: MutatorId[]; open: boolean }
   /** The battle begins, or goes on for a page that came back without it: play `you`. The log comes from event `from` on; if that isn't 0, a copy of the battle at that point comes first. */
   | { t: "start"; you: Faction; setup: BattleSetup; from: number }
   /** Turn-log events from index `from` on, and the last order number of this page's the server holds. */
@@ -145,7 +147,8 @@ export type ServerMsg =
   | { t: "end"; why: EndWhy };
 
 export type ClientMsg =
-  | { t: "create"; proto: number; build: string; name: string; key: string; page: string; plan: Plan }
+  /** `open`: anyone may join it from the list (PUBLIC-GAMES.md), not only whoever has the link. */
+  | { t: "create"; proto: number; build: string; name: string; key: string; page: string; plan: Plan; open?: true }
   /** `page`: this page alone (its orders are numbered by itself); `have`: turn-log events this page holds of `match` (−1: none, a fresh page); `plain`: no copy of it, please (one broke this page). */
   | { t: "hello"; proto: number; build: string; name: string; key: string; page: string; code: string; match: string | null; have: number; plain?: true }
   | { t: "name"; name: string }
@@ -154,6 +157,9 @@ export type ClientMsg =
   | { t: "sit"; side: Faction }
   | { t: "team"; side: Faction; team: TeamId | null }
   | { t: "fill"; side: Faction; fill: Fill | null }
+  | { t: "open"; on: boolean }
+  /** Put this person (SeatView.who) out of the lobby, for good. */
+  | { t: "remove"; who: number }
   | { t: "start" }
   /** The battle is loaded here. `copies`: this browser can make copies of it. */
   | { t: "ready"; copies?: true }
@@ -173,6 +179,32 @@ export type ClientMsg =
   | { t: "over"; tick: number }
   | { t: "ping"; at: number }
   | { t: "bye" };
+
+// ------------------------------------------------------------ the list ---
+
+/** A game waiting for players, as the list shows it (PUBLIC-GAMES.md "The list"). */
+export interface Listing {
+  code: string;
+  /** Who leads it. */
+  by: string;
+  map: string;
+  mutators: MutatorId[];
+  /** Corners taken by people, of those that play. */
+  people: number;
+  of: number;
+  /** Somebody is on a team there. */
+  teams: boolean;
+}
+
+/** What /play/list answers. */
+export interface GameList {
+  games: Listing[];
+  /** Battles being fought. */
+  fighting: number;
+}
+
+/** The most games the list names. */
+export const MAX_LIST = 50;
 
 // ------------------------------------------------------------ validation ---
 
@@ -301,8 +333,10 @@ const opener = (x: unknown): x is OpenerId => typeof x === "string" && (OPENER_I
 const has = <T extends object>(o: T, k: unknown): k is keyof T => typeof k === "string" && Object.hasOwn(o, k);
 const team = (x: unknown): x is TeamId | null => x === null || x === "a" || x === "b";
 const mutator = (x: unknown): x is MutatorId => (MUTATOR_IDS as readonly unknown[]).includes(x);
-/** A name as every page may show it. */
-export const cleanName = (x: unknown): string => (typeof x === "string" ? x.replace(/[\u0000-\u001f\u007f<>&"]/g, "").trim().slice(0, MAX_NAME).trim() : "");
+/** The rules of a match: each at most once. */
+const rules = (x: unknown): x is MutatorId[] => Array.isArray(x) && x.length <= MUTATOR_IDS.length && x.every(mutator) && new Set(x).size === x.length;
+/** A name as every page may show it: nothing invisible, nothing that turns the text about, no markup. */
+export const cleanName = (x: unknown): string => (typeof x === "string" ? x.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\u115f\u1160\u2800\u3164\uffa0<>&"]/gu, "").trim().slice(0, MAX_NAME).trim() : "");
 /** A part of a packed copy (zip.ts). */
 const isPart = (x: unknown): x is string => typeof x === "string" && x.length > 0 && x.length <= PART && /^[A-Za-z0-9+/=]+$/.test(x);
 const pageId = (x: unknown): string => (typeof x === "string" ? x.slice(0, 40) : "");
@@ -322,7 +356,7 @@ const namesMap = (x: unknown): x is string => typeof x === "string" && (MAPS.som
 function readPlan(x: unknown): Plan | null {
   if (!x || typeof x !== "object") return null;
   const p = x as Record<string, unknown>;
-  if (!namesMap(p.map) || !Array.isArray(p.mutators) || !p.mutators.every(mutator)) return null;
+  if (!namesMap(p.map) || !rules(p.mutators)) return null;
   if (!p.seats || typeof p.seats !== "object") return null;
   const seats: Plan["seats"] = {};
   for (const f of FACTIONS) {
@@ -343,7 +377,7 @@ export function readClientMsg(text: string): ClientMsg | null {
   switch (m.t) {
     case "create": {
       const plan = readPlan(m.plan);
-      return int(m.proto) && build(m.build) && isKey(m.key) && plan ? { t: "create", proto: m.proto, build: m.build, name: cleanName(m.name), key: m.key, page: pageId(m.page), plan } : null;
+      return int(m.proto) && build(m.build) && isKey(m.key) && plan ? { t: "create", proto: m.proto, build: m.build, name: cleanName(m.name), key: m.key, page: pageId(m.page), plan, ...(m.open === true ? { open: true } : {}) } : null;
     }
     case "hello":
       return int(m.proto) && build(m.build) && isKey(m.key) && isCode(m.code) && int(m.have) && (m.match === null || typeof m.match === "string")
@@ -361,6 +395,10 @@ export function readClientMsg(text: string): ClientMsg | null {
       const fill = readFill(m.fill);
       return isFaction(m.side) && fill !== undefined ? { t: "fill", side: m.side, fill } : null;
     }
+    case "open":
+      return typeof m.on === "boolean" ? { t: "open", on: m.on } : null;
+    case "remove":
+      return int(m.who) ? { t: "remove", who: m.who } : null;
     case "cmd":
       return int(m.seq) && m.seq >= 0 && Array.isArray(m.c) && m.c.length <= 256 ? { t: "cmd", seq: m.seq, c: m.c as Command[] } : null;
     case "at":
@@ -451,9 +489,9 @@ export function readServerMsg(text: string): ServerMsg | null {
         const s = v as Record<string, unknown> | null;
         const fill = s ? readFill(s.fill) : undefined;
         if (!s || !isFaction(s.side) || fill === undefined || !team(s.team)) return null;
-        seats.push({ side: s.side, fill, team: s.team, name: s.name === null ? null : cleanName(s.name), pick: opener(s.pick) ? s.pick : null, online: s.online === true });
+        seats.push({ side: s.side, fill, team: s.team, name: s.name === null ? null : cleanName(s.name), who: int(s.who) ? s.who : null, pick: opener(s.pick) ? s.pick : null, online: s.online === true });
       }
-      return { t: "lobby", proto: m.proto, code: m.code, you: m.you, leader: m.leader, seats, map: m.map, mutators: m.mutators };
+      return { t: "lobby", proto: m.proto, code: m.code, you: m.you, leader: m.leader, seats, map: m.map, mutators: m.mutators, open: m.open === true };
     }
     case "start": {
       const setup = readSetup(m.setup);
@@ -481,4 +519,18 @@ export function readServerMsg(text: string): ServerMsg | null {
     default:
       return null;
   }
+}
+
+/** The server's list as a page may show it, or null. (A game that makes no sense is left out.) */
+export function readList(x: unknown): GameList | null {
+  if (!x || typeof x !== "object") return null;
+  const { games, fighting } = x as Record<string, unknown>;
+  if (!Array.isArray(games) || !int(fighting)) return null;
+  const read = (g: unknown): Listing | null => {
+    if (!g || typeof g !== "object") return null;
+    const { code, by, map, mutators, people, of, teams } = g as Record<string, unknown>;
+    if (!isCode(code) || typeof by !== "string" || !namesMap(map) || !rules(mutators) || !int(people) || !int(of)) return null;
+    return { code, by: cleanName(by), map, mutators, people, of, teams: teams === true };
+  };
+  return { games: games.slice(0, MAX_LIST).map(read).filter((g) => g !== null), fighting };
 }

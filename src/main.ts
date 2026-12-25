@@ -27,7 +27,7 @@ import { openMapPreview } from "./ui/map-preview";
 import type * as DuelLobby from "./versus/lobby";
 import type { VersusFeed } from "./versus/feed";
 // (types and the saved seat only: online battles come in a chunk of their own, reached through loadOnline())
-import type * as OnlineLobby from "./online/lobby";
+import type * as Online from "./online/games";
 import type { OnlineFeed } from "./online/feed";
 import { browserStores, forget, unfinished } from "./online/saved";
 
@@ -124,8 +124,8 @@ const DUEL_REMATCH: typeof DuelLobby.REMATCH_DUEL = "duel";
  * Online battles (ONLINE.md): the lobby and everything under it in one lazily loaded chunk, fetched when the
  * online button, a battle's link or "Back to your battle" needs it.
  */
-let onlineLoad: Promise<typeof OnlineLobby> | null = null;
-const loadOnline = (): Promise<typeof OnlineLobby> => (onlineLoad ??= import("./online/lobby"));
+let onlineLoad: Promise<typeof Online> | null = null;
+const loadOnline = (): Promise<typeof Online> => (onlineLoad ??= import("./online/games"));
 
 /** The battle this page's link names (`#play=<code>`, online/protocol.ts battleUrl), or null. */
 function battleCode(): string | null {
@@ -343,7 +343,7 @@ function showMenu(linkedMap?: string | null): void {
       <button class="cta big backbtn" id="play-back" hidden>↩ Back to your battle</button>
       <button class="cta big" id="play">▶ Play</button>
       <div class="row" id="duelrow" hidden>
-        <button class="cta alt" id="play-online">🌐 Duel a friend online</button>
+        <button class="cta alt" id="play-online">🌐 Play online</button>
         <button class="cta alt" id="play-duel" disabled hidden>🔊 Duel a friend (sound)</button>
       </div>
       <div class="row">
@@ -544,7 +544,6 @@ function showMenu(linkedMap?: string | null): void {
           : "Mine scrap. Build your swarm. Destroy the enemy HQ and its Goliaths.";
     // a four-player map: no sound duel (two phones only)
     duelBtn.hidden = !duelable || four;
-    onlineBtn.textContent = four ? "🌐 Battle friends online (up to 4)" : "🌐 Duel a friend online";
     const best = menu.querySelector<HTMLElement>("#lsbest")!;
     best.hidden = !survival;
     if (survival) {
@@ -779,7 +778,7 @@ function showMenu(linkedMap?: string | null): void {
   });
 
   // --------------------------------------------------------- online battles ---
-  const online = (open: (l: typeof OnlineLobby, o: Pick<OnlineLobby.LobbyOptions, "host" | "start" | "onClose">) => void) => {
+  const online = (open: (l: typeof Online, o: Pick<Online.LobbyOptions, "host" | "start" | "onClose">) => void) => {
     onlineBtn.disabled = true;
     const onClose = () => {
       onlineBtn.disabled = false;
@@ -808,7 +807,7 @@ function showMenu(linkedMap?: string | null): void {
   onlineBtn.addEventListener("click", () => {
     sfx.play("click", 0.5);
     const plan = { map: shownMap(), mutators: activeMutators(), seats: onlineSeats(gameMode.opponents, gameMode.difficulty) };
-    online((l, o) => l.openBattle({ ...o, plan }));
+    online((l, o) => l.openGames({ ...o, plan }));
   });
   // a battle this browser left half way, if it's still on
   const backBtn = menu.querySelector<HTMLButtonElement>("#play-back")!;
